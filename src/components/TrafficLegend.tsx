@@ -14,7 +14,6 @@ interface PacketLegendSpec {
   hint?: string;
   dotClass: string;
   hintClass: string;
-  rowAccentClass?: string;
 }
 
 const PACKET_ORDER: readonly PacketKind[] = [
@@ -33,63 +32,60 @@ const PACKET_SPECS: Readonly<Record<PacketKind, PacketLegendSpec>> = {
   read: {
     kind: 'read',
     label: 'API Read',
-    dotClass: 'bg-[#1FBAC4]',
-    hintClass: 'text-[#1FBAC4]',
+    dotClass: 'bg-[#00E5FF]',
+    hintClass: 'text-[#00E5FF]',
   },
   write: {
     kind: 'write',
     label: 'DB Write',
-    dotClass: 'bg-[#E86A24]',
-    hintClass: 'text-[#E86A24]',
+    dotClass: 'bg-[#FF6B1A]',
+    hintClass: 'text-[#FF6B1A]',
   },
   static: {
     kind: 'static',
     label: 'Static / Media',
     hint: 'wants CDN',
-    dotClass: 'bg-[#4FB26B]',
-    hintClass: 'text-[#4FB26B]',
+    dotClass: 'bg-[#22E584]',
+    hintClass: 'text-[#22E584]',
   },
   freight_truck: {
     kind: 'freight_truck',
     label: 'Large File / 4K Truck',
-    hint: 'route to Chunker!',
-    dotClass: 'bg-[#E86A24]',
-    hintClass: 'text-[#F1AA1C]',
-    rowAccentClass: 'bg-[#1D1B18] border-l-2 border-l-[#E86A24]',
+    hint: 'route to Chunker',
+    dotClass: 'bg-[#FF6B1A]',
+    hintClass: 'text-[#FF6B1A]',
   },
   chunk: {
     kind: 'chunk',
     label: 'Split File Chunks',
-    dotClass: 'bg-[#F1AA1C]',
-    hintClass: 'text-[#F1AA1C]',
+    dotClass: 'bg-[#FFD000]',
+    hintClass: 'text-[#FFD000]',
   },
   realtime: {
     kind: 'realtime',
     label: 'WebSocket Chat',
-    dotClass: 'bg-[#28B8A8]',
-    hintClass: 'text-[#28B8A8]',
+    dotClass: 'bg-[#00E5FF]',
+    hintClass: 'text-[#00E5FF]',
   },
   celebrity: {
     kind: 'celebrity',
     label: 'Celebrity Hot-Key',
-    dotClass: 'bg-[#D95574]',
-    hintClass: 'text-[#D95574]',
+    dotClass: 'bg-[#FF3B9A]',
+    hintClass: 'text-[#FF3B9A]',
   },
   payment: {
     kind: 'payment',
     label: 'ACID Payment',
-    hint: '0% loss!',
-    dotClass: 'bg-[#F1AA1C]',
-    hintClass: 'text-[#F1AA1C]',
-    rowAccentClass: 'bg-[#1F1D17] border-l-2 border-l-[#F1AA1C]',
+    hint: '0% loss',
+    dotClass: 'bg-[#FFD000]',
+    hintClass: 'text-[#FFD000]',
   },
   attack: {
     kind: 'attack',
     label: 'DDoS Attack',
-    hint: 'block at WAF Gateway!',
-    dotClass: 'bg-[#DC3C32]',
-    hintClass: 'text-[#DC3C32]',
-    rowAccentClass: 'bg-[#22191A] border-l-2 border-l-[#DC3C32]',
+    hint: 'block at WAF Gateway',
+    dotClass: 'bg-[#FF2E4C]',
+    hintClass: 'text-[#FF2E4C]',
   },
 };
 
@@ -124,31 +120,32 @@ function isKindConfiguredActive(traffic: TrafficMix, kind: PacketKind): boolean 
 function formatQps(qps: number): string {
   if (qps >= 1000) {
     const thousands = qps / 1000;
-    return Number.isInteger(thousands) ? `${thousands}k` : `${thousands.toFixed(1)}k`;
+    return Number.isInteger(thousands)
+      ? `${thousands}k`
+      : `${thousands.toFixed(1)}k`;
   }
   return Number.isInteger(qps) ? `${qps}` : qps.toFixed(1);
 }
 
 interface PacketGlyphProps {
   kind: PacketKind;
-  compact?: boolean;
 }
 
-const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false }) => {
-  const sizeClass = compact ? 'w-[17px] h-[14px]' : 'w-[22px] h-[18px]';
+const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind }) => {
+  const sizeClass = 'h-[16px] w-[20px] shrink-0';
 
   switch (kind) {
     case 'read':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <rect
             x="6.5"
             y="4.5"
             width="11"
             height="11"
             rx="1"
-            fill="#1FBAC4"
-            stroke="#111216"
+            fill="#00E5FF"
+            stroke="#090A0D"
             strokeWidth="1.25"
           />
         </svg>
@@ -156,15 +153,15 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
 
     case 'write':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <rect
             x="6.5"
             y="4.5"
             width="11"
             height="11"
             rx="1"
-            fill="#E86A24"
-            stroke="#111216"
+            fill="#FF6B1A"
+            stroke="#090A0D"
             strokeWidth="1.25"
           />
         </svg>
@@ -172,11 +169,11 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
 
     case 'static':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <polygon
             points="12,2.4 19.6,10 12,17.6 4.4,10"
-            fill="#4FB26B"
-            stroke="#111216"
+            fill="#22E584"
+            stroke="#090A0D"
             strokeWidth="1.25"
             strokeLinejoin="miter"
           />
@@ -185,63 +182,79 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
 
     case 'freight_truck':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
-          {/* Rear orange shipping container */}
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <rect
             x="1.2"
             y="5.6"
             width="5.8"
             height="7.4"
-            rx="0.6"
-            fill="#E86A24"
-            stroke="#111216"
+            rx="0.5"
+            fill="#FF6B1A"
+            stroke="#090A0D"
             strokeWidth="1.1"
           />
-          {/* Coupler 1 */}
-          <rect x="7" y="8.8" width="1.4" height="2" fill="#9A9589" />
-          {/* Mid orange shipping container */}
+          <rect x="7" y="8.8" width="1.4" height="2" fill="#6E778B" />
           <rect
             x="8.4"
             y="5.6"
             width="5.8"
             height="7.4"
-            rx="0.6"
-            fill="#E86A24"
-            stroke="#111216"
+            rx="0.5"
+            fill="#FF6B1A"
+            stroke="#090A0D"
             strokeWidth="1.1"
           />
-          {/* Coupler 2 */}
-          <rect x="14.2" y="8.8" width="1.4" height="2" fill="#9A9589" />
-          {/* Chunky solid cream/gold cab */}
+          <rect x="14.2" y="8.8" width="1.4" height="2" fill="#6E778B" />
           <path
             d="M15.6 5.2 H20.4 L22.8 8 V13 H15.6 Z"
-            fill="#ECE2D0"
-            stroke="#111216"
+            fill="#F0F1EC"
+            stroke="#090A0D"
             strokeWidth="1.1"
             strokeLinejoin="miter"
           />
-          {/* Gold lower cab stripe */}
-          <rect x="16.2" y="9.8" width="6" height="2.6" fill="#F1AA1C" />
-          {/* Dark matte windshield */}
-          <polygon points="18.6,6.4 20.1,6.4 21.4,8.2 18.6,8.2" fill="#111216" />
-          {/* Solid matte wheels */}
-          <circle cx="4.1" cy="14.6" r="1.4" fill="#9A9589" stroke="#111216" strokeWidth="0.9" />
-          <circle cx="11.3" cy="14.6" r="1.4" fill="#9A9589" stroke="#111216" strokeWidth="0.9" />
-          <circle cx="19.1" cy="14.6" r="1.4" fill="#F1AA1C" stroke="#111216" strokeWidth="0.9" />
+          <rect x="16.2" y="9.8" width="6" height="2.6" fill="#FFD000" />
+          <polygon
+            points="18.6,6.4 20.1,6.4 21.4,8.2 18.6,8.2"
+            fill="#090A0D"
+          />
+          <circle
+            cx="4.1"
+            cy="14.6"
+            r="1.4"
+            fill="#9BA3B4"
+            stroke="#090A0D"
+            strokeWidth="0.9"
+          />
+          <circle
+            cx="11.3"
+            cy="14.6"
+            r="1.4"
+            fill="#9BA3B4"
+            stroke="#090A0D"
+            strokeWidth="0.9"
+          />
+          <circle
+            cx="19.1"
+            cy="14.6"
+            r="1.4"
+            fill="#FFD000"
+            stroke="#090A0D"
+            strokeWidth="0.9"
+          />
         </svg>
       );
 
     case 'chunk':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <rect
             x="3.8"
             y="4.2"
             width="4.8"
             height="4.8"
             rx="0.5"
-            fill="#F1AA1C"
-            stroke="#111216"
+            fill="#FFD000"
+            stroke="#090A0D"
             strokeWidth="1.05"
           />
           <rect
@@ -250,8 +263,8 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
             width="4.8"
             height="4.8"
             rx="0.5"
-            fill="#F1AA1C"
-            stroke="#111216"
+            fill="#FFD000"
+            stroke="#090A0D"
             strokeWidth="1.05"
           />
           <rect
@@ -260,8 +273,8 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
             width="4.8"
             height="4.8"
             rx="0.5"
-            fill="#F1AA1C"
-            stroke="#111216"
+            fill="#FFD000"
+            stroke="#090A0D"
             strokeWidth="1.05"
           />
           <rect
@@ -270,8 +283,8 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
             width="4.8"
             height="4.8"
             rx="0.5"
-            fill="#F1AA1C"
-            stroke="#111216"
+            fill="#FFD000"
+            stroke="#090A0D"
             strokeWidth="1.05"
           />
         </svg>
@@ -279,16 +292,16 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
 
     case 'realtime':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
-          <rect x="9.6" y="9" width="4.8" height="2" fill="#9A9589" />
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
+          <rect x="9.6" y="9" width="4.8" height="2" fill="#6E778B" />
           <rect
             x="2.6"
             y="6"
             width="7.6"
             height="8"
-            rx="0.8"
-            fill="#28B8A8"
-            stroke="#111216"
+            rx="0.7"
+            fill="#00E5FF"
+            stroke="#090A0D"
             strokeWidth="1.15"
           />
           <rect
@@ -296,9 +309,9 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
             y="6"
             width="7.6"
             height="8"
-            rx="0.8"
-            fill="#ECE2D0"
-            stroke="#111216"
+            rx="0.7"
+            fill="#F0F1EC"
+            stroke="#090A0D"
             strokeWidth="1.15"
           />
         </svg>
@@ -306,11 +319,11 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
 
     case 'celebrity':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <polygon
             points="12,1.5 14.3,7.5 20.5,10 14.3,12.5 12,18.5 9.7,12.5 3.5,10 9.7,7.5"
-            fill="#D95574"
-            stroke="#111216"
+            fill="#FF3B9A"
+            stroke="#090A0D"
             strokeWidth="1.1"
             strokeLinejoin="miter"
           />
@@ -319,39 +332,46 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false })
             y="6.2"
             width="7.6"
             height="7.6"
-            rx="0.6"
-            fill="#D95574"
-            stroke="#111216"
+            rx="0.5"
+            fill="#FF3B9A"
+            stroke="#090A0D"
             strokeWidth="1.1"
           />
-          <rect x="10.8" y="8.8" width="2.4" height="2.4" fill="#ECE2D0" />
+          <rect x="10.8" y="8.8" width="2.4" height="2.4" fill="#F0F1EC" />
         </svg>
       );
 
     case 'payment':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <rect
             x="5.2"
             y="3.2"
             width="13.6"
             height="13.6"
-            rx="1.2"
-            fill="#F1AA1C"
-            stroke="#111216"
+            rx="1"
+            fill="#FFD000"
+            stroke="#090A0D"
             strokeWidth="1.15"
           />
-          <rect x="8.1" y="6.1" width="7.8" height="7.8" rx="0.5" fill="#ECE2D0" />
+          <rect
+            x="8.1"
+            y="6.1"
+            width="7.8"
+            height="7.8"
+            rx="0.5"
+            fill="#F0F1EC"
+          />
         </svg>
       );
 
     case 'attack':
       return (
-        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+        <svg viewBox="0 0 24 20" className={sizeClass} aria-hidden="true">
           <polygon
             points="12,1.8 19.6,17 12,13.2 4.4,17"
-            fill="#DC3C32"
-            stroke="#111216"
+            fill="#FF2E4C"
+            stroke="#090A0D"
             strokeWidth="1.25"
             strokeLinejoin="miter"
           />
@@ -365,7 +385,7 @@ PacketGlyph.displayName = 'PacketGlyph';
 export const TrafficLegend: React.FC<TrafficLegendProps> = ({
   packets,
   traffic,
-  collapsed = false,
+  collapsed = true,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState<boolean>(collapsed);
   const [showAllKinds, setShowAllKinds] = useState<boolean>(false);
@@ -384,16 +404,17 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
 
   const activeKinds = useMemo<PacketKind[]>(() => {
     return PACKET_ORDER.filter(
-      (kind) => isKindConfiguredActive(traffic, kind) || liveCounts[kind] > 0,
+      (kind) => isKindConfiguredActive(traffic, kind) || liveCounts[kind] > 0
     );
   }, [traffic, liveCounts]);
 
-  const visibleKinds: readonly PacketKind[] = showAllKinds ? PACKET_ORDER : activeKinds;
+  const visibleKinds: readonly PacketKind[] = showAllKinds
+    ? PACKET_ORDER
+    : activeKinds;
   const totalLivePackets = packets.length;
   const hasHiddenKinds = activeKinds.length < PACKET_ORDER.length;
 
   if (isCollapsed) {
-    const previewKinds = activeKinds.slice(0, 5);
     return (
       <aside
         aria-label="Live traffic legend"
@@ -404,34 +425,21 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
           onClick={() => setIsCollapsed(false)}
           aria-expanded={false}
           aria-label="Expand traffic legend"
-          className="group flex items-center gap-2 rounded-[4px] border border-[#2D313D] bg-[#15171D] px-2.5 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.58)] transition-colors duration-100 hover:border-[#464C5E] hover:bg-[#1C1F27] cursor-pointer"
+          className="group flex h-8 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2.5 transition-colors duration-100 hover:border-[#3D4457] hover:bg-[#181B22] cursor-pointer"
         >
           <span
-            className={`h-1.5 w-1.5 rounded-[1px] ${
-              totalLivePackets > 0 ? 'bg-[#4FB26B]' : 'bg-[#545968]'
+            className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
+              totalLivePackets > 0 ? 'bg-[#22E584]' : 'bg-[#00E5FF]'
             }`}
+            aria-hidden="true"
           />
-          <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9A9589] group-hover:text-[#ECE2D0]">
-            Traffic Key
+          <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4] transition-colors group-hover:text-[#F4F6F9]">
+            TRAFFIC
           </span>
-
-          {previewKinds.length > 0 && (
-            <span className="flex items-center gap-0.5 pl-0.5">
-              {previewKinds.map((kind) => (
-                <PacketGlyph key={kind} kind={kind} compact />
-              ))}
-              {activeKinds.length > previewKinds.length && (
-                <span className="pl-0.5 font-mono-tech text-[9px] text-[#9A9589]">
-                  +{activeKinds.length - previewKinds.length}
-                </span>
-              )}
-            </span>
-          )}
-
-          <span className="border-l border-[#2D313D] pl-1.5 font-mono-tech text-[10px] tabular-nums text-[#ECE2D0]">
+          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
             {totalLivePackets}
           </span>
-          <ChevronDown className="h-3.5 w-3.5 text-[#9A9589] transition-colors group-hover:text-[#ECE2D0]" />
+          <ChevronDown className="h-3 w-3 shrink-0 text-[#6E778B] transition-colors group-hover:text-[#F4F6F9]" />
         </button>
       </aside>
     );
@@ -440,37 +448,38 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
   return (
     <aside
       aria-label="Live traffic legend"
-      className="pointer-events-auto absolute top-3 left-3 z-20 w-[238px] select-none overflow-hidden rounded-[4px] border border-[#2D313D] bg-[#15171D] shadow-[0_10px_24px_rgba(0,0,0,0.62)]"
+      className="pointer-events-auto absolute top-3 left-3 z-20 w-[224px] select-none overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#262A35] px-2.5 py-1.5">
+      <div className="flex h-8 items-center justify-between gap-2 border-b border-[#282D3A] px-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
-              totalLivePackets > 0 ? 'bg-[#4FB26B]' : 'bg-[#545968]'
+              totalLivePackets > 0 ? 'bg-[#22E584]' : 'bg-[#00E5FF]'
             }`}
+            aria-hidden="true"
           />
-          <span className="truncate font-mono-tech text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9A9589]">
-            TRAFFIC KEY
+          <span className="truncate font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4]">
+            TRAFFIC
           </span>
-          <span className="rounded-[2px] border border-[#2D313D] bg-[#1C1F27] px-1 py-[1px] font-mono-tech text-[9.5px] tabular-nums text-[#ECE2D0]">
+          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
             {totalLivePackets}
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {hasHiddenKinds && (
+          {(hasHiddenKinds || showAllKinds) && (
             <button
               type="button"
               onClick={() => setShowAllKinds((prev) => !prev)}
               aria-pressed={showAllKinds}
-              className={`rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9.5px] transition-colors cursor-pointer ${
+              className={`rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9.5px] leading-none transition-colors cursor-pointer ${
                 showAllKinds
-                  ? 'border-[#F1AA1C] bg-[#24211A] text-[#F1AA1C]'
-                  : 'border-[#2D313D] bg-[#1C1F27] text-[#9A9589] hover:border-[#464C5E] hover:text-[#ECE2D0]'
+                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
+                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:text-[#F4F6F9]'
               }`}
             >
-              {showAllKinds ? `Active (${activeKinds.length})` : `All ${PACKET_ORDER.length}`}
+              {showAllKinds ? 'Active' : `All ${PACKET_ORDER.length}`}
             </button>
           )}
 
@@ -480,24 +489,24 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-expanded={true}
             aria-label="Collapse traffic legend"
             title="Collapse traffic legend"
-            className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9A9589] transition-colors hover:bg-[#232732] hover:text-[#ECE2D0] cursor-pointer"
+            className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Flat Matte Packet Rows */}
-      <div className="max-h-[280px] space-y-0.5 overflow-y-auto px-2 py-1.5">
+      {/* Hairline-Divided Packet Rows (Zero Tinted Row Backgrounds) */}
+      <div className="max-h-[296px] divide-y divide-[#282D3A] overflow-y-auto px-2.5">
         {visibleKinds.length === 0 ? (
-          <div className="flex items-center justify-between px-1.5 py-2 text-[11px] text-[#9A9589]">
+          <div className="flex items-center justify-between py-2 text-[11px] text-[#9BA3B4]">
             <span>No active traffic</span>
             <button
               type="button"
               onClick={() => setShowAllKinds(true)}
-              className="font-mono-tech text-[10px] text-[#F1AA1C] underline underline-offset-2 hover:text-[#ECE2D0] cursor-pointer"
+              className="font-mono-tech text-[10px] text-[#D8FF00] underline underline-offset-2 hover:text-[#F4F6F9] cursor-pointer"
             >
-              Show all
+              All {PACKET_ORDER.length}
             </button>
           </div>
         ) : (
@@ -505,7 +514,8 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             const spec = PACKET_SPECS[kind];
             const qps = getConfiguredQps(traffic, kind);
             const liveCount = liveCounts[kind];
-            const isActive = isKindConfiguredActive(traffic, kind) || liveCount > 0;
+            const isActive =
+              isKindConfiguredActive(traffic, kind) || liveCount > 0;
 
             const tooltipText =
               kind === 'chunk'
@@ -516,47 +526,49 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
               <div
                 key={kind}
                 title={tooltipText}
-                className={`flex items-center gap-2 rounded-[2px] px-1.5 py-1 transition-colors ${
-                  isActive
-                    ? spec.rowAccentClass ?? 'hover:bg-[#1C1F27]'
-                    : 'opacity-45 hover:opacity-80'
+                className={`flex items-center gap-2 py-1.5 ${
+                  isActive ? '' : 'opacity-45 hover:opacity-80'
                 }`}
               >
-                <div className="flex w-6 shrink-0 items-center justify-center">
+                <div className="flex w-5 shrink-0 items-center justify-center">
                   <PacketGlyph kind={kind} />
                 </div>
 
                 <div className="min-w-0 flex-1 leading-tight">
-                  <div className="truncate text-[11px] font-medium text-[#ECE2D0]">
+                  <div className="truncate text-[11px] font-medium text-[#F4F6F9]">
                     {spec.label}
                   </div>
                   {spec.hint && (
-                    <div className={`truncate text-[9.5px] font-medium ${spec.hintClass}`}>
+                    <div
+                      className={`truncate font-mono-tech text-[9px] ${spec.hintClass}`}
+                    >
                       {spec.hint}
                     </div>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1 pl-1">
+                <div className="flex shrink-0 items-center gap-1.5 pl-1">
                   {isActive ? (
                     liveCount > 0 ? (
                       <>
-                        <span className={`h-1.5 w-1.5 rounded-[1px] ${spec.dotClass}`} />
-                        <span className="min-w-[16px] text-right font-mono-tech text-[10px] tabular-nums text-[#ECE2D0]">
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${spec.dotClass}`}
+                        />
+                        <span className="min-w-[16px] text-right font-mono-tech text-[10px] font-semibold tabular-nums text-[#F4F6F9]">
                           {liveCount}
                         </span>
                       </>
                     ) : qps > 0 ? (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9A9589]">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9BA3B4]">
                         {formatQps(qps)}/s
                       </span>
                     ) : (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9A9589]">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#6E778B]">
                         0
                       </span>
                     )
                   ) : (
-                    <span className="font-mono-tech text-[9px] uppercase tracking-wider text-[#5A5F6E]">
+                    <span className="font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#5C6475]">
                       off
                     </span>
                   )}

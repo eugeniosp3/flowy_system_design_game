@@ -19,8 +19,8 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     id: 'generic',
     name: 'DDIA Core',
     shortName: 'DDIA',
-    badgeColor: '#ECE2D0',
-    accentHex: '#ECE2D0',
+    badgeColor: '#F4F6F9',
+    accentHex: '#F4F6F9',
     philosophy:
       'Vendor-neutral distributed systems primitives calibrated directly to Designing Data-Intensive Applications.',
     strengths: [
@@ -200,8 +200,8 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     id: 'aws',
     name: 'AWS',
     shortName: 'AWS',
-    badgeColor: '#F1AA1C',
-    accentHex: '#F1AA1C',
+    badgeColor: '#FFD000',
+    accentHex: '#FFD000',
     philosophy:
       'Deepest building-block catalog with battle-tested primitives, decoupled Aurora storage, and Valkey cost leadership.',
     strengths: [
@@ -381,8 +381,8 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     id: 'gcp',
     name: 'GCP',
     shortName: 'GCP',
-    badgeColor: '#1FBAC4',
-    accentHex: '#1FBAC4',
+    badgeColor: '#00E5FF',
+    accentHex: '#00E5FF',
     philosophy:
       'Planet-scale private fiber networking, global Anycast load balancing, and data/media engines forged at Google & YouTube.',
     strengths: [
@@ -562,8 +562,8 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     id: 'azure',
     name: 'Azure',
     shortName: 'AZURE',
-    badgeColor: '#4E8EC9',
-    accentHex: '#4E8EC9',
+    badgeColor: '#3B82F6',
+    accentHex: '#3B82F6',
     philosophy:
       'Enterprise-grade hybrid cloud combining unified Front Door edge, KEDA container autoscaling, and Cosmos DB tunable consistency.',
     strengths: [
@@ -743,8 +743,8 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     id: 'vercel-supabase',
     name: 'Vercel + Supabase',
     shortName: 'V+SB',
-    badgeColor: '#4FB26B',
-    accentHex: '#4FB26B',
+    badgeColor: '#00E599',
+    accentHex: '#00E599',
     philosophy:
       'Hyper-productive modern PaaS stack: instant edge compute, Fluid concurrency, and Postgres-native primitives—with explicit PaaS boundaries.',
     strengths: [

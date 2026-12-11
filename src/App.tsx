@@ -3,9 +3,7 @@ import {
   AlertTriangle,
   Cable,
   CheckCircle2,
-  ClipboardList,
   Info,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { ALL_MISSIONS, getMissionById } from './data/missions';
@@ -535,15 +533,11 @@ export function App() {
 
   // Simulation playback controls
   const handleToggleRunning = useCallback(() => {
-    const nextState = commitSimState((prev) => ({
+    commitSimState((prev) => ({
       ...prev,
       running: !prev.running,
     }));
-    showToast(
-      nextState.running ? 'Simulation Resumed' : 'Simulation Paused (Blueprint Mode)',
-      'info'
-    );
-  }, [commitSimState, showToast]);
+  }, [commitSimState]);
 
   const handleChangeSpeed = useCallback(
     (speed: 1 | 2 | 4) => {
@@ -982,15 +976,8 @@ export function App() {
   }, [commitSimState, showToast]);
 
   const handleToggleGhostBlueprint = useCallback(() => {
-    setShowGhostBlueprint((prev) => {
-      const next = !prev;
-      showToast(
-        next ? 'Ghost Blueprint Overlay Enabled' : 'Ghost Blueprint Overlay Hidden',
-        'info'
-      );
-      return next;
-    });
-  }, [showToast]);
+    setShowGhostBlueprint((prev) => !prev);
+  }, []);
 
   const handleCancelTool = useCallback(() => {
     setTool({ mode: 'select' });
@@ -1220,19 +1207,19 @@ export function App() {
     if (!toast) return '';
     switch (toast.tone) {
       case 'success':
-        return 'border-l-[3px] border-l-[#4FB26B]';
+        return 'border-l-[2px] border-l-[#22E584]';
       case 'danger':
-        return 'border-l-[3px] border-l-[#DC3C32]';
+        return 'border-l-[2px] border-l-[#FF2E4C]';
       case 'warning':
-        return 'border-l-[3px] border-l-[#F1AA1C]';
+        return 'border-l-[2px] border-l-[#FFD000]';
       case 'info':
       default:
-        return 'border-l-[3px] border-l-[#1FBAC4]';
+        return 'border-l-[2px] border-l-[#00E5FF]';
     }
   })();
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#121317] text-[#ECE2D0]">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#090A0D] text-[#F4F6F9]">
       {/* Top Telemetry Bar */}
       <TelemetryBar
         mission={currentMission}
@@ -1245,6 +1232,7 @@ export function App() {
         onChangeSpeed={handleChangeSpeed}
         onToggleSound={handleToggleSound}
         onOpenCampaign={() => setCampaignOpen(true)}
+        onOpenDebrief={() => setDebriefOpen(true)}
       />
 
       {/* Main Workspace Body */}
@@ -1284,24 +1272,28 @@ export function App() {
             onCancelTool={handleCancelTool}
           />
 
-          {/* Floating Top-Left Collapsible Traffic Key */}
-          <TrafficLegend packets={simState.packets} traffic={activeTraffic} />
+          {/* Floating Top-Left Collapsible Traffic Key (starts collapsed to keep grid open) */}
+          <TrafficLegend
+            packets={simState.packets}
+            traffic={activeTraffic}
+            collapsed={true}
+          />
 
-          {/* ARC Raiders Engineering Cap Guardrail Banner (top-center, 100% solid opaque matte) */}
+          {/* Marathon Engineering Cap Guardrail Banner (top-center, 100% opaque) */}
           {capAlert && (
             <div className="pointer-events-none absolute top-3 left-1/2 z-40 w-[min(496px,calc(100%-2rem))] -translate-x-1/2">
               <div
                 role="alert"
                 aria-live="assertive"
-                className="pointer-events-auto relative overflow-hidden rounded-[4px] border border-[#472A2A] border-l-[3px] border-l-[#DC3C32] bg-[#1A1718] shadow-[0_16px_34px_rgba(0,0,0,0.82)]"
+                className="pointer-events-auto relative overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.8)]"
               >
-                <div className="arc-stripes h-[3px] w-full" aria-hidden="true" />
-                <div className="p-3 space-y-2">
+                <div className="h-[2px] w-full bg-[#FF2E4C]" aria-hidden="true" />
+                <div className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
-                      <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] border border-[#F1AA1C] bg-[#F1AA1C] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#111216]">
-                        ENGINEERING CAP · {capAlert.currentCount}/{capAlert.maxCount} MAX
+                    <div className="flex items-center gap-2 min-w-0">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
+                      <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] bg-[#FF2E4C] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#090A0D]">
+                        CAP // {capAlert.currentCount}/{capAlert.maxCount} MAX
                       </span>
                     </div>
 
@@ -1309,7 +1301,7 @@ export function App() {
                       type="button"
                       onClick={dismissCapAlert}
                       aria-label="Dismiss engineering cap warning"
-                      className="font-mono-tech inline-flex shrink-0 items-center gap-1 rounded-[3px] border border-[#3B3940] bg-[#242124] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] hover:text-[#F1AA1C] cursor-pointer"
+                      className="font-mono-tech inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
                     >
                       <span>Got it</span>
                       <X className="h-3 w-3" />
@@ -1317,16 +1309,16 @@ export function App() {
                   </div>
 
                   <div>
-                    <h3 className="font-display text-[14.5px] font-bold uppercase leading-tight tracking-[0.02em] text-[#ECE2D0]">
+                    <h3 className="font-display text-[15px] font-bold uppercase leading-tight tracking-[0.01em] text-[#F4F6F9]">
                       {capAlert.title}
                     </h3>
-                    <p className="mt-1 text-[12px] leading-snug text-[#D6CFC2]">
+                    <p className="mt-1 text-[12px] leading-relaxed text-[#9BA3B4]">
                       {capAlert.reason}
                     </p>
                   </div>
 
-                  <div className="rounded-[3px] border border-[#283F30] border-l-[3px] border-l-[#4FB26B] bg-[#131C17] px-2.5 py-1.5 text-[11.5px] leading-snug text-[#ECE2D0]">
-                    <span className="font-mono-tech mr-1 text-[10px] font-bold uppercase tracking-wider text-[#4FB26B]">
+                  <div className="rounded-[2px] border border-[#282D3A] border-l-[2px] border-l-[#22E584] bg-[#181B22] px-3 py-2 text-[12px] leading-snug text-[#F4F6F9]">
+                    <span className="font-mono-tech mr-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#22E584]">
                       Try instead:
                     </span>
                     <span>{capAlert.alternative}</span>
@@ -1336,87 +1328,64 @@ export function App() {
             </div>
           )}
 
-          {/* First-Run Lesson 01 Quickstart Pill (self-dismisses once wired; only shown when top-center slot is free) */}
+          {/* Unified Top-Center Canvas Status Slot: First-Run Lesson 01 Quickstart Pill */}
           {!capAlert && l1Guide && tool.mode === 'select' && simState.running && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[min(336px,calc(100%-34rem))] -translate-x-1/2">
+            <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[min(360px,calc(100%-24rem))] -translate-x-1/2">
               {l1Guide.step === 'place' ? (
-                <div className="flex items-center gap-2 rounded-[3px] border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1.5 text-[#ECE2D0]">
-                  <span className="shrink-0 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wider text-[#111216]">
+                <div className="flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] px-3 py-1.5 text-[#F4F6F9]">
+                  <span className="shrink-0 rounded-[2px] bg-[#D8FF00] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold tracking-[0.08em] text-[#090A0D]">
                     1/2
                   </span>
-                  <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
-                    Pick <strong className="font-semibold text-[#F1AA1C]">App Server</strong> &amp; <strong className="font-semibold text-[#F1AA1C]">SQL DB</strong> below
+                  <span className="truncate font-mono-tech text-[11px] font-medium text-[#F4F6F9]">
+                    Pick <strong className="font-semibold text-[#D8FF00]">App Server</strong> &amp; <strong className="font-semibold text-[#D8FF00]">SQL DB</strong> below
                   </span>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setTool({ mode: 'connect', fromNodeId: null })}
-                  className="pointer-events-auto flex items-center gap-2 rounded-[3px] border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1.5 text-[#ECE2D0] transition-colors hover:bg-[#1F222B] cursor-pointer"
+                  className="pointer-events-auto flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] px-3 py-1.5 text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:bg-[#181B22] cursor-pointer"
                 >
-                  <span className="flex shrink-0 items-center gap-1 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wider text-[#111216]">
+                  <span className="flex shrink-0 items-center gap-1 rounded-[2px] bg-[#D8FF00] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold tracking-[0.08em] text-[#090A0D]">
                     <Cable className="h-2.5 w-2.5 shrink-0" />
                     2/2
                   </span>
-                  <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
-                    Click <strong className="font-semibold text-[#F1AA1C]">Wire (W)</strong>: INET → APP → SQL
+                  <span className="truncate font-mono-tech text-[11px] font-medium text-[#F4F6F9]">
+                    Click <strong className="font-semibold text-[#D8FF00]">Wire (W)</strong>: INET → APP → SQL
                   </span>
                 </button>
               )}
             </div>
           )}
 
-          {/* Top-Right Staff Debrief Launcher (cleanly beside Zoom controls, never touches BuildDock) */}
-          <div className="pointer-events-auto absolute top-3 right-[172px] z-20">
-            <button
-              type="button"
-              onClick={() => setDebriefOpen(true)}
-              title="Open Staff System Design Interview Debrief & Capacity Estimator"
-              className={`group flex h-[38px] items-center gap-1.5 rounded-[3px] border bg-[#17191F] px-2.5 text-[#ECE2D0] transition-colors hover:bg-[#1F222B] hover:border-[#F1AA1C] cursor-pointer ${
-                simState.missionComplete
-                  ? 'border-[#4FB26B]'
-                  : 'border-[#303440]'
-              }`}
-            >
-              {simState.missionComplete ? (
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#4FB26B]" />
-              ) : (
-                <ClipboardList className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
-              )}
-              <span className="font-display text-[11px] font-semibold tracking-wide whitespace-nowrap">
-                Staff Debrief
-              </span>
-            </button>
-          </div>
-
-          {/* Interactive Toast Banner (clear of canvas top-center pill) */}
+          {/* Calm Transient Toast (above BuildDock, zero top-canvas clutter) */}
           {toast && !capAlert && (
-            <div className="pointer-events-none absolute top-14 left-1/2 z-40 -translate-x-1/2 px-3">
+            <div className="pointer-events-none absolute bottom-[68px] left-1/2 z-40 -translate-x-1/2 px-3">
               <div
                 role="status"
                 aria-live="polite"
-                className={`pointer-events-auto flex items-center gap-2 rounded-[3px] border border-[#303440] bg-[#17191F] px-3 py-1.5 text-[#ECE2D0] transition-colors ${toastToneStyle}`}
+                className={`pointer-events-auto flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] py-1.5 px-3 text-[12px] text-[#F4F6F9] transition-colors ${toastToneStyle}`}
               >
                 {toast.tone === 'success' && (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#4FB26B]" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22E584]" />
                 )}
                 {toast.tone === 'danger' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#DC3C32]" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
                 )}
                 {toast.tone === 'warning' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
                 )}
                 {toast.tone === 'info' && (
-                  <Info className="h-3.5 w-3.5 shrink-0 text-[#1FBAC4]" />
+                  <Info className="h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
                 )}
-                <span className="whitespace-nowrap font-mono-tech text-[11px] font-medium tracking-wide text-[#ECE2D0]">
+                <span className="whitespace-nowrap font-mono-tech text-[12px] font-medium tracking-[0.01em] text-[#F4F6F9]">
                   {toast.text}
                 </span>
                 <button
                   type="button"
                   onClick={dismissToast}
                   aria-label="Dismiss notification"
-                  className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[2px] text-[#ECE2D0]/60 transition-colors hover:bg-[#1F222B] hover:text-[#ECE2D0] cursor-pointer"
+                  className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -1427,8 +1396,8 @@ export function App() {
           {/* Floating DDIA Triangle Radar Popover */}
           {showTriangleOverlay && (
             <div
-              className={`pointer-events-auto absolute top-14 z-30 flex max-h-[calc(100%-9.5rem)] flex-col transition-all duration-200 ${
-                selectedNode ? 'right-[368px]' : 'right-3'
+              className={`pointer-events-auto absolute top-[52px] z-30 flex max-h-[calc(100%-7.75rem)] flex-col transition-all duration-200 ${
+                selectedNode ? 'right-[336px]' : 'right-3'
               }`}
             >
               <TriangleRadar

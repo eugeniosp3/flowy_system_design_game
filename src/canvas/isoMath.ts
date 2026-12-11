@@ -1,4 +1,4 @@
-export const TILE_SIZE = 92;
+export const TILE_SIZE = 104;
 export const TILE_W = TILE_SIZE;
 export const TILE_H = TILE_SIZE;
 export const UNIT_Z = 0;
@@ -115,32 +115,32 @@ export function isInsideGrid(
 
 /**
  * Computes an auto-fit camera transform that frames the rectangular cols x rows
- * 2D factory floor cleanly inside the viewport with breathing room for the
- * X/Y axis rulers, top HUD bar (Traffic Key / Status / Zoom), and bottom BuildDock.
+ * 2D drafting floor cleanly inside the viewport with generous negative space
+ * around the Swiss axis indices, top HUD bar, and slimmed bottom BuildDock.
  */
 export function computeAutoFitCamera(
   cols: number,
   rows: number,
   viewportW: number,
   viewportH: number,
-  paddingX = 52,
-  paddingY = 74,
+  paddingX = 78,
+  paddingY = 82,
 ): CameraTransform {
   const boardW = Math.max(1, cols * TILE_SIZE);
   const boardH = Math.max(1, rows * TILE_SIZE);
 
-  // Reserve explicit clearance for left/top X-Y axis rulers, top floating controls, and bottom BuildDock
-  const leftPad = Math.max(paddingX, 56);
-  const rightPad = Math.max(Math.round(paddingX * 0.72), 36);
-  const topPad = Math.max(paddingY, 78);
-  const bottomPad = Math.max(paddingY + 34, 112);
+  // Generous breathable clearance around every edge + slimmed BuildDock bottom pad
+  const leftPad = Math.max(paddingX, 82);
+  const rightPad = Math.max(paddingX - 10, 68);
+  const topPad = Math.max(paddingY, 82);
+  const bottomPad = Math.max(paddingY + 26, 114);
 
   const availW = Math.max(120, viewportW - leftPad - rightPad);
   const availH = Math.max(120, viewportH - topPad - bottomPad);
 
   const zoom = Math.max(
-    0.42,
-    Math.min(1.38, Math.min(availW / boardW, availH / boardH)),
+    0.46,
+    Math.min(1.16, Math.min(availW / boardW, availH / boardH)),
   );
 
   const scaledW = boardW * zoom;

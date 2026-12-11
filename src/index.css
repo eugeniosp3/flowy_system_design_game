@@ -1,15 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Barlow', sans-serif;
-  --font-display: 'Barlow Condensed', 'Barlow', sans-serif;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-sans: 'IBM Plex Sans', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 }
 
 @layer base {
   :root {
-    --font-sans: 'Barlow', sans-serif;
-    --font-display: 'Barlow Condensed', 'Barlow', sans-serif;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-sans: 'IBM Plex Sans', sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
   }
 
@@ -24,9 +24,9 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #121317;
+    background-color: #090A0D;
     font-family: var(--font-sans);
-    color: #ECE2D0;
+    color: #F4F6F9;
   }
 }
 
@@ -38,65 +38,76 @@
   font-family: var(--font-mono);
 }
 
-/* ARC Raiders 4-color retro cassette signal stripe */
-.arc-stripes {
-  background: linear-gradient(
-    90deg,
-    #1FBAC4 0%,
-    #1FBAC4 25%,
-    #F1AA1C 25%,
-    #F1AA1C 50%,
-    #E86A24 50%,
-    #E86A24 75%,
-    #DC3C32 75%,
-    #DC3C32 100%
-  );
+@layer components {
+  /* Marathon Graphic Realism crisp 2px architectural signal rule */
+  .marathon-signal-bar,
+  .arc-stripes {
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      #D8FF00 0% 55%,
+      #00E5FF 55% 85%,
+      #FF2E4C 85% 100%
+    );
+  }
+
+  /* Marathon Graphic Realism 45deg 6px technical hatching at 12% opacity */
+  .marathon-hatch {
+    background-color: #111318;
+    background-image: repeating-linear-gradient(
+      45deg,
+      transparent 0px,
+      transparent 5px,
+      rgba(244, 246, 249, 0.12) 5px,
+      rgba(244, 246, 249, 0.12) 6px
+    );
+  }
+
+  /* Vermilion technical hatching alias for hazard surfaces */
+  .arc-hazard {
+    background-color: #111318;
+    background-image: repeating-linear-gradient(
+      45deg,
+      transparent 0px,
+      transparent 5px,
+      rgba(255, 46, 76, 0.12) 5px,
+      rgba(255, 46, 76, 0.12) 6px
+    );
+  }
 }
 
-/* Subtle industrial diagonal caution stripe pattern */
-.arc-hazard {
-  background-color: #1B1D24;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    #1B1D24 0px,
-    #1B1D24 8px,
-    rgba(241, 170, 28, 0.16) 8px,
-    rgba(241, 170, 28, 0.16) 14px
-  );
-}
-
-/* Clean matte industrial scrollbars */
+/* Clean sharp Marathon scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #1A1C22;
+  background: #111318;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #3A3E4A;
-  border-radius: 2px;
+  background: #282D3A;
+  border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #F1AA1C;
+  background: #D8FF00;
 }
 
-@keyframes arc-border-pulse {
+@keyframes marathon-border-step {
   0%, 100% {
-    border-color: #F1AA1C;
-    outline: 1px solid rgba(241, 170, 28, 0.35);
+    border-color: #D8FF00;
+    outline: 1px solid #D8FF00;
     outline-offset: 0px;
   }
   50% {
-    border-color: #ECE2D0;
-    outline: 2px solid #F1AA1C;
+    border-color: #F4F6F9;
+    outline: 1px solid #F4F6F9;
     outline-offset: 1px;
   }
 }
 
 .animate-pulse-glow {
-  animation: arc-border-pulse 2.2s ease-in-out infinite;
+  animation: marathon-border-step 1.6s steps(1, end) infinite;
 }

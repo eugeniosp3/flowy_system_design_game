@@ -1,16 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
-  Award,
-  BookOpen,
   Check,
-  CheckCircle2,
   ChevronDown,
-  Circle,
-  Cloud,
-  Compass,
-  Cpu,
   GraduationCap,
   Layers,
   Lightbulb,
@@ -18,16 +10,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
-  Sparkles,
-  Terminal,
-  Trophy,
-  Wand2,
-  X,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../data/cloudProviders';
-import { getMissionFleetPlan, getNextStepAdvice } from '../data/componentGuides';
+import { getNextStepAdvice } from '../data/componentGuides';
 import type {
-  MissionAct,
   MissionDefinition,
   NodeKind,
   ObjectiveContext,
@@ -64,33 +50,18 @@ interface EvaluatedObjective {
 
 const TOTAL_CAMPAIGN_LEVELS = 15;
 
-function formatMissionBadge(mission: MissionDefinition): string {
-  if (mission.act === 'staff-boss') {
-    return mission.companyTag
-      ? `${mission.code} · STAFF BOSS · ${mission.companyTag.toUpperCase()}`
-      : `${mission.code} · STAFF BOSS`;
-  }
+function formatSerialStamp(mission: MissionDefinition): string {
   if (mission.act === 'sandbox') {
-    return `${mission.code} · FREE SANDBOX`;
+    return `${mission.code} // SANDBOX`;
   }
   if (mission.companyTag) {
-    return `${mission.code} · ${mission.tier.toUpperCase()} · ${mission.companyTag.toUpperCase()}`;
+    return `${mission.code} // ${mission.companyTag.toUpperCase()}`;
   }
-  return `${mission.code} · ${mission.tier.toUpperCase()}`;
+  return `${mission.code} // ${mission.tier.toUpperCase()}`;
 }
 
-function getActBadgeClasses(act: MissionAct): string {
-  switch (act) {
-    case 'staff-boss':
-      return 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]';
-    case 'scale':
-      return 'border-[#F1AA1C] bg-[#241F15] text-[#F1AA1C]';
-    case 'sandbox':
-      return 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]';
-    case 'foundations':
-    default:
-      return 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]';
-  }
+function formatSecondsCompact(seconds: number): string {
+  return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
 }
 
 export function LearningRail({
@@ -109,7 +80,7 @@ export function LearningRail({
   onPickNodeKind,
 }: LearningRailProps) {
   const [activeTab, setActiveTab] = useState<RailTab>('mission');
-  const [conceptExpanded, setConceptExpanded] = useState<boolean>(true);
+  const [conceptExpanded, setConceptExpanded] = useState<boolean>(false);
   const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
   const [expandedProbes, setExpandedProbes] = useState<Record<number, boolean>>({});
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -118,7 +89,7 @@ export function LearningRail({
   useEffect(() => {
     setRevealedHintCount(0);
     setExpandedProbes({});
-    setConceptExpanded(true);
+    setConceptExpanded(false);
     setActiveTab('mission');
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0 });
@@ -158,24 +129,14 @@ export function LearningRail({
 
   const totalObjectives = evaluatedObjectives.length;
   const allObjectivesPassed = totalObjectives > 0 && passedCount === totalObjectives;
-  const isAlreadyCompleted = completedMissionIds.includes(mission.id);
+  const isCleared = completedMissionIds.includes(mission.id) || state.missionComplete;
   const totalHints = mission.hints.length;
   const activeCloud = CLOUD_PROVIDERS[state.cloudProvider];
-
-  const fleetPlan = useMemo(
-    () => getMissionFleetPlan(mission, state.nodes),
-    [mission, state.nodes],
-  );
 
   const nextStepAdvice = useMemo(
     () => getNextStepAdvice(mission, state.nodes, state.edges),
     [mission, state.nodes, state.edges],
   );
-
-  const nextStepTargetName = useMemo(() => {
-    if (!nextStepAdvice.targetKind) return null;
-    return fleetPlan.find((item) => item.kind === nextStepAdvice.targetKind)?.name ?? null;
-  }, [fleetPlan, nextStepAdvice.targetKind]);
 
   const clampedSustainSec =
     mission.sustainSeconds > 0
@@ -187,6 +148,9 @@ export function LearningRail({
       : state.missionComplete
         ? 100
         : 0;
+
+  const isSustaining =
+    !state.missionComplete && allObjectivesPassed && mission.sustainSeconds > 0;
 
   const allProbesExpanded =
     mission.staffProbes.length > 0 &&
@@ -237,24 +201,32 @@ export function LearningRail({
     return (
       <aside
         aria-label="Collapsed curriculum rail"
-        className="relative z-20 flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-[#2B2F3A] bg-[#14161B] py-3 select-none"
+        className="relative z-20 flex h-full w-11 shrink-0 flex-col items-center justify-between border-r border-[#282D3A] bg-[#111318] py-3 select-none"
       >
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3">
           <button
             type="button"
             onClick={onToggleCollapse}
             title="Expand Curriculum Rail"
             aria-label="Expand Curriculum Rail"
-            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1C1F27] text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] hover:text-[#F1AA1C] cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
           >
-            <PanelLeftOpen className="h-4 w-4" />
+            <PanelLeftOpen className="h-3.5 w-3.5" />
           </button>
 
           <div
-            title={`${formatMissionBadge(mission)} — ${mission.title}`}
-            className={`font-mono-tech flex h-7 w-8 items-center justify-center rounded-[2px] border text-[10px] font-bold tracking-wider ${getActBadgeClasses(mission.act)}`}
+            title={`${formatSerialStamp(mission)} — ${mission.title}`}
+            className="flex flex-col items-center gap-1"
           >
-            {mission.code}
+            <span className="font-mono-tech text-[10px] font-semibold tracking-[0.08em] text-[#F4F6F9]">
+              {mission.code}
+            </span>
+            {isCleared && (
+              <span
+                className="h-1.5 w-1.5 bg-[#22E584]"
+                aria-label="Mission cleared"
+              />
+            )}
           </div>
 
           {totalObjectives > 0 && (
@@ -262,23 +234,12 @@ export function LearningRail({
               type="button"
               onClick={onToggleCollapse}
               title={`Objectives: ${passedCount}/${totalObjectives} passing`}
-              className={`font-mono-tech tabular-nums flex w-9 flex-col items-center gap-1 rounded-[3px] border px-1 py-1.5 text-[10px] font-semibold transition-colors cursor-pointer ${
-                state.missionComplete
-                  ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
-                  : allObjectivesPassed
-                    ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
-                    : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#F1AA1C]'
+              className={`font-mono-tech tabular-nums flex flex-col items-center gap-1 border-t border-[#202430] pt-2.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                state.missionComplete || allObjectivesPassed
+                  ? 'text-[#22E584]'
+                  : 'text-[#9BA3B4] hover:text-[#F4F6F9]'
               }`}
             >
-              {state.missionComplete ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#4FB26B]" />
-              ) : (
-                <span
-                  className={`h-2 w-2 rounded-[1px] ${
-                    allObjectivesPassed ? 'bg-[#1FBAC4]' : 'bg-[#F1AA1C]'
-                  }`}
-                />
-              )}
               <span>
                 {passedCount}/{totalObjectives}
               </span>
@@ -290,21 +251,21 @@ export function LearningRail({
           <button
             type="button"
             onClick={onOpenCampaignModal}
-            title={`Campaign Map (${completedMissionIds.length}/${TOTAL_CAMPAIGN_LEVELS} cleared)`}
+            title={`Map · ${completedMissionIds.length}/${TOTAL_CAMPAIGN_LEVELS}`}
             aria-label="Open Campaign Map"
-            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#C8C1B4] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
           >
-            <MapIcon className="h-4 w-4" />
+            <MapIcon className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
             onClick={handleOpenStaffFromCollapsed}
-            title="Open Staff Interview Probes"
-            aria-label="Open Staff Interview Probes"
-            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#C8C1B4] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
+            title="Staff Q&A"
+            aria-label="Open Staff Q&A"
+            className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
           >
-            <GraduationCap className="h-4 w-4" />
+            <GraduationCap className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -312,13 +273,14 @@ export function LearningRail({
             onClick={onToggleGhostBlueprint}
             title={showGhostBlueprint ? 'Hide Ghost Blueprint' : 'Show Ghost Blueprint'}
             aria-label="Toggle Ghost Blueprint"
-            className={`flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors cursor-pointer ${
+            aria-pressed={showGhostBlueprint}
+            className={`flex h-7 w-7 items-center justify-center border transition-colors cursor-pointer ${
               showGhostBlueprint
-                ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
-                : 'border-[#303542] bg-[#1C1F27] text-[#C8C1B4] hover:border-[#1FBAC4] hover:text-[#ECE2D0]'
+                ? 'border-[#00E5FF] bg-[#181B22] text-[#00E5FF]'
+                : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4] hover:border-[#00E5FF] hover:text-[#00E5FF]'
             }`}
           >
-            <Layers className="h-4 w-4" />
+            <Layers className="h-3.5 w-3.5" />
           </button>
 
           {state.missionComplete && hasNextMission && (
@@ -327,7 +289,7 @@ export function LearningRail({
               onClick={onNextMission}
               title="Continue to Next Mission"
               aria-label="Continue to Next Mission"
-              className="mt-1 flex h-9 w-9 items-center justify-center rounded-[3px] bg-[#F1AA1C] text-[#111216] transition-colors hover:bg-[#F5BC42] cursor-pointer"
+              className="mt-1 flex h-8 w-8 items-center justify-center bg-[#D8FF00] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
             >
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -340,89 +302,87 @@ export function LearningRail({
   return (
     <aside
       aria-label="Mission curriculum and Staff interview rail"
-      className="relative z-20 flex h-full w-[355px] shrink-0 flex-col border-r border-[#2B2F3A] bg-[#14161B] text-[#ECE2D0]"
+      className="relative z-20 flex h-full w-[300px] shrink-0 flex-col border-r border-[#282D3A] bg-[#111318] text-[#F4F6F9]"
     >
-      {/* Top Mission Header — Speranza Field Manual Dossier */}
-      <header className="shrink-0 border-b border-[#2B2F3A] bg-[#14161B] px-3.5 pt-2.5">
+      {/* Crisp 3-Row Swiss Header */}
+      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 pt-3.5">
+        {/* Row 1: Map link + Collapse */}
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onOpenCampaignModal}
-            className="group inline-flex items-center gap-1.5 rounded-[3px] border border-[#323643] bg-[#1C1F27] px-2.5 py-1 text-[11px] font-medium text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] cursor-pointer select-none"
+            className="font-mono-tech tabular-nums inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] text-[#9BA3B4] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
           >
-            <MapIcon className="h-3.5 w-3.5 text-[#F1AA1C]" />
-            <span>Map / {TOTAL_CAMPAIGN_LEVELS} Levels</span>
-            {completedMissionIds.length > 0 && (
-              <span className="font-mono-tech tabular-nums ml-0.5 rounded-[2px] bg-[#16221B] border border-[#4FB26B] px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-[#4FB26B]">
-                {completedMissionIds.length}/{TOTAL_CAMPAIGN_LEVELS}
-              </span>
-            )}
+            <MapIcon className="h-3 w-3 shrink-0" />
+            <span>
+              Map · {completedMissionIds.length}/{TOTAL_CAMPAIGN_LEVELS}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="Collapse rail to expand canvas"
+            title="Collapse rail"
             aria-label="Collapse Curriculum Rail"
-            className="flex h-7 w-7 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1C1F27] text-[#9A958A] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
+            className="flex h-6 w-6 items-center justify-center text-[#5E6678] transition-colors hover:text-[#F4F6F9] cursor-pointer"
           >
             <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span
-            className={`font-mono-tech inline-flex items-center rounded-[2px] border px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] ${getActBadgeClasses(mission.act)}`}
-          >
-            {formatMissionBadge(mission)}
-          </span>
-
-          {(isAlreadyCompleted || state.missionComplete) && (
-            <span className="font-mono-tech inline-flex items-center gap-1 rounded-[2px] border border-[#4FB26B] bg-[#16221B] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#4FB26B]">
-              <Check className="h-2.5 w-2.5" />
-              Cleared
+        {/* Row 2: Serial micro-stamp + Title + 1-line Subtitle */}
+        <div className="mt-2.5">
+          <div className="flex items-center gap-2">
+            <span className="font-mono-tech text-[10px] uppercase tracking-[0.1em] text-[#5E6678]">
+              {formatSerialStamp(mission)}
             </span>
-          )}
+
+            {isCleared && (
+              <span className="font-mono-tech inline-flex items-center gap-1 text-[9.5px] uppercase tracking-[0.1em] text-[#22E584]">
+                <span className="h-1.5 w-1.5 bg-[#22E584]" aria-hidden="true" />
+                CLEARED
+              </span>
+            )}
+          </div>
+
+          <h1 className="font-display mt-1 text-[17px] font-bold leading-tight tracking-[-0.02em] text-[#F4F6F9]">
+            {mission.title}
+          </h1>
+
+          <p
+            title={mission.subtitle}
+            className="mt-0.5 truncate text-[12px] leading-snug text-[#9BA3B4]"
+          >
+            {mission.subtitle}
+          </p>
         </div>
 
-        <h1 className="font-display mt-1.5 text-[15.5px] font-bold uppercase leading-tight tracking-[0.02em] text-[#ECE2D0]">
-          {mission.title}
-        </h1>
-        <p className="mt-0.5 text-[11.5px] leading-snug text-[#9A958A]">{mission.subtitle}</p>
-
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-[2px] border border-[#2B2F3A] bg-[#1A1D24] px-2 py-0.5 text-[10px] font-medium text-[#C8C1B4]">
-            <BookOpen className="h-3 w-3 shrink-0 text-[#1FBAC4]" />
-            <span>{mission.ddiaReference}</span>
-          </span>
-        </div>
-
-        {/* Clean Flat Underline Tab Switcher with Gold Active Indicator */}
+        {/* Row 3: 2-Tab Underline Bar */}
         <div
           role="tablist"
           aria-label="Curriculum rail sections"
-          className="mt-2.5 grid grid-cols-2 border-t border-[#262A34] -mx-3.5 px-3.5 select-none"
+          className="mt-3 -mb-px flex items-center gap-5 select-none"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'mission'}
             onClick={() => setActiveTab('mission')}
-            className={`relative flex items-center justify-center gap-1.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] border-b-2 transition-colors cursor-pointer ${
+            className={`inline-flex items-baseline gap-1.5 border-b-2 pb-2.5 pt-0.5 text-[12px] font-medium transition-colors cursor-pointer ${
               activeTab === 'mission'
-                ? 'border-[#F1AA1C] text-[#ECE2D0]'
-                : 'border-transparent text-[#8C887E] hover:text-[#ECE2D0]'
+                ? 'border-[#D8FF00] text-[#F4F6F9]'
+                : 'border-transparent text-[#5E6678] hover:text-[#9BA3B4]'
             }`}
           >
-            <span>Brief &amp; Tasks</span>
+            <span>Tasks</span>
             {totalObjectives > 0 && (
               <span
-                className={`font-mono-tech tabular-nums rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
+                className={`font-mono-tech tabular-nums text-[10.5px] ${
                   state.missionComplete || allObjectivesPassed
-                    ? 'bg-[#16221B] text-[#4FB26B]'
+                    ? 'text-[#22E584]'
                     : activeTab === 'mission'
-                      ? 'bg-[#262218] text-[#F1AA1C]'
-                      : 'bg-[#1C1F27] text-[#8C887E]'
+                      ? 'text-[#9BA3B4]'
+                      : 'text-[#5E6678]'
                 }`}
               >
                 {passedCount}/{totalObjectives}
@@ -435,18 +395,16 @@ export function LearningRail({
             role="tab"
             aria-selected={activeTab === 'staff'}
             onClick={() => setActiveTab('staff')}
-            className={`relative flex items-center justify-center gap-1.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] border-b-2 transition-colors cursor-pointer ${
+            className={`inline-flex items-baseline gap-1.5 border-b-2 pb-2.5 pt-0.5 text-[12px] font-medium transition-colors cursor-pointer ${
               activeTab === 'staff'
-                ? 'border-[#F1AA1C] text-[#ECE2D0]'
-                : 'border-transparent text-[#8C887E] hover:text-[#ECE2D0]'
+                ? 'border-[#D8FF00] text-[#F4F6F9]'
+                : 'border-transparent text-[#5E6678] hover:text-[#9BA3B4]'
             }`}
           >
             <span>Staff Q&amp;A</span>
             <span
-              className={`font-mono-tech tabular-nums rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
-                activeTab === 'staff'
-                  ? 'bg-[#262218] text-[#F1AA1C]'
-                  : 'bg-[#1C1F27] text-[#8C887E]'
+              className={`font-mono-tech tabular-nums text-[10.5px] ${
+                activeTab === 'staff' ? 'text-[#9BA3B4]' : 'text-[#5E6678]'
               }`}
             >
               {mission.staffProbes.length}
@@ -455,306 +413,157 @@ export function LearningRail({
         </div>
       </header>
 
-      {/* Scrollable Main Curriculum Body */}
+      {/* Scrollable Body */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-2.5"
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4"
       >
         {activeTab === 'mission' ? (
           <>
-            {/* Concise Concept Brief + ARC Raiders Speranza Dossier Interview Rule */}
-            <section className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-2.5 space-y-2">
-              <button
-                type="button"
-                onClick={() => setConceptExpanded((prev) => !prev)}
-                aria-expanded={conceptExpanded}
-                title={
-                  conceptExpanded
-                    ? 'Collapse concept brief to focus on tasks'
-                    : 'Expand concept brief'
-                }
-                className="flex w-full items-center justify-between gap-2 text-left cursor-pointer group"
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Cpu className="h-3.5 w-3.5 shrink-0 text-[#1FBAC4]" />
-                  <h2 className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em] text-[#ECE2D0] truncate">
-                    {mission.conceptTitle}
-                  </h2>
-                </div>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 text-[#8C887E] transition-transform duration-200 group-hover:text-[#F1AA1C] ${
-                    conceptExpanded ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
+            {/* Collapsed-by-Default Concept & Rule */}
+            <section className="border-l-2 border-[#D8FF00] pl-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                  INTERVIEW RULE
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setConceptExpanded((prev) => !prev)}
+                  aria-expanded={conceptExpanded}
+                  className="font-mono-tech text-[10.5px] text-[#00E5FF] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
+                >
+                  {conceptExpanded ? 'Hide Concept ▾' : 'Read Concept ▸'}
+                </button>
+              </div>
+
+              <p className="mt-1 text-[12px] leading-relaxed text-[#F4F6F9]">
+                {mission.interviewRule}
+              </p>
 
               {conceptExpanded && (
-                <p className="text-[11.5px] leading-snug text-[#C8C1B4]">
-                  {mission.conceptBrief}
-                </p>
-              )}
-
-              {/* Warm Dark-Sand Field Manual Inset — Interview Rule (always visible) */}
-              <div className="rounded-[2px] border border-[#353023] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] px-2.5 py-2">
-                <div className="flex items-center gap-1.5 text-[#F1AA1C]">
-                  <Terminal className="h-3 w-3 shrink-0" />
-                  <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em]">
-                    Interview Rule
-                  </span>
+                <div className="mt-2.5 space-y-2 border-t border-[#202430] pt-2.5">
+                  <p className="text-[11.5px] leading-relaxed text-[#9BA3B4]">
+                    {mission.conceptBrief}
+                  </p>
+                  <div className="font-mono-tech text-[10px] tracking-[0.04em] text-[#5E6678]">
+                    {mission.ddiaReference}
+                  </div>
                 </div>
-                <p className="mt-0.5 text-[11.5px] font-medium leading-snug text-[#ECE2D0]">
-                  {mission.interviewRule}
-                </p>
-              </div>
+              )}
             </section>
 
-            {/* Step-by-Step Build Plan & Expected Fleet Coach */}
-            {mission.act !== 'sandbox' && fleetPlan.length > 0 && (
-              <section
-                aria-label="Build plan and expected fleet"
-                className="rounded-[3px] border border-[#2C303C] bg-[#181B22] p-2 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Layers className="h-3 w-3 shrink-0 text-[#F1AA1C]" />
-                    <h2 className="font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.11em] text-[#ECE2D0] truncate">
-                      Build Plan · Expected Fleet
-                    </h2>
-                  </div>
-                  <span
-                    className={`font-mono-tech tabular-nums shrink-0 rounded-[2px] border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                      nextStepAdvice.allFleetPlaced
-                        ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
-                        : 'border-[#3B3322] bg-[#241F15] text-[#F1AA1C]'
-                    }`}
-                  >
-                    {nextStepAdvice.stepLabel}
-                  </span>
-                </div>
+            {/* Single-Line Live Next Step Coach */}
+            {mission.act !== 'sandbox' && !nextStepAdvice.allFleetPlaced && (
+              <div className="flex items-center justify-between gap-2 border-l-2 border-[#00E5FF] bg-[#181B22] px-2.5 py-2">
+                <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-[#F4F6F9]">
+                  {nextStepAdvice.actionText}
+                </span>
 
-                {/* Live Next Step Coach */}
-                <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#2A2E3A] border-l-[3px] border-l-[#F1AA1C] bg-[#13151B] px-2 py-1.5">
-                  <div className="min-w-0 flex-1 text-[11px] leading-snug text-[#ECE2D0]">
-                    <span className="font-mono-tech mr-1 text-[9.5px] font-bold uppercase tracking-wider text-[#F1AA1C]">
-                      NEXT STEP →
-                    </span>
-                    <span className="text-[#DDD6C7]">{nextStepAdvice.actionText}</span>
-                  </div>
-                  {nextStepAdvice.targetKind && onPickNodeKind && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (nextStepAdvice.targetKind) {
-                          onPickNodeKind(nextStepAdvice.targetKind);
-                        }
-                      }}
-                      title={
-                        nextStepTargetName
-                          ? `Select ${nextStepTargetName} to drop onto the grid`
-                          : 'Select recommended component'
+                {nextStepAdvice.targetKind && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (nextStepAdvice.targetKind) {
+                        onPickNodeKind?.(nextStepAdvice.targetKind);
                       }
-                      className="font-mono-tech shrink-0 rounded-[2px] bg-[#F1AA1C] px-2 py-1 text-[9.5px] font-bold uppercase tracking-wider text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer select-none"
-                    >
-                      Select
-                    </button>
-                  )}
-                </div>
-
-                {/* Clickable Expected Fleet Pills */}
-                <div className="flex flex-wrap gap-1">
-                  {fleetPlan.map((item) => {
-                    const isNeeded = item.status === 'needed';
-                    const isMet = item.status === 'met';
-                    const isCapped = item.status === 'capped';
-                    const isOver = item.status === 'over';
-                    const canPick = Boolean(onPickNodeKind) && !isCapped;
-                    const countLabel =
-                      item.expectedCount > 0
-                        ? `${item.currentCount}/${item.expectedCount}`
-                        : `${item.currentCount}`;
-
-                    const pillTone = isCapped
-                      ? 'border-[#DC3C32] bg-[#251819] text-[#F28C85]'
-                      : isNeeded
-                        ? 'border-[#3E3726] bg-[#211E17] text-[#ECE2D0] hover:border-[#F1AA1C] hover:bg-[#2A251B]'
-                        : isOver
-                          ? 'border-[#4A3B23] bg-[#201C16] text-[#F1AA1C] hover:border-[#F1AA1C]'
-                          : 'border-[#274231] bg-[#15211B] text-[#4FB26B] hover:border-[#4FB26B]';
-
-                    return (
-                      <button
-                        key={item.kind}
-                        type="button"
-                        disabled={!canPick}
-                        onClick={() => {
-                          if (canPick && onPickNodeKind) {
-                            onPickNodeKind(item.kind);
-                          }
-                        }}
-                        title={
-                          isCapped
-                            ? `${item.name}: at engineering cap (${item.currentCount}/${item.maxCount} max)`
-                            : item.expectedCount > 0
-                              ? `Click to place ${item.name} (${item.currentCount}/${item.expectedCount} expected · sweet spot ${item.sweetSpot} · max ${item.maxCount})`
-                              : `${item.name}: ${item.currentCount} placed (max ${item.maxCount})`
-                        }
-                        className={`font-mono-tech tabular-nums inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide transition-colors select-none ${pillTone} ${
-                          canPick ? 'cursor-pointer' : 'cursor-not-allowed opacity-85'
-                        }`}
-                      >
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
-                          style={{ backgroundColor: item.accentColor }}
-                          aria-hidden="true"
-                        />
-                        <span>{item.shortName}</span>
-                        <span
-                          className={
-                            isNeeded
-                              ? 'text-[#F1AA1C]'
-                              : isCapped
-                                ? 'text-[#F28C85]'
-                                : isOver
-                                  ? 'text-[#F1AA1C]'
-                                  : 'text-[#4FB26B]'
-                          }
-                        >
-                          {countLabel}
-                        </span>
-                        {isMet && item.expectedCount > 0 && (
-                          <Check className="h-2.5 w-2.5 shrink-0 text-[#4FB26B]" />
-                        )}
-                        {isCapped && (
-                          <span className="text-[8.5px] uppercase text-[#DC3C32]">
-                            MAX
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* Live Objective Checklist */}
-            <section className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <h2 className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C887E]">
-                  Live Objectives
-                </h2>
-                {totalObjectives > 0 && (
-                  <span
-                    className={`font-mono-tech tabular-nums rounded-[2px] border px-2 py-0.5 text-[9.5px] font-bold ${
-                      allObjectivesPassed || state.missionComplete
-                        ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
-                        : 'border-[#323643] bg-[#1C1F27] text-[#C8C1B4]'
-                    }`}
+                    }}
+                    className="font-mono-tech shrink-0 whitespace-nowrap border border-[#282D3A] bg-[#111318] px-2 py-1 text-[10.5px] font-medium text-[#00E5FF] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer select-none"
                   >
-                    {passedCount} / {totalObjectives} PASS
-                  </span>
+                    Place →
+                  </button>
                 )}
               </div>
+            )}
 
-              {mission.sqlBoltChecklistTip && (
-                <div className="flex items-start gap-1.5 rounded-[3px] border border-[#2A2E38] bg-[#181B21] px-2.5 py-1.5 text-[10.5px] leading-snug text-[#9A958A]">
-                  <Compass className="mt-0.5 h-3 w-3 shrink-0 text-[#1FBAC4]" />
-                  <span>{mission.sqlBoltChecklistTip}</span>
-                </div>
-              )}
-
+            {/* Unboxed Hairline-Divided Objectives Checklist */}
+            <section aria-label="Mission objectives">
               {totalObjectives === 0 ? (
-                <div className="rounded-[3px] border border-[#2A2E38] border-l-[3px] border-l-[#4FB26B] bg-[#1A1D24] p-3 text-[12px] leading-relaxed text-[#C8C1B4]">
+                <p className="border-l-2 border-[#22E584] pl-3 text-[12px] leading-relaxed text-[#9BA3B4]">
                   Open-ended architecture lab. Sculpt traffic mixes, inject chaos faults, and
                   compare cloud providers freely.
-                </div>
+                </p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-[#202430]">
                   {evaluatedObjectives.map((objective) => (
-                    <li
-                      key={objective.id}
-                      className={`rounded-[3px] border border-[#2A2E38] bg-[#1A1D24] p-2 transition-colors ${
-                        objective.passed ? 'border-l-[3px] border-l-[#4FB26B]' : ''
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        <div className="mt-0.5 shrink-0">
-                          {objective.passed ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[#4FB26B]" />
-                          ) : (
-                            <Circle className="h-3.5 w-3.5 text-[#6E7382]" />
-                          )}
-                        </div>
+                    <li key={objective.id} className="py-2.5 first:pt-0">
+                      <div className="flex items-start gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center ${
+                            objective.passed
+                              ? 'bg-[#22E584] text-[#090A0D]'
+                              : 'border border-[#3D4457] bg-transparent'
+                          }`}
+                        >
+                          {objective.passed && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                        </span>
 
-                        <div className="min-w-0 flex-1">
-                          <div className="text-[12px] font-semibold leading-snug text-[#ECE2D0]">
+                        <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <span
+                            className={`text-[12.5px] font-medium leading-snug ${
+                              objective.passed ? 'text-[#8B93A5]' : 'text-[#F4F6F9]'
+                            }`}
+                          >
                             {objective.label}
-                          </div>
-                          <p className="mt-0.5 text-[10.5px] leading-snug text-[#9A958A]">
-                            {objective.detail}
-                          </p>
+                          </span>
 
-                          <div className="font-mono-tech tabular-nums mt-1.5 flex items-center justify-between gap-2 rounded-[2px] border border-[#262A34] bg-[#121419] px-2 py-0.5 text-[10px]">
-                            <span className="truncate">
-                              <span className="mr-1 text-[9px] uppercase text-[#78756D]">
-                                Now
-                              </span>
-                              <span
-                                className={
-                                  objective.passed
-                                    ? 'font-semibold text-[#4FB26B]'
-                                    : 'font-semibold text-[#F1AA1C]'
-                                }
-                              >
-                                {objective.currentText}
-                              </span>
+                          <span
+                            className={`font-mono-tech tabular-nums text-[10.5px] leading-snug ${
+                              objective.passed ? 'text-[#22E584]' : 'text-[#9BA3B4]'
+                            }`}
+                          >
+                            <span>{objective.currentText}</span>
+                            <span className="mx-1 text-[#5E6678]">/</span>
+                            <span
+                              className={
+                                objective.passed ? 'text-[#22E584]/80' : 'text-[#5E6678]'
+                              }
+                            >
+                              {objective.targetText}
                             </span>
-                            <span className="shrink-0 text-[#454A58]">/</span>
-                            <span className="truncate text-right">
-                              <span className="mr-1 text-[9px] uppercase text-[#78756D]">
-                                Goal
-                              </span>
-                              <span className="text-[#C8C1B4]">{objective.targetText}</span>
-                            </span>
-                          </div>
+                          </span>
                         </div>
                       </div>
+
+                      {!objective.passed && (
+                        <p className="mt-0.5 pl-6 text-[11px] leading-snug text-[#8B93A5]">
+                          {objective.detail}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
             </section>
 
-            {/* Tiered Hints Drawer (when revealed) */}
+            {/* Progressive Hints */}
             {revealedHintCount > 0 && totalHints > 0 && (
               <section
                 ref={hintsPanelRef}
-                className="rounded-[3px] border border-[#363124] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] p-2.5 space-y-2"
+                aria-label="Progressive hints"
+                className="space-y-2 border-t border-[#202430] pt-3"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[#F1AA1C]">
-                    <Lightbulb className="h-3.5 w-3.5" />
-                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em]">
-                      Architect Hints ({revealedHintCount}/{totalHints})
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tech tabular-nums text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                    HINTS // {revealedHintCount}/{totalHints}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setRevealedHintCount(0)}
-                    title="Hide hints"
-                    aria-label="Hide hints"
-                    className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9A958A] transition-colors hover:bg-[#2B271D] hover:text-[#ECE2D0] cursor-pointer"
+                    className="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[#5E6678] transition-colors hover:text-[#F4F6F9] cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    Hide
                   </button>
                 </div>
 
-                <ol className="space-y-1.5">
+                <ol className="space-y-2">
                   {mission.hints.slice(0, revealedHintCount).map((hint, index) => (
                     <li
                       key={`${mission.id}-hint-${index}`}
-                      className="flex items-start gap-2 rounded-[2px] border border-[#2F2B21] bg-[#14161B] p-2 text-[11.5px] leading-relaxed text-[#ECE2D0]"
+                      className="flex items-start gap-2.5 border-l-2 border-[#D8FF00] bg-[#181B22] px-2.5 py-2 text-[11.5px] leading-relaxed text-[#F4F6F9]"
                     >
-                      <span className="font-mono-tech tabular-nums mt-0.5 shrink-0 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 text-[9.5px] font-bold text-[#111216]">
+                      <span className="font-mono-tech tabular-nums shrink-0 pt-0.5 text-[10px] font-bold text-[#D8FF00]">
                         {String(index + 1).padStart(2, '0')}
                       </span>
                       <span>{hint}</span>
@@ -765,91 +574,69 @@ export function LearningRail({
             )}
           </>
         ) : (
-          /* Tab 2 — Staff Probes & Active Cloud Stack Philosophy */
+          /* Staff Q&A Tab */
           <>
-            <section className="space-y-2.5">
+            <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <GraduationCap className="h-3.5 w-3.5 text-[#F1AA1C]" />
-                  <h2 className="font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.11em] text-[#ECE2D0]">
-                    Staff Probes · Rehearsal
-                  </h2>
-                </div>
+                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                  STAFF REHEARSAL
+                </span>
 
                 {mission.staffProbes.length > 0 && (
                   <button
                     type="button"
                     onClick={handleToggleAllProbes}
-                    className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.06em] text-[#F1AA1C] transition-colors hover:text-[#F5BC42] cursor-pointer select-none"
+                    className="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[#00E5FF] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
                   >
                     {allProbesExpanded ? 'Collapse all' : 'Reveal all'}
                   </button>
                 )}
               </div>
 
-              <p className="text-[11.5px] leading-snug text-[#9A958A]">
-                Rehearse your Staff-level answer aloud before expanding each probe card.
-              </p>
-
               {mission.staffProbes.length === 0 ? (
-                <div className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-3 text-[12px] text-[#9A958A]">
+                <p className="text-[12px] leading-relaxed text-[#9BA3B4]">
                   No interview probes attached to this sandbox session.
-                </div>
+                </p>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y divide-[#202430] border-t border-[#202430]">
                   {mission.staffProbes.map((probe, index) => {
                     const isOpen = Boolean(expandedProbes[index]);
                     return (
-                      <div
-                        key={`${mission.id}-probe-${index}`}
-                        className={`overflow-hidden rounded-[3px] border bg-[#1A1D24] transition-colors ${
-                          isOpen
-                            ? 'border-[#3B404E] border-l-[3px] border-l-[#F1AA1C]'
-                            : 'border-[#2B2F3A] hover:border-[#3F4554]'
-                        }`}
-                      >
+                      <div key={`${mission.id}-probe-${index}`}>
                         <button
                           type="button"
                           onClick={() => handleToggleProbe(index)}
                           aria-expanded={isOpen}
-                          className="w-full p-3 text-left transition-colors cursor-pointer"
+                          className="group w-full py-3 text-left cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono-tech tabular-nums rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 text-[10px] font-bold text-[#111216]">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="font-mono-tech tabular-nums shrink-0 text-[10.5px] font-bold text-[#D8FF00]">
                                 Q{index + 1}
                               </span>
-                              <span className="font-mono-tech rounded-[2px] border border-[#323643] bg-[#14161B] px-1.5 py-0.5 text-[10px] font-medium text-[#1FBAC4]">
+                              <span className="font-mono-tech truncate text-[9.5px] uppercase tracking-[0.06em] text-[#5E6678]">
                                 {probe.ddiaTag}
                               </span>
                             </div>
+
                             <ChevronDown
-                              className={`h-4 w-4 shrink-0 text-[#8C887E] transition-transform duration-200 ${
-                                isOpen ? 'rotate-180 text-[#F1AA1C]' : ''
+                              className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 group-hover:text-[#F4F6F9] ${
+                                isOpen ? 'rotate-180 text-[#D8FF00]' : ''
                               }`}
                             />
                           </div>
 
-                          <p className="mt-2 text-[12.5px] font-medium leading-snug text-[#ECE2D0]">
+                          <p className="mt-1.5 text-[12.5px] font-medium leading-snug text-[#F4F6F9]">
                             {probe.question}
                           </p>
-
-                          {!isOpen && (
-                            <span className="mt-1.5 inline-block font-mono-tech text-[10px] font-semibold uppercase tracking-[0.06em] text-[#F1AA1C]">
-                              Reveal Staff model answer
-                            </span>
-                          )}
                         </button>
 
                         {isOpen && (
-                          <div className="border-t border-[#2B2F3A] bg-[#14161B] px-3 pt-2.5 pb-3">
-                            <div className="flex items-center gap-1.5 text-[#4FB26B]">
-                              <Award className="h-3.5 w-3.5 shrink-0" />
-                              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.11em]">
-                                Staff Model Answer
-                              </span>
-                            </div>
-                            <p className="mt-1.5 border-l-2 border-[#4FB26B] pl-2.5 text-[12px] leading-relaxed text-[#C8C1B4]">
+                          <div className="mb-3 border-l-2 border-[#22E584] bg-[#181B22] px-3 py-2.5">
+                            <span className="font-mono-tech block text-[9.5px] uppercase tracking-[0.1em] text-[#22E584]">
+                              MODEL ANSWER
+                            </span>
+                            <p className="mt-1 text-[11.5px] leading-relaxed text-[#9BA3B4]">
                               {probe.staffAnswer}
                             </p>
                           </div>
@@ -861,56 +648,32 @@ export function LearningRail({
               )}
             </section>
 
-            {/* Active Cloud Stack Philosophy Summary */}
+            {/* Minimal Active Cloud Stack Footnote */}
             {activeCloud && (
-              <section className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-3.5 space-y-2.5">
+              <section className="space-y-1.5 border-t border-[#202430] pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Cloud className="h-3.5 w-3.5 text-[#1FBAC4]" />
-                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.11em] text-[#8C887E]">
-                      Active Cloud Stack
-                    </span>
-                  </div>
-                  <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-[2px] border border-[#323643] bg-[#14161B] px-2 py-0.5 text-[10.5px] font-bold text-[#ECE2D0]">
+                  <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                    ACTIVE CLOUD STACK
+                  </span>
+                  <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9]">
                     <span
-                      className="h-2 w-2 rounded-[1px]"
+                      className="h-1.5 w-1.5 shrink-0"
                       style={{ backgroundColor: activeCloud.accentHex }}
+                      aria-hidden="true"
                     />
                     {activeCloud.shortName}
                   </span>
                 </div>
 
-                <div>
-                  <h3 className="font-display text-[13.5px] font-bold uppercase tracking-[0.02em] text-[#ECE2D0]">
-                    {activeCloud.name}
-                  </h3>
-                  <p className="mt-1 text-[12px] leading-relaxed text-[#C8C1B4]">
-                    {activeCloud.philosophy}
-                  </p>
-                </div>
-
-                {activeCloud.strengths.length > 0 && (
-                  <ul className="space-y-1">
-                    {activeCloud.strengths.map((strength) => (
-                      <li
-                        key={strength}
-                        className="flex items-start gap-1.5 text-[11.5px] leading-snug text-[#ECE2D0]"
-                      >
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#4FB26B]" />
-                        <span>{strength}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <p className="text-[11.5px] leading-relaxed text-[#9BA3B4]">
+                  {activeCloud.philosophy}
+                </p>
 
                 {activeCloud.caveat && (
-                  <div className="flex items-start gap-2 rounded-[2px] border border-[#353023] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] px-2.5 py-2 text-[11px] leading-snug text-[#ECE2D0]">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
-                    <span>
-                      <strong className="font-semibold text-[#F1AA1C]">Trade-off: </strong>
-                      {activeCloud.caveat}
-                    </span>
-                  </div>
+                  <p className="text-[11px] leading-snug text-[#5E6678]">
+                    <span className="font-mono-tech uppercase text-[#9BA3B4]">Trade-off: </span>
+                    {activeCloud.caveat}
+                  </p>
                 )}
               </section>
             )}
@@ -918,81 +681,53 @@ export function LearningRail({
         )}
       </div>
 
-      {/* Pinned Stability Sustain Progress Bar & Mission Complete CTA (never pauses canvas) */}
-      {state.missionComplete ? (
-        <div className="shrink-0 border-t border-[#4FB26B] bg-[#161F1A] px-3.5 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[#4FB26B]">
-              <Trophy className="h-4 w-4 shrink-0" />
-              <span className="font-mono-tech text-[11px] font-bold uppercase tracking-[0.08em]">
-                SLA Verified · Cleared
+      {/* Slim Calm Footer */}
+      <footer className="shrink-0 space-y-2 border-t border-[#282D3A] bg-[#0D0F14] px-4 py-3 select-none">
+        {(state.missionComplete || isSustaining) && (
+          <div className="pb-0.5">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`font-mono-tech tabular-nums text-[10px] font-semibold uppercase tracking-[0.1em] ${
+                  state.missionComplete ? 'text-[#22E584]' : 'text-[#D8FF00]'
+                }`}
+              >
+                {state.missionComplete
+                  ? 'SLA CLEARED'
+                  : `SUSTAINING ${clampedSustainSec.toFixed(1)}s / ${formatSecondsCompact(mission.sustainSeconds)}`}
+              </span>
+
+              <span
+                className={`font-mono-tech tabular-nums text-[10px] ${
+                  state.missionComplete ? 'text-[#22E584]' : 'text-[#9BA3B4]'
+                }`}
+              >
+                {Math.round(sustainPercent)}%
               </span>
             </div>
-            <span className="font-mono-tech tabular-nums text-[10.5px] font-bold text-[#4FB26B]">
-              100%
-            </span>
-          </div>
 
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] border border-[#2A2E38] bg-[#101216]">
-            <div className="h-full w-full bg-[#4FB26B]" />
-          </div>
-
-          {hasNextMission ? (
-            <button
-              type="button"
-              onClick={onNextMission}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#F1AA1C] px-3 py-2 text-[12.5px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer select-none"
-            >
-              <span>Continue to Next Mission</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenCampaignModal}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#F1AA1C] px-3 py-2 text-[12px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] cursor-pointer select-none"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Campaign Complete · Open Map</span>
-            </button>
-          )}
-        </div>
-      ) : allObjectivesPassed && mission.sustainSeconds > 0 ? (
-        <div className="shrink-0 border-t border-[#1FBAC4] bg-[#151D21] px-3.5 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-[1px] bg-[#1FBAC4]" />
-              <span className="font-mono-tech text-[11px] font-bold uppercase tracking-[0.06em] text-[#ECE2D0]">
-                Sustaining SLA:
-              </span>
+            <div className="mt-1.5 h-[2px] w-full bg-[#202430]">
+              <div
+                className={`h-full transition-all duration-150 ${
+                  state.missionComplete ? 'bg-[#22E584]' : 'bg-[#D8FF00]'
+                }`}
+                style={{ width: `${sustainPercent}%` }}
+              />
             </div>
-            <span className="font-mono-tech tabular-nums text-[11.5px] font-bold text-[#1FBAC4]">
-              {clampedSustainSec.toFixed(1)}s / {mission.sustainSeconds.toFixed(1)}s
-            </span>
-          </div>
 
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-[2px] border border-[#2A2E38] bg-[#101216]">
-            <div
-              className="h-full bg-[#1FBAC4] transition-all duration-150"
-              style={{ width: `${sustainPercent}%` }}
-            />
+            {state.missionComplete && (
+              <button
+                type="button"
+                onClick={hasNextMission ? onNextMission : onOpenCampaignModal}
+                className="font-mono-tech mt-2.5 flex h-9 w-full items-center justify-center bg-[#D8FF00] px-3 text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+              >
+                {hasNextMission ? 'CONTINUE TO NEXT →' : 'CAMPAIGN COMPLETE · MAP →'}
+              </button>
+            )}
           </div>
-        </div>
-      ) : (
-        mission.sustainSeconds > 0 &&
-        totalObjectives > 0 && (
-          <div className="font-mono-tech tabular-nums shrink-0 flex items-center justify-between border-t border-[#2B2F3A] bg-[#111318] px-3.5 py-1.5 text-[10.5px] text-[#8C887E]">
-            <span>Hold all objectives for {mission.sustainSeconds.toFixed(1)}s to certify</span>
-            <span className="font-semibold text-[#ECE2D0]">
-              {passedCount}/{totalObjectives}
-            </span>
-          </div>
-        )
-      )}
+        )}
 
-      {/* Non-Punitive Hint, Ghost Blueprint, Auto-Build & Reset Controls */}
-      <footer className="shrink-0 border-t border-[#2B2F3A] bg-[#111318] px-3.5 py-2.5 space-y-2 select-none">
-        <div className="grid grid-cols-2 gap-2">
+        {/* Compact 1-Row Tools: Hint | Ghost | Reset */}
+        <div className="grid grid-cols-[1.15fr_1fr_0.9fr] gap-1.5">
           <button
             type="button"
             onClick={handleRevealNextHint}
@@ -1004,14 +739,14 @@ export function LearningRail({
                   ? 'All hints revealed — click to hide'
                   : `Reveal hint ${revealedHintCount + 1} of ${totalHints}`
             }
-            className={`flex items-center justify-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`font-mono-tech tabular-nums flex h-8 items-center justify-center gap-1 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 ${
               revealedHintCount > 0
-                ? 'border-[#F1AA1C] bg-[#241F15] text-[#F1AA1C] hover:bg-[#2C261A]'
-                : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#F1AA1C] hover:text-[#F1AA1C]'
+                ? 'border-[#D8FF00]/60 text-[#D8FF00]'
+                : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
             }`}
           >
-            <Lightbulb className="h-3.5 w-3.5 shrink-0" />
-            <span className="font-mono-tech tabular-nums">
+            <Lightbulb className="h-3 w-3 shrink-0" />
+            <span>
               Hint ({revealedHintCount}/{totalHints})
             </span>
           </button>
@@ -1019,43 +754,38 @@ export function LearningRail({
           <button
             type="button"
             onClick={onToggleGhostBlueprint}
-            title="Project Staff solution wireframe onto the 2.5D city floor"
+            title="Toggle Staff solution wireframe on canvas"
             aria-pressed={showGhostBlueprint}
-            className={`flex items-center justify-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
+            className={`font-mono-tech flex h-8 items-center justify-center gap-1.5 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer ${
               showGhostBlueprint
-                ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
-                : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#1FBAC4] hover:text-[#1FBAC4]'
+                ? 'border-[#00E5FF] text-[#00E5FF]'
+                : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
             }`}
           >
-            <Layers className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Ghost Blueprint</span>
-            {showGhostBlueprint && (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-[#1FBAC4]" />
-            )}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onApplyBlueprint}
-            title="Deploy the Staff reference architecture immediately and watch it handle live traffic"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-[3px] bg-[#F1AA1C] px-3 py-1.5 text-[11.5px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer"
-          >
-            <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#111216]" />
-            <span>Auto-Build Solution</span>
+            <Layers className="h-3 w-3 shrink-0" />
+            <span>Ghost</span>
           </button>
 
           <button
             type="button"
             onClick={onResetMission}
-            title="Reset Map"
-            aria-label="Reset Map"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#ECE2D0] transition-colors hover:border-[#D9534F] hover:bg-[#26191A] hover:text-[#E87A76] cursor-pointer"
+            title="Reset Mission"
+            className="font-mono-tech flex h-8 items-center justify-center gap-1 border border-[#282D3A] bg-[#181B22] px-2 text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#FF3B5C]/70 hover:text-[#FF3B5C] cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3 w-3 shrink-0" />
+            <span>Reset</span>
           </button>
         </div>
+
+        {/* Calm Secondary Outline Auto-Build */}
+        <button
+          type="button"
+          onClick={onApplyBlueprint}
+          title="Deploy the Staff reference architecture onto the canvas"
+          className="font-mono-tech flex h-7 w-full items-center justify-center border border-[#282D3A] bg-transparent text-[11px] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#F4F6F9] cursor-pointer"
+        >
+          Auto-Build Reference
+        </button>
       </footer>
     </aside>
   );
