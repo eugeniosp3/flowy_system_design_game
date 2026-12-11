@@ -1,0 +1,353 @@
+export type CloudProviderId =
+  | 'generic'
+  | 'aws'
+  | 'gcp'
+  | 'azure'
+  | 'vercel-supabase';
+
+export type NodeCategory =
+  | 'source'
+  | 'edge'
+  | 'compute'
+  | 'async'
+  | 'data'
+  | 'reliability';
+
+export type NodeKind =
+  | 'internet'
+  | 'celebrity_source'
+  | 'dns'
+  | 'cdn'
+  | 'gateway'
+  | 'load_balancer'
+  | 'app_server'
+  | 'ws_gateway'
+  | 'chunker'
+  | 'transcoder'
+  | 'fanout_worker'
+  | 'queue'
+  | 'cache'
+  | 'sql_db'
+  | 'read_replica'
+  | 'sharded_db'
+  | 'object_storage'
+  | 'monitor';
+
+export type PacketKind =
+  | 'read'
+  | 'write'
+  | 'static'
+  | 'freight_truck'
+  | 'chunk'
+  | 'realtime'
+  | 'celebrity'
+  | 'payment'
+  | 'attack';
+
+export type NodeHealthStatus =
+  | 'healthy'
+  | 'stressed'
+  | 'degraded'
+  | 'down'
+  | 'repairing';
+
+export type ConsistencyPosture = 'CP (Strong ACID)' | 'AP (Eventual)' | 'Hybrid (ACID + Edge)' | 'Degraded';
+
+export interface NodeConfig {
+  /** Cache TTL / eviction strategy or DB indexing mode */
+  cacheStrategy?: 'cache-aside' | 'write-through' | 'read-through';
+  storageEngine?: 'b-tree' | 'lsm-tree';
+  rateLimitRps?: number;
+  shardCount?: number;
+  replicationMode?: 'async' | 'sync';
+  chunkFactor?: number;
+}
+
+export interface CityNode {
+  id: string;
+  kind: NodeKind;
+  gridX: number;
+  gridY: number;
+  label?: string;
+  tier: 1 | 2 | 3;
+  locked?: boolean;
+  health: number; // 0 - 100
+  status: NodeHealthStatus;
+  loadRatio: number; // 0 - 2.0 (1.0 = 100% capacity)
+  queueDepth: number;
+  processedCount: number;
+  droppedCount: number;
+  blockedCount: number;
+  cacheHits: number;
+  cacheMisses: number;
+  chunksCreated: number;
+  repairProgress: number; // 0 - 1 when repairing
+  pulseIntensity: number; // 0 - 1 visual flash
+  config: NodeConfig;
+}
+
+export interface CityEdge {
+  id: string;
+  from: string;
+  to: string;
+  /** Live animated load 0-1 */
+  utilization: number;
+  /** Number of packets currently traversing this conduit */
+  activePackets: number;
+  /** Whether link is degraded/severed during chaos */
+  severed?: boolean;
+}
+
+export interface TrafficPacket {
+  id: string;
+  kind: PacketKind;
+  edgeId: string;
+  fromNodeId: string;
+  toNodeId: string;
+  /** 0.0 to 1.0 along current edge */
+  progress: number;
+  /** Base speed in edge-units per second */
+  speed: number;
+  /** Payload size in KB (freight_truck = 4096+, normal = 16-64) */
+  payloadKb: number;
+  /** Visual cargo crates on freight trucks (e.g., 4) */
+  cargoBlocks: number;
+  /** Accumulated latency so far (ms) */
+  latencyMs: number;
+  /** Hop count to prevent infinite loops */
+  hops: number;
+  /** Has this packet been served / completed? */
+  completed?: boolean;
+  /** Color override or state */
+  cached?: boolean;
+  chunked?: boolean;
+  originKind?: PacketKind;
+}
+
+export interface VisualBurst {
+  id: string;
+  gridX: number;
+  gridY: number;
+  kind: 'split' | 'drop' | 'block' | 'repair' | 'fault' | 'cache_hit' | 'complete';
+  color: string;
+  age: number; // seconds
+  maxAge: number; // seconds
+  label?: string;
+}
+
+export interface NodeCatalogEntry {
+  kind: NodeKind;
+  category: NodeCategory;
+  name: string;
+  shortName: string;
+  accentColor: string;
+  heightUnits: number;
+  baseCapacityQps: number;
+  baseLatencyMs: number;
+  costPerHour: number;
+  maxQueue: number;
+  description: string;
+  ddiaConcept: string;
+  /** Which packet kinds this building excels at or terminates */
+  handles: PacketKind[];
+  /** Suggested downstream kinds for auto-hinting */
+  typicalDownstream: NodeKind[];
+  isSource?: boolean;
+}
+
+export interface CloudServiceMapping {
+  serviceName: string;
+  shortLabel: string;
+  tagline: string;
+  costMultiplier: number;
+  latencyBonusMs: number;
+  staffNote: string;
+}
+
+export interface CloudProviderProfile {
+  id: CloudProviderId;
+  name: string;
+  shortName: string;
+  badgeColor: string;
+  accentHex: string;
+  philosophy: string;
+  strengths: string[];
+  caveat: string;
+  services: Record<NodeKind, CloudServiceMapping>;
+}
+
+export interface TrafficMix {
+  read: number;          // QPS
+  write: number;         // QPS
+  static: number;        // QPS
+  freight_truck: number; // QPS (heavy video/file uploads)
+  realtime: number;      // QPS (WebSocket chat/presence)
+  celebrity: number;     // QPS (viral hot-key spikes)
+  payment: number;       // QPS (strict ACID financial txns)
+  attack: number;        // QPS (DDoS / abusive traffic)
+}
+
+export type ChaosEventType =
+  | 'node_crash'
+  | 'celebrity_spike'
+  | 'ddos_wave'
+  | 'freight_surge'
+  | 'region_brownout';
+
+export interface ActiveChaosEvent {
+  id: string;
+  type: ChaosEventType;
+  title: string;
+  description: string;
+  remainingSeconds: number;
+  durationSeconds: number;
+  targetNodeId?: string;
+}
+
+export interface TelemetryPoint {
+  timeSec: number;
+  qps: number;
+  p99Ms: number;
+  availability: number;
+  errorRate: number;
+}
+
+export interface TelemetrySnapshot {
+  elapsedSec: number;
+  incomingQps: number;
+  deliveredQps: number;
+  droppedQps: number;
+  blockedAttackQps: number;
+  p50LatencyMs: number;
+  p99LatencyMs: number;
+  errorRatePct: number;
+  availabilityPct: number;
+  availabilityNines: string;
+  cacheHitRatePct: number;
+  cdnOffloadPct: number;
+  chunkedFreightPct: number;
+  replicationLagMs: number;
+  durabilityPct: number;
+  throughputMbps: number;
+  costPerHour: number;
+  // Triangle pillars (0-100)
+  reliabilityScore: number;
+  availabilityScore: number;
+  scalabilityScore: number;
+  maintainabilityScore: number;
+  overallGrade: 'S' | 'A' | 'B' | 'C' | 'D' | 'F';
+  consistencyPosture: ConsistencyPosture;
+  spofNodes: string[];
+  activeFaults: number;
+  repairedCount: number;
+  totalCompleted: number;
+  totalDropped: number;
+  totalPaymentsDropped: number;
+  totalAttacksLeaked: number;
+  totalTrucksChunked: number;
+  totalTrucksJammed: number;
+  bottleneckNodeId: string | null;
+  history: TelemetryPoint[];
+}
+
+export interface ObjectiveContext {
+  nodes: CityNode[];
+  edges: CityEdge[];
+  telemetry: TelemetrySnapshot;
+  chaosSurvivedCount: number;
+}
+
+export interface MissionObjective {
+  id: string;
+  label: string;
+  detail: string;
+  evaluate: (ctx: ObjectiveContext) => {
+    passed: boolean;
+    currentText: string;
+    targetText: string;
+  };
+}
+
+export interface InterviewProbe {
+  question: string;
+  staffAnswer: string;
+  ddiaTag: string;
+}
+
+export interface BlueprintNodeSpec {
+  id: string;
+  kind: NodeKind;
+  gridX: number;
+  gridY: number;
+  tier?: 1 | 2 | 3;
+  locked?: boolean;
+  label?: string;
+  config?: NodeConfig;
+}
+
+export interface BlueprintEdgeSpec {
+  from: string;
+  to: string;
+}
+
+export type MissionAct = 'foundations' | 'scale' | 'staff-boss' | 'sandbox';
+export type DifficultyTier = 'Beginner' | 'Mid-Level' | 'Senior' | 'Staff';
+
+export interface MissionDefinition {
+  id: string;
+  code: string;
+  act: MissionAct;
+  order: number;
+  tier: DifficultyTier;
+  title: string;
+  subtitle: string;
+  companyTag?: string; // e.g., "YouTube", "Meta", "WhatsApp", "Stripe", "Netflix"
+  gridCols: number;
+  gridRows: number;
+  budgetPerHour: number;
+  sustainSeconds: number;
+  conceptTitle: string;
+  conceptBrief: string;
+  ddiaReference: string;
+  interviewRule: string;
+  sqlBoltChecklistTip: string;
+  unlockedKinds: NodeKind[];
+  traffic: TrafficMix;
+  autoChaos?: {
+    intervalSec: number;
+    types: ChaosEventType[];
+  };
+  starterNodes: BlueprintNodeSpec[];
+  starterEdges: BlueprintEdgeSpec[];
+  referenceBlueprint: {
+    nodes: BlueprintNodeSpec[];
+    edges: BlueprintEdgeSpec[];
+  };
+  objectives: MissionObjective[];
+  hints: string[];
+  staffProbes: InterviewProbe[];
+}
+
+export type EditorTool =
+  | { mode: 'select' }
+  | { mode: 'place'; kind: NodeKind }
+  | { mode: 'connect'; fromNodeId: string | null }
+  | { mode: 'delete' };
+
+export interface SimulationState {
+  missionId: string;
+  cloudProvider: CloudProviderId;
+  nodes: CityNode[];
+  edges: CityEdge[];
+  packets: TrafficPacket[];
+  bursts: VisualBurst[];
+  telemetry: TelemetrySnapshot;
+  activeChaos: ActiveChaosEvent[];
+  chaosSurvivedCount: number;
+  running: boolean;
+  speed: 1 | 2 | 4;
+  sustainProgressSec: number;
+  missionComplete: boolean;
+  /** Custom traffic override in Sandbox mode */
+  sandboxTraffic: TrafficMix;
+}
