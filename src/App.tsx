@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Cable,
+  ArrowRight,
   CheckCircle2,
   Info,
   X,
 } from 'lucide-react';
 import { ALL_MISSIONS, getMissionById } from './data/missions';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from './data/cloudProviders';
-import { COMPONENT_GUIDES, checkPlacementCap } from './data/componentGuides';
+import {
+  COMPONENT_GUIDES,
+  checkPlacementCap,
+  getMissionGuidedSteps,
+} from './data/componentGuides';
 import { NODE_CATALOG } from './data/nodeCatalog';
 import {
   applyBlueprintToState,
@@ -502,8 +506,22 @@ export function App() {
     [currentMission.id]
   );
 
+  const hasPrevMission = currentMissionIndex > 0;
+
+  const handlePrevMission = useCallback(() => {
+    if (!hasPrevMission) return;
+    const prev = ALL_MISSIONS[currentMissionIndex - 1];
+    if (prev) {
+      handleSelectMission(prev.id);
+    }
+  }, [currentMissionIndex, handleSelectMission, hasPrevMission]);
+
   const hasNextMission =
     currentMissionIndex >= 0 && currentMissionIndex < ALL_MISSIONS.length - 1;
+
+  const nextMission = hasNextMission
+    ? ALL_MISSIONS[currentMissionIndex + 1] ?? null
+    : null;
 
   const handleNextMission = useCallback(() => {
     if (!hasNextMission) return;
@@ -614,11 +632,17 @@ export function App() {
       soundEngine.playPlace();
 
       // Instant Learn-On-Drop: open Node Inspector immediately for components with
-      // configurable variants (e.g. L4 Network vs L7 Application LB) or first placement of a kind
+      // configurable variants (e.g. L4 Network vs L7 Application LB) on L2+.
+      // Suppress auto-open on Lesson 01 so first-time learners finish Place -> Wire smoothly.
       const guide = COMPONENT_GUIDES[kind];
       const hasConfigurableVariants = Boolean(guide.variants?.length);
       const isFirstOfKind = cap.currentCount === 0;
-      if (hasConfigurableVariants || isFirstOfKind) {
+      if (
+        activeMission.order >= 2 &&
+        (kind === 'load_balancer'
+          ? isFirstOfKind
+          : hasConfigurableVariants && isFirstOfKind)
+      ) {
         setSelectedNodeId(created.id);
         setChaosOpen(false);
       }
@@ -983,6 +1007,22 @@ export function App() {
     setTool({ mode: 'select' });
   }, []);
 
+  const handleSelectToolMode = useCallback(
+    (mode: 'select' | 'connect' | 'delete') => {
+      setTool(
+        mode === 'connect' ? { mode: 'connect', fromNodeId: null } : { mode }
+      );
+    },
+    []
+  );
+
+  const handleTriggerQuickChaos = useCallback(() => {
+    const activeMission = missionRef.current;
+    const chaosType: ChaosEventType =
+      activeMission.autoChaos?.types[0] ?? 'node_crash';
+    handleTriggerChaos(chaosType);
+  }, [handleTriggerChaos]);
+
   const handleStartConnectFromInspector = useCallback(
     (nodeId: string) => {
       setSelectedNodeId(null);
@@ -1098,6 +1138,28 @@ export function App() {
         return;
       }
 
+      if (key === '[') {
+        if (hasPrevMission) {
+          event.preventDefault();
+          handlePrevMission();
+        }
+        return;
+      }
+
+      if (key === ']') {
+        if (hasNextMission) {
+          event.preventDefault();
+          handleNextMission();
+        }
+        return;
+      }
+
+      if (key === 'Enter' && simStateRef.current.missionComplete && hasNextMission) {
+        event.preventDefault();
+        handleNextMission();
+        return;
+      }
+
       if (lower === 'x' || key === 'Delete' || key === 'Backspace') {
         if (selectedNodeId !== null) {
           const selected = simStateRef.current.nodes.find(
@@ -1133,9 +1195,13 @@ export function App() {
     debriefOpen,
     dismissCapAlert,
     handleDeleteNode,
+    handleNextMission,
+    handlePrevMission,
     handleToggleGhostBlueprint,
     handleToggleRunning,
     handleUndo,
+    hasNextMission,
+    hasPrevMission,
     selectedNodeId,
     showToast,
     showTriangleOverlay,
@@ -1155,53 +1221,40 @@ export function App() {
       ? simState.sandboxTraffic
       : currentMission.traffic;
 
-  // First-run Lesson 01 interactive onboarding cue (self-dismisses once wired)
-  const l1Guide = useMemo(() => {
-    if (currentMission.id !== 'L1' || simState.missionComplete) {
+  // Active sequential guided step (drives BuildDock highlighting across all 15 lessons)
+  const activeGuidedStep = useMemo(() => {
+    if (simState.missionComplete) {
       return null;
     }
-    const hasApp = simState.nodes.some((n) => n.kind === 'app_server');
-    const hasSql = simState.nodes.some((n) => n.kind === 'sql_db');
-    const missingKinds: NodeKind[] = [];
-    if (!hasApp) missingKinds.push('app_server');
-    if (!hasSql) missingKinds.push('sql_db');
+    const steps = getMissionGuidedSteps(
+      currentMission,
+      simState,
+      simState.cloudProvider
+    );
+    return steps.find((step) => !step.passed) ?? null;
+  }, [currentMission, simState]);
 
-    if (missingKinds.length > 0) {
-      return {
-        step: 'place' as const,
-        missingKinds,
-        needsWiring: false,
-      };
+  const showChaosInDock = useMemo(() => {
+    return (
+      Boolean(currentMission.autoChaos) ||
+      currentMission.act === 'staff-boss' ||
+      currentMission.act === 'sandbox' ||
+      currentMission.order >= 9 ||
+      simState.activeChaos.length > 0
+    );
+  }, [currentMission.act, currentMission.autoChaos, currentMission.order, simState.activeChaos.length]);
+
+  const showTrafficLegend = useMemo(() => {
+    if (currentMission.order > 3 || currentMission.act === 'sandbox') {
+      return true;
     }
+    const activeKindCount = Object.values(activeTraffic).filter(
+      (qps) => qps > 0
+    ).length;
+    return activeKindCount > 2;
+  }, [activeTraffic, currentMission.act, currentMission.order]);
 
-    const topologyObj = currentMission.objectives[0];
-    const wired = topologyObj
-      ? topologyObj.evaluate({
-          nodes: simState.nodes,
-          edges: simState.edges,
-          telemetry: simState.telemetry,
-          chaosSurvivedCount: simState.chaosSurvivedCount,
-        }).passed
-      : simState.edges.length >= 2;
-
-    if (!wired) {
-      return {
-        step: 'wire' as const,
-        missingKinds: [] as NodeKind[],
-        needsWiring: true,
-      };
-    }
-
-    return null;
-  }, [
-    currentMission.id,
-    currentMission.objectives,
-    simState.chaosSurvivedCount,
-    simState.edges,
-    simState.missionComplete,
-    simState.nodes,
-    simState.telemetry,
-  ]);
+  const isCurrentMissionCleared = completedMissionIds.includes(currentMission.id);
 
   const toastToneStyle = (() => {
     if (!toast) return '';
@@ -1226,13 +1279,16 @@ export function App() {
         state={simState}
         soundEnabled={soundEnabled}
         showTriangleOverlay={showTriangleOverlay}
+        isSyllabusOpen={campaignOpen}
+        isCleared={isCurrentMissionCleared}
         onToggleTriangleOverlay={handleToggleTriangleOverlay}
         onChangeCloud={handleChangeCloud}
         onToggleRunning={handleToggleRunning}
         onChangeSpeed={handleChangeSpeed}
         onToggleSound={handleToggleSound}
-        onOpenCampaign={() => setCampaignOpen(true)}
+        onOpenCampaign={() => setCampaignOpen((prev) => !prev)}
         onOpenDebrief={() => setDebriefOpen(true)}
+        onToggleChaos={handleToggleChaos}
       />
 
       {/* Main Workspace Body */}
@@ -1241,6 +1297,9 @@ export function App() {
         <LearningRail
           mission={currentMission}
           state={simState}
+          lessonNumber={currentMissionIndex + 1}
+          totalLessons={ALL_MISSIONS.length}
+          nextMissionTitle={nextMission?.title}
           completedMissionIds={completedMissionIds}
           showGhostBlueprint={showGhostBlueprint}
           collapsed={railCollapsed}
@@ -1248,14 +1307,18 @@ export function App() {
           onToggleGhostBlueprint={handleToggleGhostBlueprint}
           onApplyBlueprint={handleApplyBlueprint}
           onResetMission={handleResetMission}
+          onPrevMission={handlePrevMission}
+          hasPrevMission={hasPrevMission}
           onNextMission={handleNextMission}
           hasNextMission={hasNextMission}
           onOpenCampaignModal={() => setCampaignOpen(true)}
-          onSelectMission={handleSelectMission}
+          onOpenDebrief={() => setDebriefOpen(true)}
           onPickNodeKind={(kind) => setTool({ mode: 'place', kind })}
+          onSelectToolMode={handleSelectToolMode}
+          onTriggerQuickChaos={handleTriggerQuickChaos}
         />
 
-        {/* Primary 2.5D Isometric Canvas & Floating HUD Layer */}
+        {/* Primary 2D Orthogonal Canvas & Floating HUD Layer */}
         <main className="flex-1 relative overflow-hidden min-w-0">
           <IsoCityCanvas
             state={simState}
@@ -1272,12 +1335,14 @@ export function App() {
             onCancelTool={handleCancelTool}
           />
 
-          {/* Floating Top-Left Collapsible Traffic Key (starts collapsed to keep grid open) */}
-          <TrafficLegend
-            packets={simState.packets}
-            traffic={activeTraffic}
-            collapsed={true}
-          />
+          {/* Floating Top-Left Collapsible Traffic Key (hidden on 2-packet beginner lessons) */}
+          {showTrafficLegend && (
+            <TrafficLegend
+              packets={simState.packets}
+              traffic={activeTraffic}
+              collapsed={true}
+            />
+          )}
 
           {/* Marathon Engineering Cap Guardrail Banner (top-center, 100% opaque) */}
           {capAlert && (
@@ -1328,38 +1393,44 @@ export function App() {
             </div>
           )}
 
-          {/* Unified Top-Center Canvas Status Slot: First-Run Lesson 01 Quickstart Pill */}
-          {!capAlert && l1Guide && tool.mode === 'select' && simState.running && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[min(360px,calc(100%-24rem))] -translate-x-1/2">
-              {l1Guide.step === 'place' ? (
-                <div className="flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] px-3 py-1.5 text-[#F4F6F9]">
-                  <span className="shrink-0 rounded-[2px] bg-[#D8FF00] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold tracking-[0.08em] text-[#090A0D]">
-                    1/2
+          {/* Non-blocking Floating Completion Payoff Bar (above BuildDock) */}
+          {simState.missionComplete && !capAlert && (
+            <div className="pointer-events-none absolute bottom-[68px] left-1/2 z-30 -translate-x-1/2 px-3">
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-auto flex items-center gap-3 rounded-[2px] border border-[#22E584]/60 bg-[#111318] py-1.5 pl-3 pr-2 shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
+              >
+                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11.5px] font-semibold text-[#22E584] whitespace-nowrap">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {currentMission.code} {currentMission.title} Complete
                   </span>
-                  <span className="truncate font-mono-tech text-[11px] font-medium text-[#F4F6F9]">
-                    Pick <strong className="font-semibold text-[#D8FF00]">App Server</strong> &amp; <strong className="font-semibold text-[#D8FF00]">SQL DB</strong> below
-                  </span>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setTool({ mode: 'connect', fromNodeId: null })}
-                  className="pointer-events-auto flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] px-3 py-1.5 text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:bg-[#181B22] cursor-pointer"
-                >
-                  <span className="flex shrink-0 items-center gap-1 rounded-[2px] bg-[#D8FF00] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold tracking-[0.08em] text-[#090A0D]">
-                    <Cable className="h-2.5 w-2.5 shrink-0" />
-                    2/2
-                  </span>
-                  <span className="truncate font-mono-tech text-[11px] font-medium text-[#F4F6F9]">
-                    Click <strong className="font-semibold text-[#D8FF00]">Wire (W)</strong>: INET → APP → SQL
-                  </span>
-                </button>
-              )}
+                </span>
+                {hasNextMission && nextMission ? (
+                  <button
+                    type="button"
+                    onClick={handleNextMission}
+                    className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D8FF00] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#090A0D] transition-colors hover:bg-[#E5FF4D] whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Next: {nextMission.title}</span>
+                    <ArrowRight className="h-3 w-3 shrink-0" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCampaignOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Open Syllabus</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Calm Transient Toast (above BuildDock, zero top-canvas clutter) */}
-          {toast && !capAlert && (
+          {/* Calm Transient Toast (above BuildDock, hidden when completion bar is up) */}
+          {toast && !capAlert && !simState.missionComplete && (
             <div className="pointer-events-none absolute bottom-[68px] left-1/2 z-40 -translate-x-1/2 px-3">
               <div
                 role="status"
@@ -1416,6 +1487,7 @@ export function App() {
               mission={currentMission}
               allNodes={simState.nodes}
               cloudProvider={simState.cloudProvider}
+              preferOverviewDefault={currentMission.order <= 1}
               onClose={() => setSelectedNodeId(null)}
               onUpgradeNode={handleUpgradeNode}
               onRepairNode={handleRepairNode}
@@ -1443,9 +1515,10 @@ export function App() {
             cloudProvider={simState.cloudProvider}
             tool={tool}
             chaosOpen={chaosOpen}
+            showChaos={showChaosInDock}
             activeChaosCount={simState.activeChaos.length}
-            highlightKinds={l1Guide?.missingKinds}
-            highlightWire={Boolean(l1Guide?.needsWiring)}
+            highlightKinds={activeGuidedStep?.highlightKinds}
+            highlightWire={Boolean(activeGuidedStep?.highlightWire)}
             onSetTool={setTool}
             onToggleChaos={handleToggleChaos}
             onCapBlocked={(kind) => triggerCapAlert(kind)}

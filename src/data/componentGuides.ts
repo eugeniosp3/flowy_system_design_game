@@ -1,10 +1,13 @@
+import { getNodeDisplayMeta } from './cloudProviders';
 import { NODE_CATALOG } from './nodeCatalog';
 import type {
   CityEdge,
   CityNode,
+  CloudProviderId,
   MissionDefinition,
   NodeEducationEntry,
   NodeKind,
+  SimulationState,
 } from '../types/game';
 
 const SOURCE_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
@@ -829,7 +832,10 @@ export function getNextStepAdvice(
   allFleetPlaced: boolean;
 } {
   const plan = getMissionFleetPlan(mission, nodes);
-  const expectedItems = plan.filter((item) => item.expectedCount > 0);
+  const expectedItems = plan.filter(
+    (item) =>
+      item.expectedCount > 0 && !(mission.id === 'L1' && item.kind === 'dns')
+  );
   const totalSteps = Math.max(1, expectedItems.length + 1);
   const metCount = expectedItems.filter(
     (item) => item.currentCount >= item.expectedCount
@@ -908,4 +914,942 @@ export function checkPlacementCap(
     maxCount: guide.maxCount,
     guide,
   };
+}
+
+export interface MissionGuidedStep {
+  id: string;
+  title: string;
+  instruction: string;
+  passed: boolean;
+  progressText?: string;
+  cta?: {
+    label: string;
+    action: 'place' | 'wire' | 'delete' | 'chaos' | 'ghost';
+    kind?: NodeKind;
+  };
+  highlightKinds?: NodeKind[];
+  highlightWire?: boolean;
+}
+
+const FRIENDLY_KIND_LABEL: Record<NodeKind, string> = {
+  internet: 'Global Internet',
+  celebrity_source: 'Celebrity Source',
+  dns: 'Anycast DNS',
+  cdn: 'Edge CDN',
+  gateway: 'API Gateway',
+  load_balancer: 'Load Balancer',
+  app_server: 'App Server',
+  ws_gateway: 'WS Gateway',
+  chunker: 'Chunker',
+  transcoder: 'Transcoder',
+  fanout_worker: 'Fan-Out Worker',
+  queue: 'Message Queue',
+  cache: 'Cache',
+  sql_db: 'SQL DB',
+  read_replica: 'Read Replica',
+  sharded_db: 'Sharded DB',
+  object_storage: 'Object Storage',
+  monitor: 'Monitor',
+};
+
+const BOSS_EDGE_KINDS: readonly NodeKind[] = ['dns', 'cdn', 'gateway'];
+const BOSS_COMPUTE_ASYNC_KINDS: readonly NodeKind[] = [
+  'load_balancer',
+  'app_server',
+  'ws_gateway',
+  'chunker',
+  'queue',
+  'transcoder',
+  'fanout_worker',
+];
+const BOSS_DATA_RESILIENCE_KINDS: readonly NodeKind[] = [
+  'cache',
+  'sql_db',
+  'read_replica',
+  'sharded_db',
+  'object_storage',
+  'monitor',
+];
+
+function getPlaceCtaLabel(kind: NodeKind, cloudProvider: CloudProviderId): string {
+  const base = FRIENDLY_KIND_LABEL[kind];
+  if (cloudProvider === 'generic') {
+    return `+ ${base}`;
+  }
+  const meta = getNodeDisplayMeta(kind, cloudProvider);
+  return `+ ${base} (${meta.shortLabel})`;
+}
+
+function countNodesOfKind(nodes: CityNode[], kind: NodeKind): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.kind === kind) count += 1;
+  }
+  return count;
+}
+
+function countBlueprintNodesOfKind(mission: MissionDefinition, kind: NodeKind): number {
+  let count = 0;
+  for (const node of mission.referenceBlueprint.nodes) {
+    if (node.kind === kind) count += 1;
+  }
+  return count;
+}
+
+function buildKindMap(nodes: CityNode[]): Map<string, NodeKind> {
+  const map = new Map<string, NodeKind>();
+  for (const node of nodes) {
+    map.set(node.id, node.kind);
+  }
+  return map;
+}
+
+function hasDirectEdgeKinds(
+  kindById: Map<string, NodeKind>,
+  edges: CityEdge[],
+  fromKind: NodeKind,
+  toKind: NodeKind
+): boolean {
+  for (const edge of edges) {
+    if (kindById.get(edge.from) === fromKind && kindById.get(edge.to) === toKind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasDirectedPathKinds(
+  nodes: CityNode[],
+  edges: CityEdge[],
+  startKind: NodeKind,
+  targetKind: NodeKind
+): boolean {
+  const kindById = buildKindMap(nodes);
+  const adjacency = new Map<string, string[]>();
+  for (const node of nodes) {
+    adjacency.set(node.id, []);
+  }
+  for (const edge of edges) {
+    const list = adjacency.get(edge.from);
+    if (list) list.push(edge.to);
+  }
+
+  const queue: string[] = [];
+  const visited = new Set<string>();
+  for (const node of nodes) {
+    if (node.kind === startKind) {
+      queue.push(node.id);
+      visited.add(node.id);
+    }
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (!current) continue;
+    const neighbors = adjacency.get(current) ?? [];
+    for (const nextId of neighbors) {
+      if (kindById.get(nextId) === targetKind) {
+        return true;
+      }
+      if (!visited.has(nextId)) {
+        visited.add(nextId);
+        queue.push(nextId);
+      }
+    }
+  }
+
+  return false;
+}
+
+function countDistinctTargetsFromKinds(
+  kindById: Map<string, NodeKind>,
+  edges: CityEdge[],
+  fromKinds: readonly NodeKind[],
+  toKind: NodeKind
+): number {
+  const allowedSources = new Set<NodeKind>(fromKinds);
+  const targets = new Set<string>();
+  for (const edge of edges) {
+    const srcKind = kindById.get(edge.from);
+    const dstKind = kindById.get(edge.to);
+    if (srcKind && allowedSources.has(srcKind) && dstKind === toKind) {
+      targets.add(edge.to);
+    }
+  }
+  return targets.size;
+}
+
+function countDistinctSourcesToKinds(
+  kindById: Map<string, NodeKind>,
+  edges: CityEdge[],
+  fromKind: NodeKind,
+  toKinds: readonly NodeKind[]
+): number {
+  const allowedTargets = new Set<NodeKind>(toKinds);
+  const sources = new Set<string>();
+  for (const edge of edges) {
+    const srcKind = kindById.get(edge.from);
+    const dstKind = kindById.get(edge.to);
+    if (srcKind === fromKind && dstKind && allowedTargets.has(dstKind)) {
+      sources.add(edge.from);
+    }
+  }
+  return sources.size;
+}
+
+function evaluateMissionObjectivesSummary(
+  mission: MissionDefinition,
+  state: SimulationState
+): { passedCount: number; totalCount: number; allPassed: boolean } {
+  const ctx = {
+    nodes: state.nodes,
+    edges: state.edges,
+    telemetry: state.telemetry,
+    chaosSurvivedCount: state.chaosSurvivedCount,
+  };
+  let passedCount = 0;
+  for (const objective of mission.objectives) {
+    if (objective.evaluate(ctx).passed) {
+      passedCount += 1;
+    }
+  }
+  const totalCount = mission.objectives.length;
+  return {
+    passedCount,
+    totalCount,
+    allPassed: totalCount > 0 && passedCount === totalCount,
+  };
+}
+
+function countUnwiredNonMonitorNodes(nodes: CityNode[], edges: CityEdge[]): number {
+  const connected = new Set<string>();
+  for (const edge of edges) {
+    connected.add(edge.from);
+    connected.add(edge.to);
+  }
+  let unwired = 0;
+  for (const node of nodes) {
+    if (node.kind === 'monitor') continue;
+    if (!connected.has(node.id)) {
+      unwired += 1;
+    }
+  }
+  return unwired;
+}
+
+function buildBossPhaseStep(
+  id: string,
+  title: string,
+  layerNoun: string,
+  phaseKinds: readonly NodeKind[],
+  mission: MissionDefinition,
+  state: SimulationState,
+  cloudProvider: CloudProviderId,
+  allObjectivesPassed: boolean
+): MissionGuidedStep | null {
+  let totalExpected = 0;
+  let placedClamped = 0;
+  const missingKinds: NodeKind[] = [];
+  const missingDescriptions: string[] = [];
+
+  for (const kind of phaseKinds) {
+    const expected = countBlueprintNodesOfKind(mission, kind);
+    if (expected === 0) continue;
+    totalExpected += expected;
+    const current = countNodesOfKind(state.nodes, kind);
+    placedClamped += Math.min(current, expected);
+    if (current < expected) {
+      missingKinds.push(kind);
+      const remaining = expected - current;
+      missingDescriptions.push(
+        remaining > 1
+          ? `${remaining}× ${FRIENDLY_KIND_LABEL[kind]}`
+          : FRIENDLY_KIND_LABEL[kind]
+      );
+    }
+  }
+
+  if (totalExpected === 0) {
+    return null;
+  }
+
+  const passed =
+    missingKinds.length === 0 || state.missionComplete || allObjectivesPassed;
+  const nextKind = missingKinds[0];
+
+  return {
+    id,
+    title,
+    instruction: passed
+      ? `${layerNoun} nodes are in place.`
+      : `Place remaining ${layerNoun} components: ${missingDescriptions.slice(0, 3).join(', ')}${missingDescriptions.length > 3 ? ` (+${missingDescriptions.length - 3} more)` : ''}.`,
+    passed,
+    progressText: passed ? undefined : `${placedClamped}/${totalExpected} placed`,
+    cta:
+      !passed && nextKind
+        ? {
+            label: getPlaceCtaLabel(nextKind, cloudProvider),
+            action: 'place',
+            kind: nextKind,
+          }
+        : undefined,
+    highlightKinds: passed ? undefined : missingKinds,
+  };
+}
+
+function buildBossGuidedSteps(
+  mission: MissionDefinition,
+  state: SimulationState,
+  cloudProvider: CloudProviderId
+): MissionGuidedStep[] {
+  const objSummary = evaluateMissionObjectivesSummary(mission, state);
+  const steps: MissionGuidedStep[] = [];
+
+  const edgeStep = buildBossPhaseStep(
+    `${mission.id}-edge`,
+    'Edge & Ingress Layer',
+    'edge & ingress',
+    BOSS_EDGE_KINDS,
+    mission,
+    state,
+    cloudProvider,
+    objSummary.allPassed
+  );
+  if (edgeStep) steps.push(edgeStep);
+
+  const computeStep = buildBossPhaseStep(
+    `${mission.id}-compute`,
+    'Compute & Async Pipeline',
+    'compute & async',
+    BOSS_COMPUTE_ASYNC_KINDS,
+    mission,
+    state,
+    cloudProvider,
+    objSummary.allPassed
+  );
+  if (computeStep) steps.push(computeStep);
+
+  const dataStep = buildBossPhaseStep(
+    `${mission.id}-data`,
+    'Data & Resilience Tier',
+    'data & resilience',
+    BOSS_DATA_RESILIENCE_KINDS,
+    mission,
+    state,
+    cloudProvider,
+    objSummary.allPassed
+  );
+  if (dataStep) steps.push(dataStep);
+
+  const unwiredCount = countUnwiredNonMonitorNodes(state.nodes, state.edges);
+  const wireAndSlaPassed = state.missionComplete || objSummary.allPassed;
+  const needsChaosDrill =
+    Boolean(mission.autoChaos) &&
+    unwiredCount === 0 &&
+    state.chaosSurvivedCount < 1 &&
+    !wireAndSlaPassed;
+
+  let finalCta: MissionGuidedStep['cta'];
+  let finalInstruction: string;
+  let finalProgress: string | undefined;
+  let highlightWire = false;
+
+  if (wireAndSlaPassed) {
+    finalInstruction = 'All planes wired and global SLAs are holding green.';
+  } else if (unwiredCount > 0) {
+    finalCta = { label: 'Wire (W)', action: 'wire' };
+    highlightWire = true;
+    finalProgress = `${unwiredCount} unwired`;
+    finalInstruction =
+      'Press W to wire your edge, compute, async, and data planes left-to-right so every traffic class reaches its target tier.';
+  } else if (needsChaosDrill) {
+    finalCta = { label: 'Run Chaos Drill', action: 'chaos' };
+    finalProgress =
+      state.activeChaos.length > 0 ? 'Chaos active…' : '0/1 chaos survived';
+    finalInstruction =
+      'Your planes are wired. Run a live Chaos Drill (or wait for Chaos Monkey) and hold every global SLA through the fault.';
+  } else {
+    finalCta = { label: 'Show Blueprint', action: 'ghost' };
+    finalProgress = `${objSummary.passedCount}/${objSummary.totalCount} SLAs`;
+    finalInstruction =
+      'Toggle Blueprint Overlay or inspect red bottlenecks to tune node tiers, wiring, and capacity until all SLAs pass.';
+  }
+
+  steps.push({
+    id: `${mission.id}-wire-sla`,
+    title: 'Wire Tiers & Hold Global SLA',
+    instruction: finalInstruction,
+    passed: wireAndSlaPassed,
+    progressText: finalProgress,
+    cta: finalCta,
+    highlightWire: highlightWire || undefined,
+  });
+
+  return steps;
+}
+
+export function getMissionGuidedSteps(
+  mission: MissionDefinition,
+  state: SimulationState,
+  cloudProvider: CloudProviderId
+): MissionGuidedStep[] {
+  const { nodes, edges } = state;
+  const kindById = buildKindMap(nodes);
+  const objSummary = evaluateMissionObjectivesSummary(mission, state);
+
+  switch (mission.id) {
+    case 'L1': {
+      const hasApp = countNodesOfKind(nodes, 'app_server') >= 1;
+      const hasSql = countNodesOfKind(nodes, 'sql_db') >= 1;
+      const missing: NodeKind[] = [];
+      if (!hasApp) missing.push('app_server');
+      if (!hasSql) missing.push('sql_db');
+      const step1Passed = hasApp && hasSql;
+
+      const internetToApp = hasDirectedPathKinds(nodes, edges, 'internet', 'app_server');
+      const appToSql = hasDirectedPathKinds(nodes, edges, 'app_server', 'sql_db');
+      const step2Passed = step1Passed && internetToApp && appToSql;
+
+      const step3Passed = state.missionComplete || objSummary.allPassed;
+
+      return [
+        {
+          id: 'l1-place',
+          title: 'Place App Server & Primary SQL DB',
+          instruction:
+            !hasApp && !hasSql
+              ? 'Place an App Server and a Primary SQL DB onto the grid to separate stateless compute from durable storage.'
+              : !hasApp
+                ? 'Now place an App Server between Global Internet and your SQL DB to handle incoming requests.'
+                : 'Now place a Primary SQL DB to the right of your App Server to persist reads and writes.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${2 - missing.length}/2 placed`,
+          cta:
+            !step1Passed && missing[0]
+              ? {
+                  label: getPlaceCtaLabel(missing[0], cloudProvider),
+                  action: 'place',
+                  kind: missing[0],
+                }
+              : undefined,
+          highlightKinds: step1Passed ? undefined : missing,
+        },
+        {
+          id: 'l1-wire',
+          title: 'Wire Internet → App Server → SQL DB',
+          instruction:
+            'Press W (Wire), then click Global Internet → App Server → Primary SQL DB (optionally through DNS) so requests complete end-to-end.',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : !internetToApp
+              ? 'Internet → App missing'
+              : 'App → SQL missing',
+          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step2Passed ? undefined : true,
+        },
+        {
+          id: 'l1-sustain',
+          title: 'Deliver traffic & hold steady',
+          instruction: `Watch live read and write packets flow smoothly through your stack and hold every SLA metric for ${mission.sustainSeconds}s.`,
+          passed: step3Passed,
+          progressText:
+            !step3Passed && state.telemetry.totalCompleted > 0
+              ? `${state.telemetry.availabilityPct.toFixed(0)}% avail`
+              : undefined,
+        },
+      ];
+    }
+
+    case 'L2': {
+      const hasDirectDnsApp = hasDirectEdgeKinds(kindById, edges, 'dns', 'app_server');
+      const step1Passed = !hasDirectDnsApp;
+
+      const lbCount = countNodesOfKind(nodes, 'load_balancer');
+      const appCount = countNodesOfKind(nodes, 'app_server');
+      const missing: NodeKind[] = [];
+      if (lbCount < 1) missing.push('load_balancer');
+      if (appCount < 2) missing.push('app_server');
+      const step2Passed = lbCount >= 1 && appCount >= 2;
+
+      const ingressToLb =
+        hasDirectedPathKinds(nodes, edges, 'internet', 'load_balancer') &&
+        (countNodesOfKind(nodes, 'dns') === 0 ||
+          hasDirectEdgeKinds(kindById, edges, 'dns', 'load_balancer') ||
+          hasDirectEdgeKinds(kindById, edges, 'internet', 'load_balancer'));
+      const lbToApps = countDistinctTargetsFromKinds(
+        kindById,
+        edges,
+        ['load_balancer'],
+        'app_server'
+      );
+      const appsToDb = countDistinctSourcesToKinds(
+        kindById,
+        edges,
+        'app_server',
+        ['sql_db']
+      );
+      const step3Passed =
+        (step2Passed && ingressToLb && lbToApps >= 2 && appsToDb >= 2) ||
+        state.missionComplete ||
+        objSummary.allPassed;
+
+      return [
+        {
+          id: 'l2-disconnect',
+          title: 'Disconnect the overloaded DNS → App wire',
+          instruction:
+            'Press X (Delete) and click the wire between Anycast DNS and the overloaded App Server so you can insert a Load Balancer in front.',
+          passed: step1Passed,
+          cta: step1Passed ? undefined : { label: 'Delete Wire (X)', action: 'delete' },
+        },
+        {
+          id: 'l2-place',
+          title: 'Add a Load Balancer & 1+ extra App Server',
+          instruction:
+            lbCount < 1
+              ? 'Place a Load Balancer between DNS and compute to spread 220 QPS evenly across multiple stateless servers.'
+              : 'Place at least one more App Server (2–3 total keeps utilization cool under 220 QPS).',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : `LB ${Math.min(lbCount, 1)}/1 · Apps ${appCount}/2+`,
+          cta:
+            !step2Passed && missing[0]
+              ? {
+                  label: getPlaceCtaLabel(missing[0], cloudProvider),
+                  action: 'place',
+                  kind: missing[0],
+                }
+              : undefined,
+          highlightKinds: step2Passed ? undefined : missing,
+        },
+        {
+          id: 'l2-wire',
+          title: 'Wire DNS → Load Balancer → App Servers → SQL DB',
+          instruction:
+            'Press W to connect Anycast DNS → Load Balancer → each App Server → Primary SQL DB so traffic fans out without compute drops.',
+          passed: step3Passed,
+          progressText: step3Passed
+            ? undefined
+            : !ingressToLb
+              ? 'DNS → LB missing'
+              : lbToApps < 2
+                ? `LB → ${lbToApps}/2+ Apps`
+                : 'Apps → SQL missing',
+          cta: step3Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step3Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L3': {
+      const hasCache = countNodesOfKind(nodes, 'cache') >= 1;
+      const appToCache = hasDirectEdgeKinds(kindById, edges, 'app_server', 'cache');
+      const cacheToSql = hasDirectEdgeKinds(kindById, edges, 'cache', 'sql_db');
+      const step2Passed = hasCache && appToCache && cacheToSql;
+
+      return [
+        {
+          id: 'l3-place',
+          title: 'Place an In-Memory Cache',
+          instruction:
+            'Drop an In-Memory Cache in the gap between your App Servers and Primary SQL DB so hot reads return in ~4ms from RAM.',
+          passed: hasCache,
+          cta: hasCache
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('cache', cloudProvider),
+                action: 'place',
+                kind: 'cache',
+              },
+          highlightKinds: hasCache ? undefined : ['cache'],
+        },
+        {
+          id: 'l3-wire',
+          title: 'Wire App Servers → Cache → Primary SQL DB',
+          instruction:
+            'Press W to wire your App Servers into the Cache and Cache → Primary SQL DB for misses (keep App → DB wires for writes; upgrade Cache to T2 if p99 stays high).',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : !appToCache
+              ? 'App → Cache missing'
+              : 'Cache → SQL missing',
+          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step2Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L4': {
+      const hasCdn = countNodesOfKind(nodes, 'cdn') >= 1;
+      const hasObj = countNodesOfKind(nodes, 'object_storage') >= 1;
+      const missing: NodeKind[] = [];
+      if (!hasCdn) missing.push('cdn');
+      if (!hasObj) missing.push('object_storage');
+      const step1Passed =
+        (hasCdn && hasObj) || state.missionComplete || objSummary.allPassed;
+
+      const edgeToCdn =
+        hasDirectEdgeKinds(kindById, edges, 'dns', 'cdn') ||
+        hasDirectEdgeKinds(kindById, edges, 'internet', 'cdn');
+      const cdnToObj = hasDirectEdgeKinds(kindById, edges, 'cdn', 'object_storage');
+      const step2Passed =
+        (hasCdn && hasObj && edgeToCdn && cdnToObj) ||
+        state.missionComplete ||
+        objSummary.allPassed;
+
+      return [
+        {
+          id: 'l4-place',
+          title: 'Place an Edge CDN & Object Storage',
+          instruction:
+            'Place an Edge CDN and Object Storage along the open top lane so 260 static QPS stop flooding your origin API servers.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${2 - missing.length}/2 placed`,
+          cta:
+            !step1Passed && missing[0]
+              ? {
+                  label: getPlaceCtaLabel(missing[0], cloudProvider),
+                  action: 'place',
+                  kind: missing[0],
+                }
+              : undefined,
+          highlightKinds: step1Passed ? undefined : missing,
+        },
+        {
+          id: 'l4-wire',
+          title: 'Wire DNS → Edge CDN → Object Storage',
+          instruction:
+            'Press W to connect Anycast DNS → Edge CDN → Object Storage so static assets serve at the edge with blob storage as origin.',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : !edgeToCdn
+              ? 'DNS → CDN missing'
+              : 'CDN → Object Storage missing',
+          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step2Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L5': {
+      const replicaCount = countNodesOfKind(nodes, 'read_replica');
+      const step1Passed = replicaCount >= 2;
+      const wiredReplicas = countDistinctTargetsFromKinds(
+        kindById,
+        edges,
+        ['cache', 'app_server', 'sql_db'],
+        'read_replica'
+      );
+      const readPathToReplica =
+        hasDirectEdgeKinds(kindById, edges, 'cache', 'read_replica') ||
+        hasDirectEdgeKinds(kindById, edges, 'app_server', 'read_replica');
+      const step2Passed =
+        step1Passed && wiredReplicas >= 2 && (readPathToReplica || objSummary.allPassed);
+
+      return [
+        {
+          id: 'l5-place',
+          title: 'Place 2 Read Replicas',
+          instruction:
+            'Place 2 Read Replicas beside your Primary SQL DB so follower nodes can absorb cache-miss reads while the leader handles writes.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${replicaCount}/2 placed`,
+          cta: step1Passed
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('read_replica', cloudProvider),
+                action: 'place',
+                kind: 'read_replica',
+              },
+          highlightKinds: step1Passed ? undefined : ['read_replica'],
+        },
+        {
+          id: 'l5-wire',
+          title: 'Wire Cache & Primary DB → Read Replicas',
+          instruction:
+            'Press W to connect Redis Cache → both Read Replicas for read misses, and Primary SQL DB → both Read Replicas for WAL replication.',
+          passed: step2Passed,
+          progressText: step2Passed ? undefined : `${wiredReplicas}/2 replicas wired`,
+          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step2Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L6': {
+      const required: NodeKind[] = ['chunker', 'queue', 'transcoder', 'object_storage'];
+      const missing = required.filter((kind) => countNodesOfKind(nodes, kind) < 1);
+      const step1Passed =
+        missing.length === 0 || state.missionComplete || objSummary.allPassed;
+
+      const ingressToChunker =
+        hasDirectEdgeKinds(kindById, edges, 'load_balancer', 'chunker') ||
+        hasDirectEdgeKinds(kindById, edges, 'dns', 'chunker') ||
+        hasDirectEdgeKinds(kindById, edges, 'internet', 'chunker');
+      const chunkerToQueue = hasDirectEdgeKinds(kindById, edges, 'chunker', 'queue');
+      const queueToTranscoder = hasDirectEdgeKinds(
+        kindById,
+        edges,
+        'queue',
+        'transcoder'
+      );
+      const transcoderToSink =
+        hasDirectEdgeKinds(kindById, edges, 'transcoder', 'object_storage') ||
+        hasDirectEdgeKinds(kindById, edges, 'transcoder', 'cdn');
+      const step2Passed =
+        (missing.length === 0 &&
+          ingressToChunker &&
+          chunkerToQueue &&
+          queueToTranscoder &&
+          transcoderToSink) ||
+        state.missionComplete ||
+        objSummary.allPassed;
+
+      return [
+        {
+          id: 'l6-place',
+          title: 'Place Chunker, Queue, Transcoder & Object Storage',
+          instruction:
+            'Build an async upload lane along the bottom row by placing an Upload Chunker, Message Queue, Media Transcoder, and Object Storage.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${4 - missing.length}/4 placed`,
+          cta:
+            !step1Passed && missing[0]
+              ? {
+                  label: getPlaceCtaLabel(missing[0], cloudProvider),
+                  action: 'place',
+                  kind: missing[0],
+                }
+              : undefined,
+          highlightKinds: step1Passed ? undefined : missing,
+        },
+        {
+          id: 'l6-wire',
+          title: 'Wire LB → Chunker → Queue → Transcoder → Object Storage',
+          instruction:
+            'Press W to chain Load Balancer → Upload Chunker → Message Queue → Media Transcoder → Object Storage so Freight Trucks bypass App Servers.',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : !ingressToChunker
+              ? 'LB → Chunker missing'
+              : !chunkerToQueue
+                ? 'Chunker → Queue missing'
+                : !queueToTranscoder
+                  ? 'Queue → Transcoder missing'
+                  : 'Transcoder → Blob missing',
+          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step2Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L7': {
+      const hasExposedWire =
+        hasDirectEdgeKinds(kindById, edges, 'dns', 'load_balancer') ||
+        hasDirectEdgeKinds(kindById, edges, 'internet', 'load_balancer');
+      const step1Passed = !hasExposedWire;
+
+      const hasGateway = countNodesOfKind(nodes, 'gateway') >= 1;
+      const dnsToGateway =
+        hasDirectEdgeKinds(kindById, edges, 'dns', 'gateway') ||
+        hasDirectEdgeKinds(kindById, edges, 'internet', 'gateway');
+      const gatewayToLb =
+        hasDirectEdgeKinds(kindById, edges, 'gateway', 'load_balancer') ||
+        hasDirectEdgeKinds(kindById, edges, 'gateway', 'app_server');
+      const step3Passed = step1Passed && hasGateway && dnsToGateway && gatewayToLb;
+
+      return [
+        {
+          id: 'l7-cut',
+          title: 'Cut the unprotected DNS → Load Balancer wire',
+          instruction:
+            'Press X (Delete) and click the direct wire from Anycast DNS to the exposed Load Balancer so attacks cannot bypass your WAF.',
+          passed: step1Passed,
+          cta: step1Passed ? undefined : { label: 'Delete Wire (X)', action: 'delete' },
+        },
+        {
+          id: 'l7-place',
+          title: 'Place an API Gateway / WAF',
+          instruction:
+            'Place an API Gateway & WAF in front of your Load Balancer to scrub the 160 QPS DDoS attack flood at the perimeter.',
+          passed: hasGateway,
+          cta: hasGateway
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('gateway', cloudProvider),
+                action: 'place',
+                kind: 'gateway',
+              },
+          highlightKinds: hasGateway ? undefined : ['gateway'],
+        },
+        {
+          id: 'l7-wire',
+          title: 'Wire DNS → API Gateway → Load Balancer',
+          instruction:
+            'Press W to connect Anycast DNS → API Gateway & WAF → Load Balancer so every dynamic request passes through the shield.',
+          passed: step3Passed,
+          progressText: step3Passed
+            ? undefined
+            : !dnsToGateway
+              ? 'DNS → Gateway missing'
+              : 'Gateway → LB missing',
+          cta: step3Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: step3Passed ? undefined : true,
+        },
+      ];
+    }
+
+    case 'L8': {
+      const expectedShards = Math.max(2, countBlueprintNodesOfKind(mission, 'sharded_db'));
+      const shardCount = countNodesOfKind(nodes, 'sharded_db');
+      const step1Passed =
+        shardCount >= expectedShards || (shardCount >= 1 && objSummary.allPassed);
+
+      const appToShard = hasDirectEdgeKinds(kindById, edges, 'app_server', 'sharded_db');
+      const cacheToShard = hasDirectEdgeKinds(kindById, edges, 'cache', 'sharded_db');
+      const hasOverloadedSql = countNodesOfKind(nodes, 'sql_db') > 0;
+      const step2Passed =
+        (shardCount >= 1 && appToShard && cacheToShard && !hasOverloadedSql) ||
+        objSummary.allPassed;
+
+      const needsDeleteOnly = appToShard && cacheToShard && hasOverloadedSql;
+
+      return [
+        {
+          id: 'l8-place',
+          title: 'Place Sharded NoSQL DB nodes',
+          instruction:
+            'Drop 2 Sharded NoSQL DB clusters on the right side to horizontally partition the 260 write QPS storm across consistent-hashed shards.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${shardCount}/${expectedShards} placed`,
+          cta: step1Passed
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('sharded_db', cloudProvider),
+                action: 'place',
+                kind: 'sharded_db',
+              },
+          highlightKinds: step1Passed ? undefined : ['sharded_db'],
+        },
+        {
+          id: 'l8-wire',
+          title: 'Wire App Servers & Cache → Sharded DB',
+          instruction: needsDeleteOnly
+            ? 'Now press X (Delete) and remove the overloaded Primary SQL DB so writes flow exclusively to your Sharded NoSQL DBs.'
+            : 'Press W to wire your App Servers and Redis Cache into the Sharded DBs, and press X to remove the saturated Primary SQL DB.',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : needsDeleteOnly
+              ? 'Remove overloaded SQL DB'
+              : !appToShard
+                ? 'App → Sharded DB missing'
+                : 'Cache → Sharded DB missing',
+          cta: step2Passed
+            ? undefined
+            : needsDeleteOnly
+              ? { label: 'Delete SQL DB (X)', action: 'delete' }
+              : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: !step2Passed && !needsDeleteOnly ? true : undefined,
+        },
+      ];
+    }
+
+    case 'L9': {
+      const hasMonitor = countNodesOfKind(nodes, 'monitor') >= 1;
+      const spofCount = state.telemetry.spofNodes.length;
+      const coreRedundant =
+        countNodesOfKind(nodes, 'dns') >= 1 &&
+        countNodesOfKind(nodes, 'load_balancer') >= 2 &&
+        countNodesOfKind(nodes, 'app_server') >= 3 &&
+        countNodesOfKind(nodes, 'read_replica') >= 1;
+      const step2Passed = spofCount === 0 && coreRedundant;
+      const step3Passed = state.chaosSurvivedCount >= 1;
+
+      return [
+        {
+          id: 'l9-monitor',
+          title: 'Deploy an Auto-Healer Monitor',
+          instruction:
+            'Place an Observability & Repair Monitor anywhere on the grid—it passively detects crashes and self-heals downed nodes automatically.',
+          passed: hasMonitor,
+          cta: hasMonitor
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('monitor', cloudProvider),
+                action: 'place',
+                kind: 'monitor',
+              },
+          highlightKinds: hasMonitor ? undefined : ['monitor'],
+        },
+        {
+          id: 'l9-spof',
+          title: 'Eliminate single points of failure',
+          instruction:
+            'Double up every single-instance tier (DNS, Gateway, CDN, LB, Cache, DB, Replica) and cross-wire them so no single crash halts traffic.',
+          passed: step2Passed,
+          progressText: step2Passed
+            ? undefined
+            : spofCount > 0
+              ? `${spofCount} SPOF${spofCount === 1 ? '' : 's'} left`
+              : 'Need N+1 LB & Apps',
+          cta: step2Passed ? undefined : { label: 'Show Blueprint', action: 'ghost' },
+        },
+        {
+          id: 'l9-chaos',
+          title: 'Survive 1 Chaos Monkey drill',
+          instruction:
+            'Run a live Chaos Drill now (or wait for Chaos Monkey) and watch your N+1 failover and Auto-Healer survive above 98.5% availability.',
+          passed: step3Passed,
+          progressText: step3Passed
+            ? undefined
+            : state.activeChaos.length > 0
+              ? 'Drill active…'
+              : '0/1 survived',
+          cta: step3Passed ? undefined : { label: 'Run Chaos Drill', action: 'chaos' },
+        },
+      ];
+    }
+
+    case 'sandbox': {
+      const hasWorkingTopology =
+        nodes.length >= 3 && edges.length >= 2 && state.telemetry.totalCompleted > 0;
+      const experimentComplete = state.missionComplete || objSummary.allPassed;
+
+      return [
+        {
+          id: 'sb-build',
+          title: 'Place & wire any architecture',
+          instruction:
+            'Combine any of the 16 infrastructure blocks on the grid and press W to connect tiers left-to-right for your custom traffic mix.',
+          passed: hasWorkingTopology,
+          cta: hasWorkingTopology
+            ? undefined
+            : { label: 'Wire (W)', action: 'wire' },
+          highlightWire: hasWorkingTopology ? undefined : true,
+        },
+        {
+          id: 'sb-experiment',
+          title: 'Experiment with cloud stacks, traffic & chaos',
+          instruction:
+            'Switch between AWS, GCP, Azure, and Vercel+Supabase, tweak traffic sliders, or inject live Chaos drills to reach Grade A or S.',
+          passed: experimentComplete,
+          progressText: experimentComplete
+            ? undefined
+            : `Grade ${state.telemetry.overallGrade}`,
+          cta: experimentComplete
+            ? undefined
+            : { label: 'Run Chaos Drill', action: 'chaos' },
+        },
+      ];
+    }
+
+    default:
+      return buildBossGuidedSteps(mission, state, cloudProvider);
+  }
 }

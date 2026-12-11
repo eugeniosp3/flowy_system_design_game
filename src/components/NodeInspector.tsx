@@ -56,6 +56,7 @@ export interface NodeInspectorProps {
   cloudProvider: CloudProviderId;
   mission?: MissionDefinition;
   allNodes?: CityNode[];
+  preferOverviewDefault?: boolean;
   onClose: () => void;
   onUpgradeNode: (nodeId: string) => void;
   onRepairNode: (nodeId: string) => void;
@@ -287,11 +288,27 @@ interface ContextStat {
   valueClass: string;
 }
 
+function resolveDefaultTab(
+  kind: NodeKind,
+  preferOverviewDefault: boolean
+): InspectorTab {
+  if (preferOverviewDefault && kind !== 'load_balancer') {
+    return 'overview';
+  }
+  const entry = COMPONENT_GUIDES[kind];
+  const configurable = Boolean(
+    (entry.configField && entry.variants && entry.variants.length > 0) ||
+      kind === 'sql_db'
+  );
+  return configurable ? 'modes' : 'overview';
+}
+
 export function NodeInspector({
   node,
   cloudProvider,
   mission,
   allNodes,
+  preferOverviewDefault = false,
   onClose,
   onUpgradeNode,
   onRepairNode,
@@ -317,7 +334,7 @@ export function NodeInspector({
   const hasModes = hasVariants || node.kind === 'sql_db';
 
   const [activeTab, setActiveTab] = useState<InspectorTab>(() =>
-    hasModes ? 'modes' : 'overview'
+    resolveDefaultTab(node.kind, preferOverviewDefault)
   );
   const [expandedTradeoffs, setExpandedTradeoffs] = useState<
     Record<string, boolean>
@@ -325,17 +342,12 @@ export function NodeInspector({
   const scrollBodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const entry = COMPONENT_GUIDES[node.kind];
-    const configurable = Boolean(
-      (entry.configField && entry.variants && entry.variants.length > 0) ||
-        node.kind === 'sql_db'
-    );
-    setActiveTab(configurable ? 'modes' : 'overview');
+    setActiveTab(resolveDefaultTab(node.kind, preferOverviewDefault));
     setExpandedTradeoffs({});
     if (scrollBodyRef.current) {
       scrollBodyRef.current.scrollTo({ top: 0 });
     }
-  }, [node.id, node.kind]);
+  }, [node.id, node.kind, preferOverviewDefault]);
 
   const effectiveTab: InspectorTab =
     !hasModes && activeTab === 'modes' ? 'overview' : activeTab;

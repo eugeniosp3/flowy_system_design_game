@@ -5,8 +5,10 @@ import {
   ChevronDown,
   ClipboardList,
   Flame,
+  List,
   Pause,
   Play,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -23,6 +25,8 @@ export interface TelemetryBarProps {
   state: SimulationState;
   soundEnabled: boolean;
   showTriangleOverlay: boolean;
+  isSyllabusOpen?: boolean;
+  isCleared?: boolean;
   onToggleTriangleOverlay: () => void;
   onChangeCloud: (cloud: CloudProviderId) => void;
   onToggleRunning: () => void;
@@ -30,6 +34,7 @@ export interface TelemetryBarProps {
   onToggleSound: () => void;
   onOpenCampaign: () => void;
   onOpenDebrief?: () => void;
+  onToggleChaos?: () => void;
 }
 
 type Grade = TelemetrySnapshot['overallGrade'];
@@ -82,6 +87,16 @@ function formatCost(value: number): string {
   return Math.abs(rounded - Math.round(rounded)) < 0.05
     ? `${Math.round(rounded)}`
     : rounded.toFixed(1);
+}
+
+function getCloudTriggerLabel(id: CloudProviderId): string {
+  if (id === 'generic') return 'Standard';
+  return CLOUD_PROVIDERS[id].shortName;
+}
+
+function getCloudMenuName(id: CloudProviderId): string {
+  if (id === 'generic') return 'Standard (DDIA Core)';
+  return CLOUD_PROVIDERS[id].name;
 }
 
 interface MiniTriangleGlyphProps {
@@ -186,6 +201,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   state,
   soundEnabled,
   showTriangleOverlay,
+  isSyllabusOpen = false,
+  isCleared = false,
   onToggleTriangleOverlay,
   onChangeCloud,
   onToggleRunning,
@@ -193,19 +210,31 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   onToggleSound,
   onOpenCampaign,
   onOpenDebrief,
+  onToggleChaos,
 }) => {
   const [cloudMenuOpen, setCloudMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const cloudDropdownRef = useRef<HTMLDivElement>(null);
+  const toolsDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!cloudMenuOpen) return;
+    if (!cloudMenuOpen && !toolsMenuOpen) return;
 
     const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
+        cloudMenuOpen &&
         cloudDropdownRef.current &&
-        !cloudDropdownRef.current.contains(event.target as Node)
+        !cloudDropdownRef.current.contains(target)
       ) {
         setCloudMenuOpen(false);
+      }
+      if (
+        toolsMenuOpen &&
+        toolsDropdownRef.current &&
+        !toolsDropdownRef.current.contains(target)
+      ) {
+        setToolsMenuOpen(false);
       }
     };
 
@@ -213,6 +242,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
       if (event.key === 'Escape') {
         event.stopPropagation();
         setCloudMenuOpen(false);
+        setToolsMenuOpen(false);
       }
     };
 
@@ -222,24 +252,28 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [cloudMenuOpen]);
+  }, [cloudMenuOpen, toolsMenuOpen]);
 
   const { telemetry } = state;
+  const isEmptyUnwired =
+    telemetry.deliveredQps === 0 && state.edges.length === 0;
 
   // Semantic signal colors for the Golden Telemetry Strip
   const deliveryRatio =
     telemetry.incomingQps > 0
       ? telemetry.deliveredQps / telemetry.incomingQps
       : 1;
-  const qpsTone =
-    deliveryRatio >= 0.95
+  const qpsTone = isEmptyUnwired
+    ? 'text-[#9BA3B4]'
+    : deliveryRatio >= 0.95
       ? 'text-[#F4F6F9]'
       : deliveryRatio >= 0.8
         ? 'text-[#FFD000]'
         : 'text-[#FF2E4C]';
 
-  const p99Tone =
-    telemetry.p99LatencyMs <= 90
+  const p99Tone = isEmptyUnwired
+    ? 'text-[#9BA3B4]'
+    : telemetry.p99LatencyMs <= 90
       ? 'text-[#22E584]'
       : telemetry.p99LatencyMs <= 180
         ? 'text-[#F4F6F9]'
@@ -247,8 +281,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           ? 'text-[#FFD000]'
           : 'text-[#FF2E4C]';
 
-  const availTone =
-    telemetry.availabilityPct >= 99.9
+  const availTone = isEmptyUnwired
+    ? 'text-[#9BA3B4]'
+    : telemetry.availabilityPct >= 99.9
       ? 'text-[#22E584]'
       : telemetry.availabilityPct >= 99
         ? 'text-[#F4F6F9]'
@@ -256,7 +291,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           ? 'text-[#FFD000]'
           : 'text-[#FF2E4C]';
 
-  const hasBudget = mission.budgetPerHour > 0;
+  const hasBudget = mission.act !== 'sandbox' && mission.budgetPerHour > 0;
   const budgetRatio = hasBudget
     ? telemetry.costPerHour / mission.budgetPerHour
     : 0;
@@ -265,11 +300,18 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
     ? 'text-[#FF2E4C]'
     : budgetRatio > 0.85
       ? 'text-[#FFD000]'
-      : 'text-[#F4F6F9]';
+      : isEmptyUnwired
+        ? 'text-[#9BA3B4]'
+        : 'text-[#F4F6F9]';
 
   const gradeStyle = GRADE_STYLES[telemetry.overallGrade];
   const spofCount = telemetry.spofNodes.length;
   const hasChaos = state.activeChaos.length > 0;
+  const missionCleared = Boolean(isCleared || state.missionComplete);
+  const showGradePill = mission.order >= 3;
+  const showTopReportButton =
+    Boolean(onOpenDebrief) &&
+    !(mission.act === 'foundations' && !isCleared && !state.missionComplete);
 
   const sustainPct =
     !state.missionComplete &&
@@ -278,8 +320,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
       ? Math.min(100, (state.sustainProgressSec / mission.sustainSeconds) * 100)
       : 0;
 
-  const activeProvider = CLOUD_PROVIDERS[state.cloudProvider];
   const activeCloudColor = CLOUD_SWATCH[state.cloudProvider];
+  const activeCloudTriggerLabel = getCloudTriggerLabel(state.cloudProvider);
+  const activeCloudMenuName = getCloudMenuName(state.cloudProvider);
 
   const handleCycleSpeed = () => {
     const nextSpeed: 1 | 2 | 4 =
@@ -288,15 +331,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   };
 
   return (
-    <header className="h-12 bg-[#111318] border-b border-[#282D3A] w-full px-3 2xl:px-4 flex items-center justify-between gap-3 select-none shrink-0 relative z-30">
+    <header className="h-12 bg-[#111318] border-b border-[#282D3A] w-full px-3 2xl:px-4 flex items-center justify-between gap-2.5 2xl:gap-3 select-none shrink-0 relative z-30">
       {/* Crisp 2px Marathon graphic signal bar */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-[2px] marathon-signal-bar"
         aria-hidden="true"
       />
 
-      {/* Left Zone: Geometric Logo + STRATA | Rule | Mission Picker */}
-      <div className="flex items-center gap-3 min-w-0 shrink-0">
+      {/* Left Zone: Geometric Logo + STRATA | Rule | Unified Syllabus Toggle */}
+      <div className="flex items-center gap-2.5 2xl:gap-3 min-w-0 shrink-0">
         <div
           className="flex items-center gap-2 shrink-0"
           title="STRATA — System Design City"
@@ -317,30 +360,57 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         <button
           type="button"
           onClick={onOpenCampaign}
-          title={`${mission.code} ${mission.title} — ${mission.subtitle} (Click to switch mission)`}
-          className="group relative overflow-hidden h-8 px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border border-[#282D3A] hover:border-[#D8FF00] flex items-center gap-2 transition-colors cursor-pointer max-w-[162px] xl:max-w-[208px] 2xl:max-w-[250px]"
+          aria-expanded={Boolean(isSyllabusOpen)}
+          title="Open course syllabus"
+          className={`group relative overflow-hidden h-8 px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer max-w-[178px] xl:max-w-[202px] 2xl:max-w-[252px] ${
+            isSyllabusOpen
+              ? 'bg-[#1F232C] border-[#D8FF00]'
+              : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00]'
+          }`}
         >
-          <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.1em] text-[#D8FF00] leading-none shrink-0">
+          <List
+            className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+              isSyllabusOpen
+                ? 'text-[#D8FF00]'
+                : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
+            }`}
+            aria-hidden="true"
+          />
+
+          <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.08em] text-[#D8FF00] leading-none shrink-0">
             {mission.code}
           </span>
 
-          <span className="font-display text-[12.5px] font-semibold tracking-[0.02em] text-[#F4F6F9] truncate">
+          <span
+            className="text-[#5E6678] text-[11px] leading-none shrink-0"
+            aria-hidden="true"
+          >
+            ·
+          </span>
+
+          <span className="font-display text-[12.5px] font-semibold tracking-[0.01em] text-[#F4F6F9] truncate">
             {mission.title}
           </span>
 
-          {state.missionComplete ? (
-            <CheckCircle2
-              className="w-3.5 h-3.5 text-[#22E584] shrink-0"
-              aria-label="Mission complete"
-            />
-          ) : hasChaos ? (
+          {hasChaos ? (
             <Flame
               className="w-3.5 h-3.5 text-[#FF2E4C] shrink-0"
               aria-label="Active chaos event"
             />
+          ) : missionCleared ? (
+            <CheckCircle2
+              className="w-3.5 h-3.5 text-[#22E584] shrink-0"
+              aria-label="Mission complete"
+            />
           ) : null}
 
-          <ChevronDown className="w-3.5 h-3.5 text-[#5E6678] group-hover:text-[#D8FF00] transition-colors shrink-0 ml-auto" />
+          <ChevronDown
+            className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ml-auto ${
+              isSyllabusOpen
+                ? 'rotate-180 text-[#D8FF00]'
+                : 'text-[#5E6678] group-hover:text-[#D8FF00]'
+            }`}
+          />
 
           {/* Subtle 2px bottom sustain bar */}
           {sustainPct > 0 ? (
@@ -358,17 +428,25 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         </button>
       </div>
 
-      {/* Center Zone: Unboxed Swiss Telemetry Strip + Compact DDIA Grade Trigger */}
+      {/* Center Zone: Unboxed Swiss Telemetry Strip + Progressive Grade Pill */}
       <div
-        className="flex items-center gap-2 xl:gap-3.5 2xl:gap-5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex items-center gap-2 xl:gap-2.5 2xl:gap-4 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label="Live golden telemetry signals"
       >
         {/* QPS */}
         <div
           className="flex items-baseline gap-1.5 shrink-0"
-          title={`Delivered ${Math.round(telemetry.deliveredQps)} QPS / Incoming ${Math.round(
-            telemetry.incomingQps
-          )} QPS (${Math.round(telemetry.droppedQps)} dropped)`}
+          title={
+            isEmptyUnwired
+              ? `Requests per second — wire nodes to route ${Math.round(
+                  telemetry.incomingQps
+                )} incoming QPS`
+              : `Requests per second — ${Math.round(
+                  telemetry.deliveredQps
+                )} delivered of ${Math.round(
+                  telemetry.incomingQps
+                )} incoming (${Math.round(telemetry.droppedQps)} dropped)`
+          }
         >
           <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
             QPS
@@ -378,7 +456,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           >
             {formatCompactQps(telemetry.deliveredQps)}
             <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-            <span className="text-[#9BA3B5] font-medium">
+            <span className="text-[#9BA3B4] font-medium">
               {formatCompactQps(telemetry.incomingQps)}
             </span>
           </span>
@@ -389,9 +467,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         {/* P99 */}
         <div
           className="flex items-baseline gap-1.5 shrink-0"
-          title={`Latency P50: ${Math.round(telemetry.p50LatencyMs)} ms · P99: ${Math.round(
-            telemetry.p99LatencyMs
-          )} ms`}
+          title={
+            isEmptyUnwired
+              ? '99th-percentile latency — awaiting connected traffic'
+              : `99th-percentile latency — P99: ${Math.round(
+                  telemetry.p99LatencyMs
+                )} ms · P50: ${Math.round(telemetry.p50LatencyMs)} ms`
+          }
         >
           <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
             P99
@@ -399,10 +481,16 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           <span
             className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${p99Tone}`}
           >
-            {Math.round(telemetry.p99LatencyMs)}
-            <span className="text-[10px] font-normal text-[#5E6678] ml-0.5">
-              ms
-            </span>
+            {isEmptyUnwired ? (
+              '—'
+            ) : (
+              <>
+                {Math.round(telemetry.p99LatencyMs)}
+                <span className="text-[10px] font-normal text-[#5E6678] ml-0.5">
+                  ms
+                </span>
+              </>
+            )}
           </span>
         </div>
 
@@ -411,7 +499,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         {/* AVAIL */}
         <div
           className="flex items-baseline gap-1.5 shrink-0"
-          title={`Availability ${telemetry.availabilityPct.toFixed(3)}% (${telemetry.availabilityNines})`}
+          title={
+            isEmptyUnwired
+              ? 'Availability — awaiting connected traffic'
+              : `Availability — ${telemetry.availabilityPct.toFixed(3)}% (${
+                  telemetry.availabilityNines
+                })`
+          }
         >
           <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
             AVAIL
@@ -419,7 +513,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           <span
             className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${availTone}`}
           >
-            {telemetry.availabilityNines}
+            {isEmptyUnwired ? '—' : telemetry.availabilityNines}
           </span>
         </div>
 
@@ -430,8 +524,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           className="flex items-baseline gap-1.5 shrink-0"
           title={
             hasBudget
-              ? `Infrastructure cost: $${telemetry.costPerHour.toFixed(2)}/hr (Budget: $${mission.budgetPerHour}/hr)`
-              : `Infrastructure cost: $${telemetry.costPerHour.toFixed(2)}/hr`
+              ? `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                  2
+                )}/hr (Budget: $${mission.budgetPerHour}/hr)`
+              : `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                  2
+                )}/hr`
           }
         >
           <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
@@ -441,76 +539,104 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${costTone}`}
           >
             ${formatCost(telemetry.costPerHour)}
-            {hasBudget && (
+            {hasBudget ? (
               <>
                 <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-                <span className="text-[#9BA3B5] font-medium">
+                <span className="text-[#9BA3B4] font-medium">
                   ${formatCost(mission.budgetPerHour)}
                 </span>
               </>
+            ) : (
+              <span className="text-[10px] font-normal text-[#5E6678]">
+                /hr
+              </span>
             )}
           </span>
         </div>
 
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        {/* Compact DDIA Grade Trigger */}
-        <button
-          type="button"
-          onClick={onToggleTriangleOverlay}
-          aria-pressed={showTriangleOverlay}
-          aria-expanded={showTriangleOverlay}
-          title={`DDIA Triangle · Reliability ${Math.round(
-            telemetry.reliabilityScore
-          )} · Availability ${Math.round(
-            telemetry.availabilityScore
-          )} · Scalability ${Math.round(
-            telemetry.scalabilityScore
-          )}${spofCount > 0 ? ` · ${spofCount} SPOF warning${spofCount > 1 ? 's' : ''}` : ''} (Click to toggle radar)`}
-          className={`relative h-8 px-2.5 rounded-[2px] border flex items-center gap-2 transition-colors cursor-pointer shrink-0 ${
-            showTriangleOverlay
-              ? 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D]'
-              : 'bg-[#181B22] border-[#282D3A] hover:border-[#D8FF00] hover:bg-[#1F232C]'
-          }`}
-        >
-          <MiniTriangleGlyph
-            rel={telemetry.reliabilityScore}
-            avl={telemetry.availabilityScore}
-            scl={telemetry.scalabilityScore}
-            stroke={gradeStyle.stroke}
-            active={showTriangleOverlay}
-          />
-
-          <span
-            className={`font-mono-tech tabular-nums text-[11px] font-bold uppercase tracking-[0.08em] leading-none ${
-              showTriangleOverlay ? 'text-[#090A0D]' : gradeStyle.text
-            }`}
-          >
-            GRADE {telemetry.overallGrade}
-          </span>
-
-          {spofCount > 0 && (
-            <span
-              className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
-                showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
-              }`}
-              aria-label={`${spofCount} single point of failure warnings`}
+        {/* Progressive DDIA Grade & Radar Pill (hidden on beginner Lessons 01–02) */}
+        {showGradePill && (
+          <>
+            <div
+              className="h-4 w-px bg-[#282D3A] shrink-0"
+              aria-hidden="true"
             />
-          )}
-        </button>
+
+            <button
+              type="button"
+              onClick={onToggleTriangleOverlay}
+              aria-pressed={showTriangleOverlay}
+              aria-expanded={showTriangleOverlay}
+              title={
+                isEmptyUnwired
+                  ? 'Architecture Radar — wire your nodes to compute live grade (Click to toggle)'
+                  : `Architecture Radar · Reliability ${Math.round(
+                      telemetry.reliabilityScore
+                    )} · Availability ${Math.round(
+                      telemetry.availabilityScore
+                    )} · Scalability ${Math.round(
+                      telemetry.scalabilityScore
+                    )}${
+                      spofCount > 0
+                        ? ` · ${spofCount} SPOF warning${
+                            spofCount > 1 ? 's' : ''
+                          }`
+                        : ''
+                    } (Click to toggle)`
+              }
+              className={`relative h-8 px-2 xl:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                showTriangleOverlay
+                  ? 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D]'
+                  : 'bg-[#181B22] border-[#282D3A] hover:border-[#D8FF00] hover:bg-[#1F232C]'
+              }`}
+            >
+              <MiniTriangleGlyph
+                rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
+                avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
+                scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
+                stroke={isEmptyUnwired ? '#5E6678' : gradeStyle.stroke}
+                active={showTriangleOverlay}
+              />
+
+              <span
+                className={`font-mono-tech tabular-nums text-[11px] font-bold uppercase tracking-[0.08em] leading-none whitespace-nowrap ${
+                  showTriangleOverlay
+                    ? 'text-[#090A0D]'
+                    : isEmptyUnwired
+                      ? 'text-[#5E6678]'
+                      : gradeStyle.text
+                }`}
+              >
+                {isEmptyUnwired ? 'GRADE —' : `GRADE ${telemetry.overallGrade}`}
+              </span>
+
+              {!isEmptyUnwired && spofCount > 0 && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
+                    showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
+                  }`}
+                  aria-label={`${spofCount} single point of failure warnings`}
+                />
+              )}
+            </button>
+          </>
+        )}
       </div>
 
-      {/* Right Zone: Cloud Dropdown + Docked Debrief + Compact Transport */}
-      <div className="flex items-center gap-2 shrink-0">
-        {/* Single Cloud Stack Dropdown */}
+      {/* Right Zone: Cloud Dropdown + Progressive Report + Compact Transport + Tools */}
+      <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
+        {/* Single Cloud Stack Dropdown (1 click away) */}
         <div ref={cloudDropdownRef} className="relative">
           <button
             type="button"
-            onClick={() => setCloudMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setCloudMenuOpen((prev) => !prev);
+              setToolsMenuOpen(false);
+            }}
             aria-haspopup="menu"
             aria-expanded={cloudMenuOpen}
-            title={`Active Cloud Stack: ${activeProvider.name} — Click to switch`}
-            className={`h-8 px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-2 transition-colors cursor-pointer ${
+            title={`Active Cloud Stack: ${activeCloudMenuName} — Click to switch`}
+            className={`h-8 px-2 2xl:px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-1.5 transition-colors cursor-pointer ${
               cloudMenuOpen
                 ? 'border-[#D8FF00]'
                 : 'border-[#282D3A] hover:border-[#3D4457]'
@@ -521,8 +647,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               style={{ backgroundColor: activeCloudColor }}
               aria-hidden="true"
             />
-            <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F4F6F9] leading-none whitespace-nowrap">
-              {activeProvider.shortName}
+            <span className="font-mono-tech text-[11px] font-semibold tracking-[0.04em] text-[#F4F6F9] leading-none whitespace-nowrap">
+              {activeCloudTriggerLabel}
             </span>
             <ChevronDown
               className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ${
@@ -541,10 +667,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             >
               <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A] flex items-center justify-between">
                 <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
-                  SYS // CLOUD STACK
+                  CLOUD STACK
                 </span>
-                <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#D8FF00]">
-                  {activeProvider.shortName}
+                <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
+                  {activeCloudTriggerLabel}
                 </span>
               </div>
 
@@ -552,6 +678,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 {CLOUD_PROVIDER_LIST.map((provider) => {
                   const active = provider.id === state.cloudProvider;
                   const swatch = CLOUD_SWATCH[provider.id];
+                  const menuLabel = getCloudMenuName(provider.id);
                   return (
                     <button
                       key={provider.id}
@@ -577,13 +704,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="font-display text-[12px] font-semibold text-[#F4F6F9] leading-tight truncate">
-                            {provider.name}
+                            {menuLabel}
                           </span>
-                          <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-[#5E6678] shrink-0">
-                            {provider.shortName}
-                          </span>
+                          {provider.id !== 'generic' && (
+                            <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-[#5E6678] shrink-0">
+                              {provider.shortName}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-[10.5px] text-[#9BA3B5] truncate leading-snug mt-0.5">
+                        <p className="text-[10.5px] text-[#9BA3B4] truncate leading-snug mt-0.5">
                           {provider.philosophy}
                         </p>
                       </div>
@@ -602,13 +731,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           )}
         </div>
 
-        {/* Docked Debrief Button (optional, backwards-compatible) */}
-        {onOpenDebrief && (
+        {/* Progressive Report Button (hidden during uncompleted Foundations) */}
+        {showTopReportButton && onOpenDebrief && (
           <button
             type="button"
             onClick={onOpenDebrief}
-            title="Open Staff Architecture Debrief & Capacity Estimator"
-            className={`group h-8 px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+            title="Open Architecture Report & Capacity Estimator"
+            className={`group h-8 px-2 2xl:px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
               state.missionComplete
                 ? 'border-[#22E584]'
                 : 'border-[#282D3A]'
@@ -618,18 +747,18 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                 state.missionComplete
                   ? 'text-[#22E584]'
-                  : 'text-[#9BA3B5] group-hover:text-[#D8FF00]'
+                  : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
               }`}
             />
-            <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9] leading-none whitespace-nowrap">
-              Debrief
+            <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F4F6F9] leading-none whitespace-nowrap">
+              Report
             </span>
           </button>
         )}
 
         <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
 
-        {/* Compact Simulation Transport */}
+        {/* Compact Simulation Transport + Calm Tools Overflow */}
         <div
           role="group"
           aria-label="Simulation transport controls"
@@ -664,7 +793,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             onClick={handleCycleSpeed}
             aria-label={`Simulation speed ${state.speed}x, click to cycle`}
             title={`Simulation speed ${state.speed}x — click to cycle (1x → 2x → 4x)`}
-            className={`h-8 px-2.5 min-w-[42px] rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
+            className={`h-8 px-2 min-w-[38px] rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
               state.speed > 1
                 ? 'border-[#D8FF00]/50 text-[#D8FF00] hover:border-[#D8FF00]'
                 : 'border-[#282D3A] text-[#F4F6F9] hover:border-[#3D4457]'
@@ -685,7 +814,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             className={`w-8 h-8 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] flex items-center justify-center transition-colors cursor-pointer ${
               soundEnabled
                 ? 'text-[#F4F6F9]'
-                : 'text-[#5E6678] hover:text-[#9BA3B5]'
+                : 'text-[#5E6678] hover:text-[#9BA3B4]'
             }`}
           >
             {soundEnabled ? (
@@ -694,6 +823,135 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               <VolumeX className="w-3.5 h-3.5" />
             )}
           </button>
+
+          {/* Calm Tools Overflow Dropdown */}
+          <div ref={toolsDropdownRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setToolsMenuOpen((prev) => !prev);
+                setCloudMenuOpen(false);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={toolsMenuOpen}
+              aria-label="Architecture tools menu"
+              title="Architecture tools"
+              className={`relative w-8 h-8 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
+                toolsMenuOpen
+                  ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
+                  : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] text-[#9BA3B4] hover:text-[#F4F6F9]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {!showGradePill && showTriangleOverlay && (
+                <span
+                  className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D8FF00]"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            {toolsMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Architecture tools"
+                className="absolute right-0 top-[calc(100%+6px)] w-48 bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
+              >
+                <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A]">
+                  <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                    TOOLS
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#282D3A]">
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={showTriangleOverlay}
+                    onClick={() => {
+                      onToggleTriangleOverlay();
+                      setToolsMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      showTriangleOverlay
+                        ? 'bg-[#181B22] text-[#F4F6F9]'
+                        : 'bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <MiniTriangleGlyph
+                        rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
+                        avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
+                        scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
+                        stroke={
+                          showTriangleOverlay
+                            ? '#D8FF00'
+                            : isEmptyUnwired
+                              ? '#5E6678'
+                              : gradeStyle.stroke
+                        }
+                        active={false}
+                      />
+                      <span className="font-display text-[12px] font-medium truncate">
+                        Architecture Radar
+                      </span>
+                    </span>
+                    {showTriangleOverlay && (
+                      <Check
+                        className="w-3.5 h-3.5 text-[#D8FF00] shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+
+                  {onOpenDebrief && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onOpenDebrief();
+                        setToolsMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 flex items-center gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5 text-[#9BA3B4] shrink-0" />
+                      <span className="font-display text-[12px] font-medium truncate">
+                        Architecture Report
+                      </span>
+                    </button>
+                  )}
+
+                  {onToggleChaos && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleChaos();
+                        setToolsMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Flame
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            hasChaos ? 'text-[#FF2E4C]' : 'text-[#FF6B1A]'
+                          }`}
+                        />
+                        <span className="font-display text-[12px] font-medium truncate">
+                          Chaos Lab
+                        </span>
+                      </span>
+                      {hasChaos && (
+                        <span className="font-mono-tech tabular-nums text-[10px] font-bold text-[#FF2E4C] shrink-0">
+                          {state.activeChaos.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>

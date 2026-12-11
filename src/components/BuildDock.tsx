@@ -56,6 +56,7 @@ export interface BuildDockProps {
   tool: EditorTool;
   chaosOpen: boolean;
   activeChaosCount: number;
+  showChaos?: boolean;
   nodes?: CityNode[];
   highlightKinds?: readonly NodeKind[];
   highlightWire?: boolean;
@@ -205,6 +206,7 @@ export function BuildDock({
   tool,
   chaosOpen,
   activeChaosCount,
+  showChaos = true,
   nodes,
   highlightKinds,
   highlightWire = false,
@@ -1108,40 +1110,43 @@ export function BuildDock({
           ))}
         </div>
 
-        {/* Hairline Divider */}
-        <div className="h-5 w-px shrink-0 bg-[#282D3A]" aria-hidden="true" />
+        {/* Hairline Divider & RIGHT CHAOS SWITCH (progressive disclosure) */}
+        {(showChaos || activeChaosCount > 0) && (
+          <>
+            <div className="h-5 w-px shrink-0 bg-[#282D3A]" aria-hidden="true" />
 
-        {/* RIGHT CHAOS SWITCH */}
-        <button
-          type="button"
-          onClick={() => {
-            cancelHoverClose();
-            setHovered(null);
-            setPinnedRef(null);
-            onToggleChaos();
-          }}
-          aria-expanded={chaosOpen}
-          title="Toggle GameDay Chaos & Traffic Deck"
-          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
-            activeChaosCount > 0
-              ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
-              : chaosOpen
-                ? 'border-[#FF6B1A] bg-[#181B22] font-medium text-[#F4F6F9]'
-                : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF6B1A] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
-          }`}
-        >
-          <Flame
-            className={`h-3.5 w-3.5 shrink-0 ${
-              activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
-            }`}
-          />
-          <span className="text-[11px] leading-none">Chaos</span>
-          {activeChaosCount > 0 && (
-            <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">
-              {activeChaosCount}
-            </span>
-          )}
-        </button>
+            <button
+              type="button"
+              onClick={() => {
+                cancelHoverClose();
+                setHovered(null);
+                setPinnedRef(null);
+                onToggleChaos();
+              }}
+              aria-expanded={chaosOpen}
+              title="Toggle GameDay Chaos & Traffic Deck"
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
+                activeChaosCount > 0
+                  ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
+                  : chaosOpen
+                    ? 'border-[#FF6B1A] bg-[#181B22] font-medium text-[#F4F6F9]'
+                    : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF6B1A] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
+                }`}
+              />
+              <span className="text-[11px] leading-none">Chaos</span>
+              {activeChaosCount > 0 && (
+                <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">
+                  {activeChaosCount}
+                </span>
+              )}
+            </button>
+          </>
+        )}
       </nav>
     </div>
   );

@@ -258,6 +258,7 @@ export interface TelemetrySnapshot {
   deliveredQps: number;
   droppedQps: number;
   blockedAttackQps: number;
+  leakedAttackQps: number;
   p50LatencyMs: number;
   p99LatencyMs: number;
   errorRatePct: number;
@@ -384,6 +385,8 @@ export interface SimulationState {
   telemetry: TelemetrySnapshot;
   activeChaos: ActiveChaosEvent[];
   chaosSurvivedCount: number;
+  /** Elapsed simulation seconds accumulated while edges.length > 0 for auto-chaos scheduling */
+  autoChaosElapsedSec?: number;
   running: boolean;
   speed: 1 | 2 | 4;
   sustainProgressSec: number;

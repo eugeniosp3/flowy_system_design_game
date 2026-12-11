@@ -137,7 +137,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 60,
-    sustainSeconds: 8,
+    sustainSeconds: 2.5,
     conceptTitle: 'Separating Stateless Compute from Durable State',
     conceptBrief:
       'Every scalable web architecture begins by decoupling stateless application logic from durable disk state. Route incoming Global Internet traffic through DNS (or directly) into an App Server, then persist reads and writes on a B-Tree Primary SQL DB so each tier can evolve and scale independently.',
@@ -312,7 +312,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 135,
-    sustainSeconds: 10,
+    sustainSeconds: 3,
     conceptTitle: 'Horizontal Scale-Out Behind an L7 Load Balancer',
     conceptBrief:
       'Traffic has surged to 220 QPS (170 reads, 50 writes), overwhelming your single App Server (140 QPS ceiling) and causing severe packet drops. Insert a Load Balancer in front of a pool of stateless App Servers so requests fan out evenly across multiple compute instances.',
@@ -543,7 +543,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 120,
-    sustainSeconds: 10,
+    sustainSeconds: 3,
     conceptTitle: 'Cache-Aside Pattern for Read-Heavy Workloads',
     conceptBrief:
       'Your stateless web tier handles 360 QPS effortlessly, yet 320 read QPS plus 40 write QPS is crushing the Primary SQL DB (130 QPS ceiling). Place an In-Memory Cache between your App Servers and SQL DB so repetitive reads return in ~4ms from RAM while only cache misses and writes touch disk.',
@@ -754,15 +754,15 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'l3-p99',
-        label: 'Sub-110ms Hot Path Latency',
-        detail: 'Slash p99 latency strictly below 110ms by serving hot reads from cache.',
+        label: 'Sub-125ms Hot Path Latency',
+        detail: 'Slash p99 latency to 125ms or below by serving hot reads from cache.',
         evaluate: ({ telemetry }) => ({
           passed:
             telemetry.totalCompleted > 0 &&
             telemetry.p99LatencyMs > 0 &&
-            telemetry.p99LatencyMs < 110,
+            telemetry.p99LatencyMs <= 125,
           currentText: telemetry.totalCompleted > 0 ? fmtMs(telemetry.p99LatencyMs) : 'Waiting...',
-          targetText: '< 110ms',
+          targetText: '<= 125ms',
         }),
       },
       {
@@ -789,7 +789,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     hints: [
       'Your 4 App Servers already have 560 QPS of compute capacity, so they stay cool—only the Primary SQL DB (130 QPS) is melting under 360 QPS.',
       'Place an In-Memory Cache (750 QPS, 4ms latency) at (8, 3) and connect every App Server to the Cache, plus connect the Cache to the Primary SQL DB.',
-      'Select your Cache and upgrade it to Tier 2 (~81% hit rate) so DB load drops below 80% and p99 latency plunges under 90ms (well below the 110ms goal)!',
+      'A Tier 1 Cache already clears the 125ms p99 goal; upgrading it to Tier 2 (~81% hit rate) drops DB load below 80% and plunges p99 latency under 90ms!',
     ],
     staffProbes: [
       {
@@ -830,7 +830,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 115,
-    sustainSeconds: 10,
+    sustainSeconds: 3,
     conceptTitle: 'Edge Static Offloading via Global CDN & Object Storage',
     conceptBrief:
       'Your site now serves 260 QPS of static assets (images, JS bundles, CSS) alongside 210 QPS of dynamic API traffic—470 QPS total, flooding your 2-server origin pool (280 QPS). Split static packets at Anycast DNS directly into an Edge CDN backed by Object Storage so the origin only handles dynamic compute.',
@@ -1122,7 +1122,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 170,
-    sustainSeconds: 12,
+    sustainSeconds: 3,
     conceptTitle: 'Leader-Follower Replication for Read-Heavy Databases',
     conceptBrief:
       'Traffic has surged to 420 read QPS, 65 write QPS, and 80 static QPS. Even behind a Redis cache, cache-miss reads (~105 QPS) plus 65 writes exceed a single Primary SQL DB (130 QPS). Add async Read Replicas so the leader focuses on writes and streams WAL updates to followers that absorb read-miss load.',
@@ -1496,7 +1496,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 175,
-    sustainSeconds: 12,
+    sustainSeconds: 4,
     conceptTitle: 'Multipart Upload Chunking & Decoupled Async Worker Pipelines',
     conceptBrief:
       'Creators are uploading multi-GB videos that enter your city as heavy articulated Freight Trucks (45 QPS) alongside 140 read QPS and 90 static QPS. Routing raw Freight Trucks straight into stateless App Servers jams their worker threads! Divert trucks into an Upload Chunker to split them into parallel streaming chunks, buffer them through a Message Queue, and encode asynchronously via a Media Transcoder into Object Storage & CDN.',
@@ -1554,6 +1554,14 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         label: 'Media Edge CDN',
       },
       {
+        id: 'l6-obj',
+        kind: 'object_storage',
+        gridX: 10,
+        gridY: 1,
+        tier: 1,
+        label: 'Static Media Origin',
+      },
+      {
         id: 'l6-lb',
         kind: 'load_balancer',
         gridX: 4,
@@ -1599,6 +1607,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     starterEdges: [
       { from: 'l6-net', to: 'l6-dns' },
       { from: 'l6-dns', to: 'l6-cdn' },
+      { from: 'l6-cdn', to: 'l6-obj' },
       { from: 'l6-dns', to: 'l6-lb' },
       { from: 'l6-lb', to: 'l6-app1' },
       { from: 'l6-lb', to: 'l6-app2' },
@@ -1850,7 +1859,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 155,
-    sustainSeconds: 12,
+    sustainSeconds: 4,
     conceptTitle: 'Edge Rate Limiting, WAF Filtering & Blast-Radius Isolation',
     conceptBrief:
       'A crimson 160 QPS DDoS attack wave is hammering your exposed Load Balancer alongside 220 read QPS, 60 write QPS, and 100 static QPS—saturating your compute tier and leaking malicious requests into backend services. Deploy an API Gateway & WAF at the ingress perimeter to terminate abusive traffic before it ever reaches your Load Balancer or App Servers.',
@@ -2142,19 +2151,18 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       {
         id: 'l7-block-rate',
         label: 'Block DDoS Attack Flood',
-        detail: 'Intercept and drop at least 85.0% of crimson attack traffic at the edge.',
-        evaluate: ({ nodes, telemetry }) => {
-          const totalBlocked = nodes.reduce((sum, node) => sum + node.blockedCount, 0);
-          const leaked = telemetry.totalAttacksLeaked;
+        detail: 'Intercept and drop at least 85% of live crimson attack traffic at the edge.',
+        evaluate: ({ telemetry }) => {
+          const totalAttackQps =
+            telemetry.blockedAttackQps + telemetry.leakedAttackQps;
           const blockPct =
-            totalBlocked + leaked > 0
-              ? (totalBlocked / (totalBlocked + leaked)) * 100
-              : Math.min(100, (telemetry.blockedAttackQps / 160) * 100);
-          const hasActivity = totalBlocked > 0 || telemetry.blockedAttackQps > 0;
+            totalAttackQps > 0
+              ? (telemetry.blockedAttackQps / totalAttackQps) * 100
+              : 0;
           return {
-            passed: hasActivity && blockPct >= 85,
-            currentText: hasActivity ? fmtPct(blockPct) : '0.0% blocked',
-            targetText: '>= 85.0% blocked',
+            passed: telemetry.blockedAttackQps > 0 && blockPct >= 85,
+            currentText: `${Math.round(blockPct)}%`,
+            targetText: '>= 85%',
           };
         },
       },
@@ -2236,7 +2244,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 195,
-    sustainSeconds: 12,
+    sustainSeconds: 4,
     conceptTitle: 'Horizontal Write Partitioning via Consistent Hashing & LSM-Trees',
     conceptBrief:
       'Write traffic has exploded to 260 write QPS alongside 260 read QPS and 60 static QPS. Neither Redis nor Read Replicas can rescue a single Primary SQL DB (130 QPS ceiling) when every write must still hit one leader! Partition your dataset across a horizontally Sharded NoSQL DB using consistent hashing and LSM-tree storage to absorb massive concurrent write throughput.',
@@ -2650,10 +2658,10 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     gridCols: 12,
     gridRows: 8,
     budgetPerHour: 255,
-    sustainSeconds: 12,
+    sustainSeconds: 4,
     conceptTitle: 'N+1 Redundancy, Zero-SPOF Topology & Automated Self-Healing',
     conceptBrief:
-      'Welcome to live Chaos Engineering! Every 18 seconds, Chaos Monkey injects a Node Crash or Region Brownout while 240 read, 90 write, 120 static, and 50 attack QPS pound your city. Eliminate every Single Point of Failure with N+1 redundancy across DNS, WAF, CDN, Load Balancers, Compute, Cache, and Replicated Storage—and deploy an Observability & Auto-Healer Monitor so crashed nodes self-repair automatically.',
+      'Welcome to live Chaos Engineering! Every 9 seconds, Chaos Monkey injects a Node Crash or Region Brownout while 240 read, 90 write, 120 static, and 50 attack QPS pound your city. Eliminate every Single Point of Failure with N+1 redundancy across DNS, WAF, CDN, Load Balancers, Compute, Cache, and Replicated Storage—and deploy an Observability & Auto-Healer Monitor so crashed nodes self-repair automatically.',
     ddiaReference: 'DDIA Ch. 1 (Reliability & Faults) & Ch. 8 (Distributed Troubles)',
     interviewRule:
       'Hardware and regions WILL fail in production; design every critical tier for N+1 active failover with zero SPOFs and automate detection + recovery to drive MTTR toward seconds.',
@@ -2686,7 +2694,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       attack: 50,
     },
     autoChaos: {
-      intervalSec: 18,
+      intervalSec: 9,
       types: ['node_crash', 'region_brownout'],
     },
     starterNodes: [

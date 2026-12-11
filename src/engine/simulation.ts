@@ -464,6 +464,7 @@ function createFreshTelemetry(
     deliveredQps: 0,
     droppedQps: 0,
     blockedAttackQps: 0,
+    leakedAttackQps: 0,
     p50LatencyMs: 0,
     p99LatencyMs: 0,
     errorRatePct: 0,
@@ -522,6 +523,7 @@ export function createInitialSimulationState(
     telemetry: createFreshTelemetry(nodes, cloudProvider),
     activeChaos: [],
     chaosSurvivedCount: 0,
+    autoChaosElapsedSec: 0,
     running: true,
     speed: 1,
     sustainProgressSec: 0,
@@ -547,6 +549,7 @@ export function applyBlueprintToState(
     telemetry: createFreshTelemetry(nodes, state.cloudProvider),
     activeChaos: [],
     chaosSurvivedCount: 0,
+    autoChaosElapsedSec: 0,
     sustainProgressSec: 0,
     missionComplete: false,
   };
@@ -3960,6 +3963,11 @@ function computeTelemetrySnapshot(
   const deliveredQps = flow.deliveredQps;
   const droppedQps = flow.legitDroppedQps + flow.leakedAttackQps * 0.5;
   const blockedAttackQps = flow.blockedAttackQps;
+  const rawSmoothedLeakedAttackQps = blend(prev.leakedAttackQps, flow.leakedAttackQps);
+  const leakedAttackQps =
+    flow.leakedAttackQps === 0 && rawSmoothedLeakedAttackQps < 0.02
+      ? 0
+      : Number(rawSmoothedLeakedAttackQps.toFixed(3));
 
   // Live request error & availability rates
   let rawErrorRatePct = 0;
@@ -4242,6 +4250,7 @@ function computeTelemetrySnapshot(
     deliveredQps: Number(deliveredQps.toFixed(1)),
     droppedQps: Number(droppedQps.toFixed(1)),
     blockedAttackQps: Number(blockedAttackQps.toFixed(1)),
+    leakedAttackQps,
     p50LatencyMs,
     p99LatencyMs,
     errorRatePct,
@@ -4289,15 +4298,20 @@ export function stepSimulation(
   if (dt <= 0) return state;
 
   // 1. Check Mission Auto-Chaos Schedule (for Boss / Chaos missions)
+  // Pause countdown and triggers while no edges are wired so blank-canvas bosses don't spam alerts.
   let workingState = state;
+  const prevAutoChaosSec = state.autoChaosElapsedSec ?? 0;
+  let nextAutoChaosSec = prevAutoChaosSec;
   if (
+    state.edges.length > 0 &&
     mission.autoChaos &&
     mission.autoChaos.intervalSec > 0 &&
     mission.autoChaos.types.length > 0
   ) {
     const interval = mission.autoChaos.intervalSec;
-    const prevBucket = Math.floor(state.telemetry.elapsedSec / interval);
-    const nextBucket = Math.floor((state.telemetry.elapsedSec + dt) / interval);
+    nextAutoChaosSec = prevAutoChaosSec + dt;
+    const prevBucket = Math.floor(prevAutoChaosSec / interval);
+    const nextBucket = Math.floor(nextAutoChaosSec / interval);
     if (nextBucket > prevBucket && nextBucket >= 1 && state.activeChaos.length === 0) {
       const chaosType =
         mission.autoChaos.types[(nextBucket - 1) % mission.autoChaos.types.length];
@@ -4435,7 +4449,7 @@ export function stepSimulation(
         missionComplete = true;
       }
     } else if (!missionComplete) {
-      sustainProgressSec = Math.max(0, sustainProgressSec - dt * 1.5);
+      sustainProgressSec = Math.max(0, sustainProgressSec - dt * 0.75);
     }
   }
 
@@ -4448,6 +4462,7 @@ export function stepSimulation(
     telemetry: nextTelemetry,
     activeChaos: nextActiveChaos,
     chaosSurvivedCount,
+    autoChaosElapsedSec: nextAutoChaosSec,
     sustainProgressSec,
     missionComplete,
   };

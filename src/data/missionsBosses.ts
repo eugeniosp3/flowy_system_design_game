@@ -72,7 +72,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 260,
-    sustainSeconds: 15,
+    sustainSeconds: 4,
     conceptTitle: 'Media Plane vs. Metadata Plane & Async DAG Transcoding',
     conceptBrief:
       'YouTube serves a ~200:1 global read-to-write ratio, yet 4K creator uploads arrive as massive Freight Trucks that will jam ordinary app servers. Decouple the architecture into two planes: route static playback through an Edge CDN (GGC), send raw uploads through Gateway -> Chunker (multipart split) -> Object Storage & Transcode Queue -> DAG Transcoder (HLS/DASH adaptive renditions) -> CDN/Object Storage, and serve video metadata via Load Balancer -> redundant App Servers -> Cache -> Sharded DB.',
@@ -392,7 +392,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 280,
-    sustainSeconds: 15,
+    sustainSeconds: 4,
     conceptTitle: 'Hybrid Fan-Out (Push vs. Pull) & Celebrity Hot-Key Shield',
     conceptBrief:
       'The classic Meta/Twitter Staff problem: pushing a regular user post to 500 followers on write (fan-out-on-write via Queue + Fan-Out Worker into precomputed Cache timelines) makes feed reads lightning fast. Yet pushing a 100M-follower celebrity post on write explodes write amplification and triggers hot-key storms! Combine push fan-out for ordinary users with pull-on-read + a Hot-Key Cache Shield (TAO-style) for celebrity spikes, fronted by Edge CDN, WAF Gateways, redundant Feed Mixers, Sharded DB, and an Auto-Healer Monitor.',
@@ -719,7 +719,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 260,
-    sustainSeconds: 15,
+    sustainSeconds: 4,
     conceptTitle: 'Stateful WebSocket Fleets, Offline Queues & Snowflake Sharding',
     conceptBrief:
       'Real-time chat breaks stateless HTTP assumptions: 460 QPS of persistent messaging and presence heartbeats require a horizontally scaled, stateful WebSocket Gateway fleet (Erlang/BEAM style) backed by a durable Message Queue for offline delivery and group fan-out, plus a write-optimized LSM-tree Sharded DB partitioned by channel_id and time-ordered Snowflake IDs. Meanwhile, heavy media attachments (voice notes, photos, videos) bypass chat sockets entirely via Chunker -> Object Storage -> Edge CDN, with a Monitor keeping stateful fleets auto-healed.',
@@ -1031,10 +1031,10 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 250,
-    sustainSeconds: 18,
+    sustainSeconds: 5,
     conceptTitle: 'Strong ACID Payments, Idempotency Keys & Transactional Outbox',
     conceptBrief:
-      'In global financial infrastructure, losing or double-charging a single payment destroys trust. Here, 160 QPS of ACID payments arrive alongside 120 QPS of fraud/DDoS waves while automated chaos crashes nodes every 20 seconds! Front your fleet with redundant Idempotency & WAF Gateways, redundant Load Balancers and App Servers, Synchronous ACID SQL primaries (replicationMode: sync) paired with a Read Replica for merchant analytics, a Message Queue implementing the Transactional Outbox / Saga pattern for webhooks & settlement, and an Auto-Healer Monitor. Target >= 99.5% durability with zero lost payments!',
+      'In global financial infrastructure, losing or double-charging a single payment destroys trust. Here, 160 QPS of ACID payments arrive alongside 120 QPS of fraud/DDoS waves while automated chaos crashes nodes every 9 seconds! Front your fleet with redundant Idempotency & WAF Gateways, redundant Load Balancers and App Servers, Synchronous ACID SQL primaries (replicationMode: sync) paired with a Read Replica for merchant analytics, a Message Queue implementing the Transactional Outbox / Saga pattern for webhooks & settlement, and an Auto-Healer Monitor. Target >= 99.5% durability with zero lost payments!',
     ddiaReference: 'DDIA Ch. 7 (Serializable ACID Transactions) · Ch. 9 (Linearizability & Consensus)',
     interviewRule:
       'Combine client-supplied Idempotency-Keys, an immutable double-entry ACID ledger with synchronous replication (RPO = 0), and the Transactional Outbox pattern to eliminate dual-write bugs.',
@@ -1062,7 +1062,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       attack: 120,
     },
     autoChaos: {
-      intervalSec: 20,
+      intervalSec: 9,
       types: ['node_crash', 'ddos_wave'],
     },
     starterNodes: [
@@ -1248,13 +1248,24 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         id: 'st-waf',
         label: 'WAF & Idempotency Edge Protection',
         detail:
-          'Block abusive traffic at API Gateways with <= 5 leaked attacks.',
-        evaluate: ({ nodes, telemetry }) => ({
-          passed:
-            hasKind(nodes, 'gateway') && telemetry.totalAttacksLeaked <= 5,
-          currentText: `${telemetry.totalAttacksLeaked} leaked`,
-          targetText: '<= 5 leaked',
-        }),
+          'Block abusive traffic at API Gateways with <= 5/s leaked attack QPS.',
+        evaluate: ({ nodes, telemetry }) => {
+          const leakedQps = telemetry.leakedAttackQps;
+          const blockedQps = telemetry.blockedAttackQps;
+          const passed =
+            hasKind(nodes, 'gateway') &&
+            leakedQps <= 5 &&
+            blockedQps > 0;
+          const currentText =
+            blockedQps === 0 && leakedQps === 0
+              ? 'Waiting...'
+              : `${Math.round(leakedQps)}/s leaked`;
+          return {
+            passed,
+            currentText,
+            targetText: '<= 5/s leaked',
+          };
+        },
       },
       {
         id: 'st-ha-outbox',
@@ -1290,7 +1301,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Chaos injects live Node Crashes every 20 seconds—cross-wire redundant Gateways, Load Balancers, and 3x Tier-2 App Servers in an active-active mesh plus an Auto-Healer Monitor.',
+      'Chaos injects live Node Crashes every 9 seconds—cross-wire redundant Gateways, Load Balancers, and 3x Tier-2 App Servers in an active-active mesh plus an Auto-Healer Monitor.',
       'Payments (160 QPS) + writes (90 QPS) exceed a single Tier-1 SQL DB (130 QPS)—use redundant Tier-2 Sync SQL primaries paired with a Read Replica to offload the 180 QPS of reads.',
       'Connect your Ledger services and SQL tier to a Message Queue for Transactional Outbox webhooks and async card-network settlement.',
     ],
@@ -1334,10 +1345,10 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 420,
-    sustainSeconds: 20,
+    sustainSeconds: 5,
     conceptTitle: 'Cell-Based Multi-Region Streaming & Continuous Chaos Engineering',
     conceptBrief:
-      'The ultimate Staff Capstone: ALL EIGHT traffic classes surge simultaneously while Chaos Monkey kills nodes, triggers global premiere viral spikes, and launches DDoS waves every 16 seconds! Compose every discipline into one fault-isolated city: Geo-DNS -> Open Connect Edge CDN (520 QPS video streaming), redundant Zuul WAF Gateways (130 QPS DDoS shield), Studio Chunker -> Queue -> DAG Transcoder -> Object Storage (70 QPS masters), Playback Sync WebSocket Gateway (120 QPS realtime), redundant Compute + Hybrid Fan-Out + EVCache (380 QPS reads + 140 QPS premiere spikes), Sharded Viewing History DB, ACID Subscription Billing SQL DB (60 QPS payments), and an Auto-Healer Monitor!',
+      'The ultimate Staff Capstone: ALL EIGHT traffic classes surge simultaneously while Chaos Monkey kills nodes, triggers global premiere viral spikes, and launches DDoS waves every 10 seconds! Compose every discipline into one fault-isolated city: Geo-DNS -> Open Connect Edge CDN (520 QPS video streaming), redundant Zuul WAF Gateways (130 QPS DDoS shield), Studio Chunker -> Queue -> DAG Transcoder -> Object Storage (70 QPS masters), Playback Sync WebSocket Gateway (120 QPS realtime), redundant Compute + Hybrid Fan-Out + EVCache (380 QPS reads + 140 QPS premiere spikes), Sharded Viewing History DB, ACID Subscription Billing SQL DB (60 QPS payments), and an Auto-Healer Monitor!',
     ddiaReference: 'DDIA Ch. 8 (Partial Failures & Fault Injection) · Ch. 12 (Multi-Plane Data Systems)',
     interviewRule:
       'Isolate failure domains by plane and by cell: Subscription Billing (CP ACID SQL) must stay isolated from Catalog/Playback (AP Sharded DB + Cache) and Video Bytes (Open Connect CDN), with graceful degradation and continuous Chaos Monkey drills.',
@@ -1355,7 +1366,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       attack: 130,
     },
     autoChaos: {
-      intervalSec: 16,
+      intervalSec: 10,
       types: ['node_crash', 'celebrity_spike', 'ddos_wave'],
     },
     starterNodes: [
@@ -1605,7 +1616,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         id: 'nf-avail',
         label: 'Streaming Availability Under Chaos Monkey',
         detail:
-          'Sustain >= 95.0% availability while Chaos Monkey fires every 16 seconds.',
+          'Sustain >= 95.0% availability while Chaos Monkey fires every 10 seconds.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 95 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -1720,7 +1731,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 9999,
-    sustainSeconds: 12,
+    sustainSeconds: 4,
     conceptTitle: 'Open-Ended Staff Architecture Lab & Trade-Off Workbench',
     conceptBrief:
       'All 16 infrastructure building blocks unlocked with a $9,999/hr R&D budget and live customizable traffic sliders. Prototype your own startup, replicate any Big Tech architecture from scratch, compare AWS / GCP / Azure / Vercel+Supabase equivalents, inject custom Chaos events on demand, and iterate until your city achieves an A or S Architect Grade.',

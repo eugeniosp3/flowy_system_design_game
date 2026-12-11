@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
+  AlertTriangle,
+  Cable,
   Check,
   ChevronDown,
-  GraduationCap,
+  ChevronLeft,
+  ChevronRight,
   Layers,
-  Lightbulb,
-  Map as MapIcon,
+  List,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  Trash2,
+  Zap,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../data/cloudProviders';
-import { getNextStepAdvice } from '../data/componentGuides';
+import {
+  getMissionGuidedSteps,
+  type MissionGuidedStep,
+} from '../data/componentGuides';
 import type {
+  MissionAct,
   MissionDefinition,
   NodeKind,
   ObjectiveContext,
@@ -23,6 +30,9 @@ import type {
 export interface LearningRailProps {
   mission: MissionDefinition;
   state: SimulationState;
+  lessonNumber: number;
+  totalLessons: number;
+  nextMissionTitle?: string;
   completedMissionIds: string[];
   showGhostBlueprint: boolean;
   collapsed: boolean;
@@ -30,14 +40,16 @@ export interface LearningRailProps {
   onToggleGhostBlueprint: () => void;
   onApplyBlueprint: () => void;
   onResetMission: () => void;
+  onPrevMission: () => void;
+  hasPrevMission: boolean;
   onNextMission: () => void;
   hasNextMission: boolean;
   onOpenCampaignModal: () => void;
-  onSelectMission: (missionId: string) => void;
+  onOpenDebrief?: () => void;
   onPickNodeKind?: (kind: NodeKind) => void;
+  onSelectToolMode?: (mode: 'select' | 'connect' | 'delete') => void;
+  onTriggerQuickChaos?: () => void;
 }
-
-type RailTab = 'mission' | 'staff';
 
 interface EvaluatedObjective {
   id: string;
@@ -48,25 +60,230 @@ interface EvaluatedObjective {
   targetText: string;
 }
 
-const TOTAL_CAMPAIGN_LEVELS = 15;
+interface CompactSlaPill {
+  id: string;
+  tag: string;
+  value: string;
+  passed: boolean;
+  tooltip: string;
+}
 
-function formatSerialStamp(mission: MissionDefinition): string {
-  if (mission.act === 'sandbox') {
-    return `${mission.code} // SANDBOX`;
+const TOPOLOGY_ONLY_OBJECTIVE_IDS: ReadonlySet<string> = new Set([
+  'l1-topology',
+  'l2-lb-pool',
+  'l3-cache-path',
+  'l4-cdn-edge',
+  'l5-replicas',
+  'l6-pipeline',
+  'l7-gw-edge',
+  'l8-sharded-db',
+  'l9-monitor',
+  'meta-hybrid',
+  'wa-ws-fleet',
+  'st-ha-outbox',
+  'nf-planes',
+]);
+
+function formatSectionLabel(act: MissionAct): string {
+  switch (act) {
+    case 'foundations':
+      return 'FOUNDATIONS';
+    case 'scale':
+      return 'SCALE & CHAOS';
+    case 'staff-boss':
+      return 'STAFF BOSS';
+    case 'sandbox':
+      return 'SANDBOX';
   }
-  if (mission.companyTag) {
-    return `${mission.code} // ${mission.companyTag.toUpperCase()}`;
-  }
-  return `${mission.code} // ${mission.tier.toUpperCase()}`;
 }
 
 function formatSecondsCompact(seconds: number): string {
   return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
 }
 
+function buildCompactSlaPill(
+  objective: EvaluatedObjective,
+  mission: MissionDefinition,
+  state: SimulationState,
+): CompactSlaPill {
+  const { telemetry } = state;
+  const hasTraffic = telemetry.totalCompleted > 0;
+  const tooltip = `${objective.label}: ${objective.currentText} (target ${objective.targetText}) — ${objective.detail}`;
+
+  if (objective.id.endsWith('-avail')) {
+    return {
+      id: objective.id,
+      tag: 'AVAIL',
+      value: hasTraffic ? `${telemetry.availabilityPct.toFixed(1)}%` : '--',
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (
+    objective.id.endsWith('-p99') ||
+    objective.id === 'wa-latency' ||
+    objective.id === 'yt-metadata'
+  ) {
+    return {
+      id: objective.id,
+      tag: 'P99',
+      value: hasTraffic ? `${Math.round(telemetry.p99LatencyMs)}ms` : '--',
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id.endsWith('-budget')) {
+    return {
+      id: objective.id,
+      tag: 'COST',
+      value: `$${Math.round(telemetry.costPerHour)}/$${mission.budgetPerHour}`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (
+    objective.id === 'l3-hit-rate' ||
+    objective.id === 'l8-cache-active' ||
+    objective.id === 'meta-cache'
+  ) {
+    return {
+      id: objective.id,
+      tag: 'CACHE',
+      value: `${Math.round(telemetry.cacheHitRatePct)}%`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'l4-offload' || objective.id === 'yt-cdn') {
+    return {
+      id: objective.id,
+      tag: 'CDN',
+      value: `${Math.round(telemetry.cdnOffloadPct)}%`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (
+    objective.id === 'l6-chunked-pct' ||
+    objective.id === 'yt-pipeline' ||
+    objective.id === 'wa-media'
+  ) {
+    return {
+      id: objective.id,
+      tag: 'CHUNK',
+      value: `${Math.round(telemetry.chunkedFreightPct)}%`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'l7-block-rate') {
+    const pct = objective.currentText.replace(/\s*blocked$/i, '');
+    return {
+      id: objective.id,
+      tag: 'WAF',
+      value: pct,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'st-waf') {
+    const hasAttackFlow =
+      telemetry.blockedAttackQps > 0 || telemetry.leakedAttackQps > 0;
+    return {
+      id: objective.id,
+      tag: 'WAF',
+      value: hasAttackFlow
+        ? `${Math.round(telemetry.leakedAttackQps)}/s leak`
+        : '--',
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'l9-zero-spof') {
+    return {
+      id: objective.id,
+      tag: 'SPOF',
+      value: `${telemetry.spofNodes.length}`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'l9-chaos' || objective.id === 'nf-chaos') {
+    return {
+      id: objective.id,
+      tag: 'CHAOS',
+      value: `${state.chaosSurvivedCount}/1`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'st-durability') {
+    return {
+      id: objective.id,
+      tag: 'DURAB',
+      value: `${telemetry.durabilityPct.toFixed(1)}%`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'nf-perf') {
+    return {
+      id: objective.id,
+      tag: 'P99',
+      value: hasTraffic
+        ? `${Math.round(telemetry.p99LatencyMs)}ms · ${Math.round(telemetry.durabilityPct)}%`
+        : '--',
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'sb-grade') {
+    return {
+      id: objective.id,
+      tag: 'GRADE',
+      value: telemetry.overallGrade,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  if (objective.id === 'sb-pillars') {
+    return {
+      id: objective.id,
+      tag: 'PILLARS',
+      value: `R${Math.round(telemetry.reliabilityScore)} S${Math.round(telemetry.scalabilityScore)}`,
+      passed: objective.passed,
+      tooltip,
+    };
+  }
+
+  return {
+    id: objective.id,
+    tag: objective.label.split(' ')[0].toUpperCase().slice(0, 6),
+    value: objective.currentText,
+    passed: objective.passed,
+    tooltip,
+  };
+}
+
 export function LearningRail({
   mission,
   state,
+  lessonNumber,
+  totalLessons,
+  nextMissionTitle,
   completedMissionIds,
   showGhostBlueprint,
   collapsed,
@@ -74,23 +291,31 @@ export function LearningRail({
   onToggleGhostBlueprint,
   onApplyBlueprint,
   onResetMission,
+  onPrevMission,
+  hasPrevMission,
   onNextMission,
   hasNextMission,
   onOpenCampaignModal,
+  onOpenDebrief,
   onPickNodeKind,
+  onSelectToolMode,
+  onTriggerQuickChaos,
 }: LearningRailProps) {
-  const [activeTab, setActiveTab] = useState<RailTab>('mission');
   const [conceptExpanded, setConceptExpanded] = useState<boolean>(false);
+  const [stuckOpen, setStuckOpen] = useState<boolean>(false);
+  const [qaOpen, setQaOpen] = useState<boolean>(false);
   const [revealedHintCount, setRevealedHintCount] = useState<number>(0);
   const [expandedProbes, setExpandedProbes] = useState<Record<number, boolean>>({});
+
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const hintsPanelRef = useRef<HTMLDivElement | null>(null);
+  const qaSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    setConceptExpanded(false);
+    setStuckOpen(false);
+    setQaOpen(false);
     setRevealedHintCount(0);
     setExpandedProbes({});
-    setConceptExpanded(false);
-    setActiveTab('mission');
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTo({ top: 0 });
     }
@@ -122,21 +347,52 @@ export function LearningRail({
     [mission.objectives, objectiveContext],
   );
 
-  const passedCount = useMemo(
+  const guidedSteps = useMemo<MissionGuidedStep[]>(
+    () => getMissionGuidedSteps(mission, state, state.cloudProvider),
+    [mission, state],
+  );
+
+  const completedStepCount = useMemo(
+    () => guidedSteps.filter((step) => step.passed).length,
+    [guidedSteps],
+  );
+
+  const activeStepIndex = useMemo(
+    () => guidedSteps.findIndex((step) => !step.passed),
+    [guidedSteps],
+  );
+
+  const allStepsPassed =
+    guidedSteps.length > 0 && completedStepCount === guidedSteps.length;
+
+  const passedObjectivesCount = useMemo(
     () => evaluatedObjectives.filter((objective) => objective.passed).length,
     [evaluatedObjectives],
   );
 
   const totalObjectives = evaluatedObjectives.length;
-  const allObjectivesPassed = totalObjectives > 0 && passedCount === totalObjectives;
-  const isCleared = completedMissionIds.includes(mission.id) || state.missionComplete;
+  const allObjectivesPassed =
+    totalObjectives > 0 && passedObjectivesCount === totalObjectives;
+
+  const firstFailingObjective = useMemo(
+    () => evaluatedObjectives.find((objective) => !objective.passed) ?? null,
+    [evaluatedObjectives],
+  );
+
+  const slaPills = useMemo<CompactSlaPill[]>(
+    () =>
+      evaluatedObjectives
+        .filter((objective) => !TOPOLOGY_ONLY_OBJECTIVE_IDS.has(objective.id))
+        .map((objective) => buildCompactSlaPill(objective, mission, state)),
+    [evaluatedObjectives, mission, state],
+  );
+
+  const isCleared =
+    completedMissionIds.includes(mission.id) || state.missionComplete;
   const totalHints = mission.hints.length;
   const activeCloud = CLOUD_PROVIDERS[state.cloudProvider];
-
-  const nextStepAdvice = useMemo(
-    () => getNextStepAdvice(mission, state.nodes, state.edges),
-    [mission, state.nodes, state.edges],
-  );
+  const showCloudNotes =
+    state.cloudProvider !== 'generic' || mission.act !== 'foundations';
 
   const clampedSustainSec =
     mission.sustainSeconds > 0
@@ -144,33 +400,30 @@ export function LearningRail({
       : 0;
   const sustainPercent =
     mission.sustainSeconds > 0
-      ? Math.min(100, Math.max(0, (clampedSustainSec / mission.sustainSeconds) * 100))
+      ? Math.min(
+          100,
+          Math.max(0, (clampedSustainSec / mission.sustainSeconds) * 100),
+        )
       : state.missionComplete
         ? 100
         : 0;
 
-  const isSustaining =
+  const isVerifying =
     !state.missionComplete && allObjectivesPassed && mission.sustainSeconds > 0;
 
-  const allProbesExpanded =
-    mission.staffProbes.length > 0 &&
-    mission.staffProbes.every((_, index) => Boolean(expandedProbes[index]));
+  const handleToggleStuck = () => {
+    setStuckOpen((prev) => {
+      const next = !prev;
+      if (next && revealedHintCount === 0 && totalHints > 0) {
+        setRevealedHintCount(1);
+      }
+      return next;
+    });
+  };
 
   const handleRevealNextHint = () => {
-    if (totalHints === 0) {
-      return;
-    }
-    if (activeTab !== 'mission') {
-      setActiveTab('mission');
-    }
-    if (revealedHintCount >= totalHints) {
-      setRevealedHintCount(0);
-      return;
-    }
+    if (totalHints === 0) return;
     setRevealedHintCount((prev) => Math.min(totalHints, prev + 1));
-    window.requestAnimationFrame(() => {
-      hintsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
   };
 
   const handleToggleProbe = (index: number) => {
@@ -180,120 +433,109 @@ export function LearningRail({
     }));
   };
 
-  const handleToggleAllProbes = () => {
-    if (allProbesExpanded) {
-      setExpandedProbes({});
-      return;
-    }
-    const nextState: Record<number, boolean> = {};
-    mission.staffProbes.forEach((_, index) => {
-      nextState[index] = true;
+  const handleJumpToInterviewQa = () => {
+    setQaOpen(true);
+    window.requestAnimationFrame(() => {
+      qaSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
     });
-    setExpandedProbes(nextState);
   };
 
-  const handleOpenStaffFromCollapsed = () => {
-    setActiveTab('staff');
-    onToggleCollapse();
+  const handleStepCta = (cta: NonNullable<MissionGuidedStep['cta']>) => {
+    switch (cta.action) {
+      case 'place':
+        if (cta.kind) {
+          onPickNodeKind?.(cta.kind);
+        }
+        break;
+      case 'wire':
+        onSelectToolMode?.('connect');
+        break;
+      case 'delete':
+        onSelectToolMode?.('delete');
+        break;
+      case 'chaos':
+        onTriggerQuickChaos?.();
+        break;
+      case 'ghost':
+        onToggleGhostBlueprint();
+        break;
+    }
   };
 
   if (collapsed) {
     return (
       <aside
-        aria-label="Collapsed curriculum rail"
+        aria-label="Collapsed lesson rail"
         className="relative z-20 flex h-full w-11 shrink-0 flex-col items-center justify-between border-r border-[#282D3A] bg-[#111318] py-3 select-none"
       >
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-2.5">
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="Expand Curriculum Rail"
-            aria-label="Expand Curriculum Rail"
+            title="Expand Lesson Pane"
+            aria-label="Expand Lesson Pane"
             className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
           >
             <PanelLeftOpen className="h-3.5 w-3.5" />
           </button>
 
-          <div
-            title={`${formatSerialStamp(mission)} — ${mission.title}`}
-            className="flex flex-col items-center gap-1"
-          >
-            <span className="font-mono-tech text-[10px] font-semibold tracking-[0.08em] text-[#F4F6F9]">
-              {mission.code}
-            </span>
-            {isCleared && (
-              <span
-                className="h-1.5 w-1.5 bg-[#22E584]"
-                aria-label="Mission cleared"
-              />
-            )}
-          </div>
-
-          {totalObjectives > 0 && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              title={`Objectives: ${passedCount}/${totalObjectives} passing`}
-              className={`font-mono-tech tabular-nums flex flex-col items-center gap-1 border-t border-[#202430] pt-2.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                state.missionComplete || allObjectivesPassed
-                  ? 'text-[#22E584]'
-                  : 'text-[#9BA3B4] hover:text-[#F4F6F9]'
-              }`}
-            >
-              <span>
-                {passedCount}/{totalObjectives}
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col items-center gap-2">
           <button
             type="button"
             onClick={onOpenCampaignModal}
-            title={`Map · ${completedMissionIds.length}/${TOTAL_CAMPAIGN_LEVELS}`}
-            aria-label="Open Campaign Map"
+            title={`Lesson ${lessonNumber} of ${totalLessons} · Open Syllabus`}
+            aria-label="Open Lesson Syllabus"
             className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
           >
-            <MapIcon className="h-3.5 w-3.5" />
+            <List className="h-3.5 w-3.5" />
+          </button>
+
+          <div
+            title={`Lesson ${lessonNumber}/${totalLessons}: ${mission.title}`}
+            className="flex flex-col items-center gap-1 pt-0.5"
+          >
+            <span className="font-mono-tech tabular-nums text-[10px] font-semibold text-[#F4F6F9]">
+              {lessonNumber}/{totalLessons}
+            </span>
+            {isCleared && (
+              <span
+                aria-label="Lesson cleared"
+                className="flex h-4 w-4 items-center justify-center bg-[#22E584] text-[#090A0D]"
+              >
+                <Check className="h-2.5 w-2.5 stroke-[3]" />
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onPrevMission}
+            disabled={!hasPrevMission}
+            title="Previous Lesson"
+            aria-label="Previous Lesson"
+            className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#5E6678] hover:text-[#F4F6F9] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
-            onClick={handleOpenStaffFromCollapsed}
-            title="Staff Q&A"
-            aria-label="Open Staff Q&A"
-            className="flex h-7 w-7 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
-          >
-            <GraduationCap className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleGhostBlueprint}
-            title={showGhostBlueprint ? 'Hide Ghost Blueprint' : 'Show Ghost Blueprint'}
-            aria-label="Toggle Ghost Blueprint"
-            aria-pressed={showGhostBlueprint}
-            className={`flex h-7 w-7 items-center justify-center border transition-colors cursor-pointer ${
-              showGhostBlueprint
-                ? 'border-[#00E5FF] bg-[#181B22] text-[#00E5FF]'
-                : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4] hover:border-[#00E5FF] hover:text-[#00E5FF]'
+            onClick={onNextMission}
+            disabled={!hasNextMission}
+            title="Next Lesson"
+            aria-label="Next Lesson"
+            className={`flex h-7 w-7 items-center justify-center border transition-colors disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer ${
+              state.missionComplete && hasNextMission
+                ? 'border-[#D8FF00] bg-[#D8FF00] text-[#090A0D] hover:bg-[#E4FF4D]'
+                : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
             }`}
           >
-            <Layers className="h-3.5 w-3.5" />
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
-
-          {state.missionComplete && hasNextMission && (
-            <button
-              type="button"
-              onClick={onNextMission}
-              title="Continue to Next Mission"
-              aria-label="Continue to Next Mission"
-              className="mt-1 flex h-8 w-8 items-center justify-center bg-[#D8FF00] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          )}
         </div>
       </aside>
     );
@@ -301,301 +543,472 @@ export function LearningRail({
 
   return (
     <aside
-      aria-label="Mission curriculum and Staff interview rail"
-      className="relative z-20 flex h-full w-[300px] shrink-0 flex-col border-r border-[#282D3A] bg-[#111318] text-[#F4F6F9]"
+      aria-label="Lesson instructions and tasks"
+      className="relative z-20 flex h-full w-[312px] shrink-0 flex-col border-r border-[#282D3A] bg-[#111318] text-[#F4F6F9]"
     >
-      {/* Crisp 3-Row Swiss Header */}
-      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 pt-3.5">
-        {/* Row 1: Map link + Collapse */}
+      {/* 1. Calm Header */}
+      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 pt-3 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onOpenCampaignModal}
-            className="font-mono-tech tabular-nums inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] text-[#9BA3B4] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
-          >
-            <MapIcon className="h-3 w-3 shrink-0" />
-            <span>
-              Map · {completedMissionIds.length}/{TOTAL_CAMPAIGN_LEVELS}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="font-mono-tech tabular-nums truncate text-[10px] uppercase tracking-[0.09em] text-[#5E6678]">
+              LESSON {lessonNumber} OF {totalLessons} · {formatSectionLabel(mission.act)}
             </span>
-          </button>
+
+            {isCleared && (
+              <span className="font-mono-tech inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-[#22E584]">
+                <Check className="h-2.5 w-2.5 stroke-[3]" />
+                Cleared
+              </span>
+            )}
+          </div>
 
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="Collapse rail"
-            aria-label="Collapse Curriculum Rail"
-            className="flex h-6 w-6 items-center justify-center text-[#5E6678] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+            title="Collapse lesson pane"
+            aria-label="Collapse lesson pane"
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-[#5E6678] transition-colors hover:text-[#F4F6F9] cursor-pointer"
           >
             <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Row 2: Serial micro-stamp + Title + 1-line Subtitle */}
-        <div className="mt-2.5">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-tech text-[10px] uppercase tracking-[0.1em] text-[#5E6678]">
-              {formatSerialStamp(mission)}
+        <h1 className="font-display mt-1.5 text-[17px] font-bold leading-snug tracking-[-0.015em] text-[#F4F6F9]">
+          {mission.title}
+        </h1>
+
+        <p className="mt-0.5 text-[12px] leading-snug text-[#9BA3B4]">
+          {mission.subtitle}
+        </p>
+      </header>
+
+      {/* 2. Scrollable Lesson Body */}
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-4"
+      >
+        {/* A. SQLBolt Short Concept */}
+        <section aria-label="Key architectural idea">
+          <span className="font-mono-tech block text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+            KEY IDEA
+          </span>
+
+          <p className="mt-1 text-[12.5px] leading-relaxed text-[#F4F6F9]">
+            {mission.interviewRule}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setConceptExpanded((prev) => !prev)}
+            aria-expanded={conceptExpanded}
+            className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
+          >
+            <span>{conceptExpanded ? 'Hide full concept' : 'Read full concept'}</span>
+            <ChevronDown
+              className={`h-3 w-3 transition-transform duration-150 ${
+                conceptExpanded ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {conceptExpanded && (
+            <div className="mt-2 space-y-2 border-l-2 border-[#282D3A] pl-3">
+              <p className="text-[12px] leading-relaxed text-[#9BA3B4]">
+                {mission.conceptBrief}
+              </p>
+              <div className="font-mono-tech text-[10px] tracking-[0.03em] text-[#5E6678]">
+                {mission.ddiaReference}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* B. Codecademy Numbered 1-2-3 Tasks */}
+        <section aria-label="Lesson tasks" className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono-tech tabular-nums text-[10px] uppercase tracking-[0.1em] text-[#5E6678]">
+              TASKS ·{' '}
+              <span
+                className={
+                  allStepsPassed ? 'text-[#22E584]' : 'text-[#9BA3B4]'
+                }
+              >
+                {completedStepCount}/{guidedSteps.length}
+              </span>
             </span>
 
-            {isCleared && (
-              <span className="font-mono-tech inline-flex items-center gap-1 text-[9.5px] uppercase tracking-[0.1em] text-[#22E584]">
-                <span className="h-1.5 w-1.5 bg-[#22E584]" aria-hidden="true" />
-                CLEARED
-              </span>
+            {mission.act === 'staff-boss' && (
+              <button
+                type="button"
+                onClick={onToggleGhostBlueprint}
+                aria-pressed={showGhostBlueprint}
+                className={`font-mono-tech inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer select-none ${
+                  showGhostBlueprint
+                    ? 'border-[#00E5FF] bg-[#181B22] text-[#00E5FF]'
+                    : 'border-[#282D3A] bg-transparent text-[#9BA3B4] hover:border-[#00E5FF]/70 hover:text-[#00E5FF]'
+                }`}
+              >
+                <Layers className="h-2.5 w-2.5 shrink-0" />
+                <span>{showGhostBlueprint ? 'Blueprint On' : 'Blueprint'}</span>
+              </button>
             )}
           </div>
 
-          <h1 className="font-display mt-1 text-[17px] font-bold leading-tight tracking-[-0.02em] text-[#F4F6F9]">
-            {mission.title}
-          </h1>
+          <ol className="space-y-2">
+            {guidedSteps.map((step, index) => {
+              const isActive = index === activeStepIndex;
 
-          <p
-            title={mission.subtitle}
-            className="mt-0.5 truncate text-[12px] leading-snug text-[#9BA3B4]"
-          >
-            {mission.subtitle}
-          </p>
-        </div>
+              if (step.passed) {
+                return (
+                  <li
+                    key={step.id}
+                    className="flex items-center gap-2.5 py-0.5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-[#22E584] text-[#090A0D]"
+                    >
+                      <Check className="h-3 w-3 stroke-[3]" />
+                    </span>
+                    <span className="text-[12.5px] leading-snug text-[#7C8599]">
+                      {step.title}
+                    </span>
+                  </li>
+                );
+              }
 
-        {/* Row 3: 2-Tab Underline Bar */}
-        <div
-          role="tablist"
-          aria-label="Curriculum rail sections"
-          className="mt-3 -mb-px flex items-center gap-5 select-none"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'mission'}
-            onClick={() => setActiveTab('mission')}
-            className={`inline-flex items-baseline gap-1.5 border-b-2 pb-2.5 pt-0.5 text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'mission'
-                ? 'border-[#D8FF00] text-[#F4F6F9]'
-                : 'border-transparent text-[#5E6678] hover:text-[#9BA3B4]'
-            }`}
-          >
-            <span>Tasks</span>
-            {totalObjectives > 0 && (
-              <span
-                className={`font-mono-tech tabular-nums text-[10.5px] ${
-                  state.missionComplete || allObjectivesPassed
-                    ? 'text-[#22E584]'
-                    : activeTab === 'mission'
-                      ? 'text-[#9BA3B4]'
-                      : 'text-[#5E6678]'
-                }`}
-              >
-                {passedCount}/{totalObjectives}
-              </span>
-            )}
-          </button>
+              if (isActive) {
+                const ctaLabel =
+                  step.cta?.action === 'ghost' && showGhostBlueprint
+                    ? 'Hide Blueprint'
+                    : step.cta?.label;
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'staff'}
-            onClick={() => setActiveTab('staff')}
-            className={`inline-flex items-baseline gap-1.5 border-b-2 pb-2.5 pt-0.5 text-[12px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'staff'
-                ? 'border-[#D8FF00] text-[#F4F6F9]'
-                : 'border-transparent text-[#5E6678] hover:text-[#9BA3B4]'
-            }`}
-          >
-            <span>Staff Q&amp;A</span>
-            <span
-              className={`font-mono-tech tabular-nums text-[10.5px] ${
-                activeTab === 'staff' ? 'text-[#9BA3B4]' : 'text-[#5E6678]'
-              }`}
-            >
-              {mission.staffProbes.length}
-            </span>
-          </button>
-        </div>
-      </header>
+                return (
+                  <li
+                    key={step.id}
+                    className="border border-[#282D3A] border-l-2 border-l-[#D8FF00] bg-[#181B22] px-3 py-2.5"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="font-mono-tech tabular-nums mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-[#D8FF00] text-[10.5px] font-bold text-[#090A0D]"
+                      >
+                        {index + 1}
+                      </span>
 
-      {/* Scrollable Body */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4"
-      >
-        {activeTab === 'mission' ? (
-          <>
-            {/* Collapsed-by-Default Concept & Rule */}
-            <section className="border-l-2 border-[#D8FF00] pl-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
-                  INTERVIEW RULE
-                </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <span className="text-[12.5px] font-semibold leading-snug text-[#F4F6F9]">
+                            {step.title}
+                          </span>
+                          {step.progressText && (
+                            <span className="font-mono-tech tabular-nums text-[10px] font-medium text-[#D8FF00]">
+                              {step.progressText}
+                            </span>
+                          )}
+                        </div>
 
-                <button
-                  type="button"
-                  onClick={() => setConceptExpanded((prev) => !prev)}
-                  aria-expanded={conceptExpanded}
-                  className="font-mono-tech text-[10.5px] text-[#00E5FF] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
+                        <p className="mt-1.5 text-[12px] leading-relaxed text-[#9BA3B4]">
+                          {step.instruction}
+                        </p>
+
+                        {step.cta && ctaLabel && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (step.cta) {
+                                handleStepCta(step.cta);
+                              }
+                            }}
+                            className="font-mono-tech mt-2 inline-flex h-7 items-center gap-1.5 border border-[#D8FF00]/70 bg-[#111318] px-2.5 text-[11px] font-semibold text-[#D8FF00] transition-colors hover:bg-[#D8FF00] hover:text-[#090A0D] cursor-pointer select-none"
+                          >
+                            {step.cta.action === 'wire' && (
+                              <Cable className="h-3 w-3 shrink-0" />
+                            )}
+                            {step.cta.action === 'delete' && (
+                              <Trash2 className="h-3 w-3 shrink-0" />
+                            )}
+                            {step.cta.action === 'chaos' && (
+                              <Zap className="h-3 w-3 shrink-0" />
+                            )}
+                            {step.cta.action === 'ghost' && (
+                              <Layers className="h-3 w-3 shrink-0" />
+                            )}
+                            <span>{ctaLabel}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              }
+
+              return (
+                <li
+                  key={step.id}
+                  className="flex items-center gap-2.5 py-0.5 opacity-60"
                 >
-                  {conceptExpanded ? 'Hide Concept ▾' : 'Read Concept ▸'}
-                </button>
-              </div>
+                  <span
+                    aria-hidden="true"
+                    className="font-mono-tech tabular-nums flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-[#3D4457] text-[10px] text-[#9BA3B4]"
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="text-[12px] leading-snug text-[#9BA3B4]">
+                    {step.title}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
 
-              <p className="mt-1 text-[12px] leading-relaxed text-[#F4F6F9]">
-                {mission.interviewRule}
-              </p>
+        {/* C. Compact Live SLA Strip + Smart Bottleneck Nudge */}
+        {slaPills.length > 0 && (
+          <section aria-label="Live SLA targets" className="space-y-2">
+            <div className="flex flex-wrap gap-1.5">
+              {slaPills.map((pill) => (
+                <div
+                  key={pill.id}
+                  title={pill.tooltip}
+                  className={`font-mono-tech tabular-nums inline-flex items-center gap-1 border px-2 py-1 text-[10.5px] leading-none ${
+                    pill.passed
+                      ? 'border-[#22E584]/45 bg-[#121D19] text-[#22E584]'
+                      : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4]'
+                  }`}
+                >
+                  <span className="text-[9.5px] tracking-[0.04em] opacity-80">
+                    {pill.tag}
+                  </span>
+                  <span
+                    className={
+                      pill.passed
+                        ? 'font-semibold text-[#22E584]'
+                        : 'font-semibold text-[#F4F6F9]'
+                    }
+                  >
+                    {pill.value}
+                  </span>
+                  {pill.passed && (
+                    <Check
+                      className="h-2.5 w-2.5 shrink-0 stroke-[3] text-[#22E584]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
 
-              {conceptExpanded && (
-                <div className="mt-2.5 space-y-2 border-t border-[#202430] pt-2.5">
-                  <p className="text-[11.5px] leading-relaxed text-[#9BA3B4]">
-                    {mission.conceptBrief}
-                  </p>
-                  <div className="font-mono-tech text-[10px] tracking-[0.04em] text-[#5E6678]">
-                    {mission.ddiaReference}
+            {/* Smart Bottleneck Nudge: only when all build/wire steps pass yet an SLA still fails */}
+            {allStepsPassed &&
+              !allObjectivesPassed &&
+              !state.missionComplete &&
+              firstFailingObjective && (
+                <div
+                  role="status"
+                  className="border border-[#FFD000]/35 border-l-2 border-l-[#FFD000] bg-[#1A1812] px-2.5 py-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
+                    <div className="min-w-0 flex-1 text-[11.5px] leading-snug">
+                      <span className="font-mono-tech tabular-nums mr-1.5 font-semibold text-[#FFD000]">
+                        {firstFailingObjective.currentText} /{' '}
+                        {firstFailingObjective.targetText}
+                      </span>
+                      <span className="text-[#E2E6EE]">
+                        {firstFailingObjective.detail}
+                      </span>
+                    </div>
                   </div>
                 </div>
               )}
-            </section>
+          </section>
+        )}
 
-            {/* Single-Line Live Next Step Coach */}
-            {mission.act !== 'sandbox' && !nextStepAdvice.allFleetPlaced && (
-              <div className="flex items-center justify-between gap-2 border-l-2 border-[#00E5FF] bg-[#181B22] px-2.5 py-2">
-                <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-[#F4F6F9]">
-                  {nextStepAdvice.actionText}
-                </span>
+        {/* D. Verifying Bar OR SQLBolt Completion Payoff */}
+        {isVerifying && (
+          <section
+            aria-label="Architecture verification progress"
+            className="border border-[#282D3A] bg-[#181B22] px-3 py-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-medium text-[#F4F6F9]">
+                Verifying architecture…
+              </span>
+              <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[#D8FF00]">
+                {clampedSustainSec.toFixed(1)}s /{' '}
+                {formatSecondsCompact(mission.sustainSeconds)}
+              </span>
+            </div>
+            <div className="mt-2 h-1 w-full bg-[#282D3A]">
+              <div
+                className="h-full bg-[#D8FF00] transition-all duration-150"
+                style={{ width: `${sustainPercent}%` }}
+              />
+            </div>
+          </section>
+        )}
 
-                {nextStepAdvice.targetKind && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (nextStepAdvice.targetKind) {
-                        onPickNodeKind?.(nextStepAdvice.targetKind);
-                      }
-                    }}
-                    className="font-mono-tech shrink-0 whitespace-nowrap border border-[#282D3A] bg-[#111318] px-2 py-1 text-[10.5px] font-medium text-[#00E5FF] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer select-none"
-                  >
-                    Place →
-                  </button>
-                )}
-              </div>
-            )}
+        {state.missionComplete && (
+          <section
+            aria-label="Lesson completed"
+            className="border border-[#22E584]/60 bg-[#121D19] p-3 space-y-2.5"
+          >
+            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#22E584]">
+              <Check className="h-3.5 w-3.5 stroke-[3]" />
+              <span>Lesson Complete</span>
+            </div>
 
-            {/* Unboxed Hairline-Divided Objectives Checklist */}
-            <section aria-label="Mission objectives">
-              {totalObjectives === 0 ? (
-                <p className="border-l-2 border-[#22E584] pl-3 text-[12px] leading-relaxed text-[#9BA3B4]">
-                  Open-ended architecture lab. Sculpt traffic mixes, inject chaos faults, and
-                  compare cloud providers freely.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[#202430]">
-                  {evaluatedObjectives.map((objective) => (
-                    <li key={objective.id} className="py-2.5 first:pt-0">
-                      <div className="flex items-start gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className={`mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center ${
-                            objective.passed
-                              ? 'bg-[#22E584] text-[#090A0D]'
-                              : 'border border-[#3D4457] bg-transparent'
-                          }`}
-                        >
-                          {objective.passed && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                        </span>
+            <button
+              type="button"
+              onClick={hasNextMission ? onNextMission : onOpenCampaignModal}
+              className="font-mono-tech flex min-h-9 w-full items-center justify-center bg-[#D8FF00] px-3 py-1.5 text-center text-[11.5px] font-bold text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+            >
+              {hasNextMission
+                ? `Next: ${nextMissionTitle ?? 'Next Lesson'} →`
+                : 'Open Syllabus →'}
+            </button>
 
-                        <div className="min-w-0 flex-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                          <span
-                            className={`text-[12.5px] font-medium leading-snug ${
-                              objective.passed ? 'text-[#8B93A5]' : 'text-[#F4F6F9]'
-                            }`}
-                          >
-                            {objective.label}
-                          </span>
-
-                          <span
-                            className={`font-mono-tech tabular-nums text-[10.5px] leading-snug ${
-                              objective.passed ? 'text-[#22E584]' : 'text-[#9BA3B4]'
-                            }`}
-                          >
-                            <span>{objective.currentText}</span>
-                            <span className="mx-1 text-[#5E6678]">/</span>
-                            <span
-                              className={
-                                objective.passed ? 'text-[#22E584]/80' : 'text-[#5E6678]'
-                              }
-                            >
-                              {objective.targetText}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-
-                      {!objective.passed && (
-                        <p className="mt-0.5 pl-6 text-[11px] leading-snug text-[#8B93A5]">
-                          {objective.detail}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              {onOpenDebrief && (
+                <button
+                  type="button"
+                  onClick={onOpenDebrief}
+                  className="text-[11.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                >
+                  View Report
+                </button>
               )}
-            </section>
 
-            {/* Progressive Hints */}
-            {revealedHintCount > 0 && totalHints > 0 && (
-              <section
-                ref={hintsPanelRef}
-                aria-label="Progressive hints"
-                className="space-y-2 border-t border-[#202430] pt-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech tabular-nums text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
-                    HINTS // {revealedHintCount}/{totalHints}
-                  </span>
+              {mission.staffProbes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleJumpToInterviewQa}
+                  className="text-[11.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                >
+                  Interview Q&amp;A
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* E. Codecademy "Stuck? Get a hint" Accordion */}
+        <section
+          aria-label="Hints and troubleshooting tools"
+          className="border-t border-[#202430] pt-3"
+        >
+          <button
+            type="button"
+            onClick={handleToggleStuck}
+            aria-expanded={stuckOpen}
+            className="flex w-full items-center gap-1.5 text-left text-[12px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer select-none"
+          >
+            <ChevronRight
+              className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 ${
+                stuckOpen ? 'rotate-90 text-[#D8FF00]' : ''
+              }`}
+            />
+            <span>Stuck? Get a hint</span>
+          </button>
+
+          {stuckOpen && (
+            <div className="mt-2.5 space-y-2.5">
+              {totalHints > 0 && revealedHintCount > 0 && (
+                <div className="space-y-2">
+                  <ol className="space-y-1.5">
+                    {mission.hints
+                      .slice(0, revealedHintCount)
+                      .map((hint, index) => (
+                        <li
+                          key={`${mission.id}-hint-${index}`}
+                          className="flex items-start gap-2 border-l-2 border-[#D8FF00] bg-[#181B22] px-2.5 py-2 text-[11.5px] leading-relaxed text-[#E2E6EE]"
+                        >
+                          <span className="font-mono-tech tabular-nums shrink-0 pt-0.5 text-[10px] font-bold text-[#D8FF00]">
+                            {index + 1}.
+                          </span>
+                          <span>{hint}</span>
+                        </li>
+                      ))}
+                  </ol>
+
+                  {revealedHintCount < totalHints && (
+                    <button
+                      type="button"
+                      onClick={handleRevealNextHint}
+                      className="font-mono-tech tabular-nums inline-flex h-7 items-center border border-[#282D3A] bg-[#181B22] px-2.5 text-[10.5px] font-medium text-[#D8FF00] transition-colors hover:border-[#D8FF00] cursor-pointer select-none"
+                    >
+                      Next hint ({revealedHintCount}/{totalHints})
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1.5 pt-1">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setRevealedHintCount(0)}
-                    className="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[#5E6678] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                    onClick={onToggleGhostBlueprint}
+                    aria-pressed={showGhostBlueprint}
+                    className={`font-mono-tech flex h-7 items-center justify-center gap-1.5 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer select-none ${
+                      showGhostBlueprint
+                        ? 'border-[#00E5FF] text-[#00E5FF]'
+                        : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
+                    }`}
                   >
-                    Hide
+                    <Layers className="h-3 w-3 shrink-0" />
+                    <span>Blueprint Overlay</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onResetMission}
+                    className="font-mono-tech flex h-7 items-center justify-center gap-1.5 border border-[#282D3A] bg-[#181B22] px-2 text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#FF3B5C]/70 hover:text-[#FF3B5C] cursor-pointer select-none"
+                  >
+                    <RotateCcw className="h-3 w-3 shrink-0" />
+                    <span>Reset Lesson</span>
                   </button>
                 </div>
 
-                <ol className="space-y-2">
-                  {mission.hints.slice(0, revealedHintCount).map((hint, index) => (
-                    <li
-                      key={`${mission.id}-hint-${index}`}
-                      className="flex items-start gap-2.5 border-l-2 border-[#D8FF00] bg-[#181B22] px-2.5 py-2 text-[11.5px] leading-relaxed text-[#F4F6F9]"
-                    >
-                      <span className="font-mono-tech tabular-nums shrink-0 pt-0.5 text-[10px] font-bold text-[#D8FF00]">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span>{hint}</span>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            )}
-          </>
-        ) : (
-          /* Staff Q&A Tab */
-          <>
-            <section className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
-                  STAFF REHEARSAL
-                </span>
-
-                {mission.staffProbes.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleToggleAllProbes}
-                    className="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[#00E5FF] transition-colors hover:text-[#D8FF00] cursor-pointer select-none"
-                  >
-                    {allProbesExpanded ? 'Collapse all' : 'Reveal all'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onApplyBlueprint}
+                  className="font-mono-tech flex h-7 w-full items-center justify-center border border-[#282D3A] bg-transparent text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#F4F6F9] cursor-pointer select-none"
+                >
+                  Auto-Build Solution
+                </button>
               </div>
+            </div>
+          )}
+        </section>
 
+        {/* F. Quiet "Interview Q&A" Accordion */}
+        <section
+          ref={qaSectionRef}
+          aria-label="Staff interview questions and answers"
+          className="border-t border-[#202430] pt-3 pb-1"
+        >
+          <button
+            type="button"
+            onClick={() => setQaOpen((prev) => !prev)}
+            aria-expanded={qaOpen}
+            className="flex w-full items-center justify-between gap-2 text-left text-[12px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer select-none"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <ChevronRight
+                className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 ${
+                  qaOpen ? 'rotate-90 text-[#D8FF00]' : ''
+                }`}
+              />
+              <span>Interview Q&amp;A ({mission.staffProbes.length})</span>
+            </span>
+          </button>
+
+          {qaOpen && (
+            <div className="mt-2.5 space-y-3">
               {mission.staffProbes.length === 0 ? (
                 <p className="text-[12px] leading-relaxed text-[#9BA3B4]">
-                  No interview probes attached to this sandbox session.
+                  No interview questions attached to this session.
                 </p>
               ) : (
                 <div className="divide-y divide-[#202430] border-t border-[#202430]">
@@ -607,14 +1020,14 @@ export function LearningRail({
                           type="button"
                           onClick={() => handleToggleProbe(index)}
                           aria-expanded={isOpen}
-                          className="group w-full py-3 text-left cursor-pointer"
+                          className="group w-full py-2.5 text-left cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="font-mono-tech tabular-nums shrink-0 text-[10.5px] font-bold text-[#D8FF00]">
                                 Q{index + 1}
                               </span>
-                              <span className="font-mono-tech truncate text-[9.5px] uppercase tracking-[0.06em] text-[#5E6678]">
+                              <span className="font-mono-tech truncate text-[9.5px] uppercase tracking-[0.05em] text-[#5E6678]">
                                 {probe.ddiaTag}
                               </span>
                             </div>
@@ -626,15 +1039,15 @@ export function LearningRail({
                             />
                           </div>
 
-                          <p className="mt-1.5 text-[12.5px] font-medium leading-snug text-[#F4F6F9]">
+                          <p className="mt-1 text-[12px] font-medium leading-snug text-[#F4F6F9]">
                             {probe.question}
                           </p>
                         </button>
 
                         {isOpen && (
-                          <div className="mb-3 border-l-2 border-[#22E584] bg-[#181B22] px-3 py-2.5">
+                          <div className="mb-2.5 border-l-2 border-[#22E584] bg-[#181B22] px-3 py-2">
                             <span className="font-mono-tech block text-[9.5px] uppercase tracking-[0.1em] text-[#22E584]">
-                              MODEL ANSWER
+                              STAFF MODEL ANSWER
                             </span>
                             <p className="mt-1 text-[11.5px] leading-relaxed text-[#9BA3B4]">
                               {probe.staffAnswer}
@@ -646,145 +1059,78 @@ export function LearningRail({
                   })}
                 </div>
               )}
-            </section>
 
-            {/* Minimal Active Cloud Stack Footnote */}
-            {activeCloud && (
-              <section className="space-y-1.5 border-t border-[#202430] pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
-                    ACTIVE CLOUD STACK
-                  </span>
-                  <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9]">
-                    <span
-                      className="h-1.5 w-1.5 shrink-0"
-                      style={{ backgroundColor: activeCloud.accentHex }}
-                      aria-hidden="true"
-                    />
-                    {activeCloud.shortName}
-                  </span>
-                </div>
+              {showCloudNotes && activeCloud && (
+                <div className="space-y-1.5 border-t border-[#202430] pt-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                      ACTIVE CLOUD STACK
+                    </span>
+                    <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9]">
+                      <span
+                        className="h-1.5 w-1.5 shrink-0"
+                        style={{ backgroundColor: activeCloud.accentHex }}
+                        aria-hidden="true"
+                      />
+                      {activeCloud.shortName}
+                    </span>
+                  </div>
 
-                <p className="text-[11.5px] leading-relaxed text-[#9BA3B4]">
-                  {activeCloud.philosophy}
-                </p>
-
-                {activeCloud.caveat && (
-                  <p className="text-[11px] leading-snug text-[#5E6678]">
-                    <span className="font-mono-tech uppercase text-[#9BA3B4]">Trade-off: </span>
-                    {activeCloud.caveat}
+                  <p className="text-[11.5px] leading-relaxed text-[#9BA3B4]">
+                    {activeCloud.philosophy}
                   </p>
-                )}
-              </section>
-            )}
-          </>
-        )}
+
+                  {activeCloud.caveat && (
+                    <p className="text-[11px] leading-snug text-[#5E6678]">
+                      <span className="font-mono-tech uppercase text-[#9BA3B4]">
+                        Trade-off:{' '}
+                      </span>
+                      {activeCloud.caveat}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Slim Calm Footer */}
-      <footer className="shrink-0 space-y-2 border-t border-[#282D3A] bg-[#0D0F14] px-4 py-3 select-none">
-        {(state.missionComplete || isSustaining) && (
-          <div className="pb-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className={`font-mono-tech tabular-nums text-[10px] font-semibold uppercase tracking-[0.1em] ${
-                  state.missionComplete ? 'text-[#22E584]' : 'text-[#D8FF00]'
-                }`}
-              >
-                {state.missionComplete
-                  ? 'SLA CLEARED'
-                  : `SUSTAINING ${clampedSustainSec.toFixed(1)}s / ${formatSecondsCompact(mission.sustainSeconds)}`}
-              </span>
-
-              <span
-                className={`font-mono-tech tabular-nums text-[10px] ${
-                  state.missionComplete ? 'text-[#22E584]' : 'text-[#9BA3B4]'
-                }`}
-              >
-                {Math.round(sustainPercent)}%
-              </span>
-            </div>
-
-            <div className="mt-1.5 h-[2px] w-full bg-[#202430]">
-              <div
-                className={`h-full transition-all duration-150 ${
-                  state.missionComplete ? 'bg-[#22E584]' : 'bg-[#D8FF00]'
-                }`}
-                style={{ width: `${sustainPercent}%` }}
-              />
-            </div>
-
-            {state.missionComplete && (
-              <button
-                type="button"
-                onClick={hasNextMission ? onNextMission : onOpenCampaignModal}
-                className="font-mono-tech mt-2.5 flex h-9 w-full items-center justify-center bg-[#D8FF00] px-3 text-[11.5px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
-              >
-                {hasNextMission ? 'CONTINUE TO NEXT →' : 'CAMPAIGN COMPLETE · MAP →'}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Compact 1-Row Tools: Hint | Ghost | Reset */}
-        <div className="grid grid-cols-[1.15fr_1fr_0.9fr] gap-1.5">
-          <button
-            type="button"
-            onClick={handleRevealNextHint}
-            disabled={totalHints === 0}
-            title={
-              totalHints === 0
-                ? 'No hints for this sandbox'
-                : revealedHintCount >= totalHints
-                  ? 'All hints revealed — click to hide'
-                  : `Reveal hint ${revealedHintCount + 1} of ${totalHints}`
-            }
-            className={`font-mono-tech tabular-nums flex h-8 items-center justify-center gap-1 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-35 ${
-              revealedHintCount > 0
-                ? 'border-[#D8FF00]/60 text-[#D8FF00]'
-                : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
-            }`}
-          >
-            <Lightbulb className="h-3 w-3 shrink-0" />
-            <span>
-              Hint ({revealedHintCount}/{totalHints})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleGhostBlueprint}
-            title="Toggle Staff solution wireframe on canvas"
-            aria-pressed={showGhostBlueprint}
-            className={`font-mono-tech flex h-8 items-center justify-center gap-1.5 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer ${
-              showGhostBlueprint
-                ? 'border-[#00E5FF] text-[#00E5FF]'
-                : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
-            }`}
-          >
-            <Layers className="h-3 w-3 shrink-0" />
-            <span>Ghost</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onResetMission}
-            title="Reset Mission"
-            className="font-mono-tech flex h-8 items-center justify-center gap-1 border border-[#282D3A] bg-[#181B22] px-2 text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#FF3B5C]/70 hover:text-[#FF3B5C] cursor-pointer"
-          >
-            <RotateCcw className="h-3 w-3 shrink-0" />
-            <span>Reset</span>
-          </button>
-        </div>
-
-        {/* Calm Secondary Outline Auto-Build */}
+      {/* 3. Pinned Codecademy Bottom Progression Bar */}
+      <footer className="flex h-11 shrink-0 items-center justify-between gap-1 border-t border-[#282D3A] bg-[#0B0D11] px-2 select-none">
         <button
           type="button"
-          onClick={onApplyBlueprint}
-          title="Deploy the Staff reference architecture onto the canvas"
-          className="font-mono-tech flex h-7 w-full items-center justify-center border border-[#282D3A] bg-transparent text-[11px] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#F4F6F9] cursor-pointer"
+          onClick={onPrevMission}
+          disabled={!hasPrevMission}
+          className="font-mono-tech inline-flex h-7 items-center gap-1 border border-transparent px-2 text-[11px] text-[#9BA3B4] transition-colors hover:border-[#282D3A] hover:bg-[#181B22] hover:text-[#F4F6F9] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
         >
-          Auto-Build Reference
+          <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
+          <span>Prev</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCampaignModal}
+          title="Open Lesson Syllabus"
+          className="font-mono-tech tabular-nums inline-flex h-7 items-center gap-1.5 border border-[#282D3A] bg-[#181B22] px-2.5 text-[11px] font-medium text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+        >
+          <List className="h-3 w-3 shrink-0 text-[#9BA3B4]" />
+          <span>
+            {lessonNumber} / {totalLessons}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onNextMission}
+          disabled={!hasNextMission}
+          className={`font-mono-tech inline-flex h-7 items-center gap-1 border px-2 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer ${
+            state.missionComplete && hasNextMission
+              ? 'border-[#D8FF00] bg-[#181B22] font-semibold text-[#D8FF00] hover:bg-[#D8FF00] hover:text-[#090A0D]'
+              : 'border-transparent text-[#9BA3B4] hover:border-[#282D3A] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+          }`}
+        >
+          <span>Next</span>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         </button>
       </footer>
     </aside>

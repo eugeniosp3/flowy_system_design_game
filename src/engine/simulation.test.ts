@@ -120,6 +120,7 @@ function assertFiniteState(state: SimulationState): void {
     t.deliveredQps,
     t.droppedQps,
     t.blockedAttackQps,
+    t.leakedAttackQps,
     t.p50LatencyMs,
     t.p99LatencyMs,
     t.errorRatePct,
@@ -486,10 +487,12 @@ describe('STRATA Core Physics & Mechanics', () => {
     const gwNode = protectedState.nodes.find((n) => n.id === 'gw')!;
 
     expect(exposedState.telemetry.blockedAttackQps).toBe(0);
+    expect(exposedState.telemetry.leakedAttackQps).toBeGreaterThan(100);
     expect(exposedState.telemetry.totalAttacksLeaked).toBeGreaterThan(200);
     expect(exposedState.telemetry.availabilityPct).toBeLessThan(80);
 
     expect(protectedState.telemetry.blockedAttackQps).toBeCloseTo(180, 0);
+    expect(protectedState.telemetry.leakedAttackQps).toBe(0);
     expect(protectedState.telemetry.totalAttacksLeaked).toBe(0);
     expect(gwNode.blockedCount).toBeGreaterThan(600);
     expect(protectedState.telemetry.availabilityPct).toBeGreaterThanOrEqual(99.5);
@@ -1592,4 +1595,165 @@ describe('STRATA Full Campaign & Big Tech Boss Integrity Matrix', () => {
       ).toBe(true);
     }
   );
+
+  it('passes L7 promptly (< 10s simulated after wiring Gateway) even after running unshielded starter for 20s', () => {
+    const l7 = getMissionById('L7');
+    let state = createInitialSimulationState(l7, 'generic', false);
+    state = advance(state, l7, 20, 0.1);
+
+    assertFiniteState(state);
+    expect(state.missionComplete).toBe(false);
+    expect(state.telemetry.totalAttacksLeaked).toBeGreaterThan(2000);
+    expect(state.telemetry.leakedAttackQps).toBeGreaterThan(100);
+
+    const beforeBlockObj = evaluateObjectives(state, l7).find(
+      (o) => o.id === 'l7-block-rate'
+    );
+    expect(beforeBlockObj?.passed).toBe(false);
+
+    // Manually insert API Gateway & WAF in-place without resetting telemetry
+    const gwNode = createCityNode({
+      id: 'l7-gw',
+      kind: 'gateway',
+      gridX: 4,
+      gridY: 4,
+      tier: 1,
+      label: 'API Gateway & WAF',
+      config: { rateLimitRps: 750 },
+    });
+    const nextEdges = [
+      ...state.edges.filter((e) => !(e.from === 'l7-dns' && e.to === 'l7-lb')),
+      {
+        id: 'edge-l7-dns__l7-gw',
+        from: 'l7-dns',
+        to: 'l7-gw',
+        utilization: 0,
+        activePackets: 0,
+        severed: false,
+      },
+      {
+        id: 'edge-l7-gw__l7-lb',
+        from: 'l7-gw',
+        to: 'l7-lb',
+        utilization: 0,
+        activePackets: 0,
+        severed: false,
+      },
+    ];
+
+    state = {
+      ...state,
+      nodes: [...state.nodes, gwNode],
+      edges: nextEdges,
+    };
+
+    const wiredAtSec = state.telemetry.elapsedSec;
+    const dtSec = 0.1;
+    for (let i = 0; i < 100 && !state.missionComplete; i += 1) {
+      state = stepSimulation(state, l7, dtSec);
+    }
+
+    const timeAfterWiringSec = state.telemetry.elapsedSec - wiredAtSec;
+    assertFiniteState(state);
+    expect(state.missionComplete).toBe(true);
+    expect(timeAfterWiringSec).toBeLessThan(10);
+
+    const afterBlockObj = evaluateObjectives(state, l7).find(
+      (o) => o.id === 'l7-block-rate'
+    );
+    expect(afterBlockObj?.passed).toBe(true);
+    expect(state.telemetry.leakedAttackQps).toBeLessThan(1);
+  });
+
+  it('passes B4 promptly even after sitting idle on the blank starter map for 5s before building, and pauses auto-chaos while unwired', () => {
+    const b4 = getMissionById('boss-stripe');
+    let state = createInitialSimulationState(b4, 'generic', false);
+    state = advance(state, b4, 5, 0.1);
+
+    assertFiniteState(state);
+    expect(state.missionComplete).toBe(false);
+    expect(state.activeChaos).toHaveLength(0);
+    expect(state.autoChaosElapsedSec).toBe(0);
+    // Cumulative attacks leaked far exceed the old <= 5 threshold after 5s idle
+    expect(state.telemetry.totalAttacksLeaked).toBeGreaterThan(500);
+    expect(state.telemetry.leakedAttackQps).toBeGreaterThan(100);
+
+    // Also verify auto-chaos remains paused even past intervalSec while edges.length === 0
+    const idlePastInterval = advance(state, b4, (b4.autoChaos?.intervalSec ?? 9) + 3, 0.1);
+    expect(idlePastInterval.activeChaos).toHaveLength(0);
+    expect(idlePastInterval.autoChaosElapsedSec).toBe(0);
+
+    // Simulate manual construction by swapping in the B4 architecture while preserving accumulated telemetry
+    const builtNodes = b4.referenceBlueprint.nodes.map(createCityNode);
+    const builtEdges = b4.referenceBlueprint.edges.map((e) => ({
+      id: `edge-${e.from}__${e.to}`,
+      from: e.from,
+      to: e.to,
+      utilization: 0,
+      activePackets: 0,
+      severed: false,
+    }));
+
+    state = {
+      ...state,
+      nodes: builtNodes,
+      edges: builtEdges,
+    };
+
+    const wiredAtSec = state.telemetry.elapsedSec;
+    const dtSec = 0.1;
+    for (let i = 0; i < 100 && !state.missionComplete; i += 1) {
+      state = stepSimulation(state, b4, dtSec);
+    }
+
+    const timeAfterWiringSec = state.telemetry.elapsedSec - wiredAtSec;
+    assertFiniteState(state);
+    expect(state.missionComplete).toBe(true);
+    expect(timeAfterWiringSec).toBeLessThan(10);
+
+    const results = evaluateObjectives(state, b4);
+    const wafObj = results.find((o) => o.id === 'st-waf');
+    expect(wafObj?.passed).toBe(true);
+    expect(wafObj?.targetText).toBe('<= 5/s leaked');
+    expect(results.every((r) => r.passed)).toBe(true);
+  });
+
+  it('allows L3 beginners to pass cleanly with a Tier 1 Cache', () => {
+    const l3 = getMissionById('L3');
+    let state = createInitialSimulationState(l3, 'generic', false);
+    const tier1Cache = createCityNode({
+      id: 'l3-cache',
+      kind: 'cache',
+      gridX: 8,
+      gridY: 3,
+      tier: 1,
+      config: { cacheStrategy: 'cache-aside' },
+    });
+    const extraEdges = [
+      { from: 'l3-app1', to: 'l3-cache' },
+      { from: 'l3-app2', to: 'l3-cache' },
+      { from: 'l3-app3', to: 'l3-cache' },
+      { from: 'l3-app4', to: 'l3-cache' },
+      { from: 'l3-cache', to: 'l3-db' },
+    ].map((e) => ({
+      id: `edge-${e.from}__${e.to}`,
+      from: e.from,
+      to: e.to,
+      utilization: 0,
+      activePackets: 0,
+      severed: false,
+    }));
+
+    state = {
+      ...state,
+      nodes: [...state.nodes, tier1Cache],
+      edges: [...state.edges, ...extraEdges],
+    };
+
+    state = advance(state, l3, 6, 0.1);
+    assertFiniteState(state);
+    expect(state.missionComplete).toBe(true);
+    const results = evaluateObjectives(state, l3);
+    expect(results.every((r) => r.passed)).toBe(true);
+  });
 });
