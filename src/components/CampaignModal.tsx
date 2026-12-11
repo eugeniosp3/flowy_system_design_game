@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -36,6 +36,7 @@ export interface CampaignModalProps {
 }
 
 type IconComponent = React.ComponentType<{ className?: string }>;
+type ActFilter = 'all' | MissionAct;
 
 interface ReadinessRank {
   id: 'L3' | 'L4' | 'L5' | 'L6' | 'L7';
@@ -44,25 +45,17 @@ interface ReadinessRank {
   minCompleted: number;
   nextThreshold: number | null;
   tagline: string;
-  badgeClasses: string;
-  gradientText: string;
-  barClasses: string;
-  dotClasses: string;
 }
 
 interface CompanyTheme {
   label: string;
   icon: IconComponent;
-  borderGradient: string;
-  hoverBorderGradient: string;
-  badgeClasses: string;
-  glowShadow: string;
-  accentText: string;
+  stripeHex: string;
 }
 
 interface TierStyle {
-  pillClasses: string;
-  dotClass: string;
+  textColor: string;
+  dotColor: string;
 }
 
 interface ActMeta {
@@ -74,9 +67,7 @@ interface ActMeta {
   levelRange: string;
   description: string;
   icon: IconComponent;
-  accentPillClasses: string;
-  headerAccentText: string;
-  dividerGradient: string;
+  accentHex: string;
 }
 
 const READINESS_RANKS: readonly ReadinessRank[] = [
@@ -87,10 +78,6 @@ const READINESS_RANKS: readonly ReadinessRank[] = [
     minCompleted: 0,
     nextThreshold: 3,
     tagline: 'Core HTTP request lifecycles, CDN offload & caching basics',
-    badgeClasses: 'bg-sky-500/15 text-sky-300 border-sky-400/35',
-    gradientText: 'from-sky-300 to-cyan-200',
-    barClasses: 'from-sky-500 to-cyan-400',
-    dotClasses: 'bg-sky-400',
   },
   {
     id: 'L4',
@@ -99,10 +86,6 @@ const READINESS_RANKS: readonly ReadinessRank[] = [
     minCompleted: 3,
     nextThreshold: 6,
     tagline: 'Stateless horizontal scaling, queues & read-replica topologies',
-    badgeClasses: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/40',
-    gradientText: 'from-cyan-300 to-teal-200',
-    barClasses: 'from-cyan-400 to-teal-400',
-    dotClasses: 'bg-cyan-400',
   },
   {
     id: 'L5',
@@ -111,10 +94,6 @@ const READINESS_RANKS: readonly ReadinessRank[] = [
     minCompleted: 6,
     nextThreshold: 10,
     tagline: 'Partitioning, write sharding, rate limiting & fault isolation',
-    badgeClasses: 'bg-violet-500/15 text-violet-300 border-violet-400/40',
-    gradientText: 'from-violet-300 to-indigo-200',
-    barClasses: 'from-indigo-500 to-violet-400',
-    dotClasses: 'bg-violet-400',
   },
   {
     id: 'L6',
@@ -123,10 +102,6 @@ const READINESS_RANKS: readonly ReadinessRank[] = [
     minCompleted: 10,
     nextThreshold: 13,
     tagline: 'Planet-scale Big Tech architectures & strict SLA trade-offs',
-    badgeClasses: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-    gradientText: 'from-amber-300 via-orange-200 to-yellow-200',
-    barClasses: 'from-amber-400 via-orange-400 to-rose-400',
-    dotClasses: 'bg-amber-400',
   },
   {
     id: 'L7',
@@ -135,29 +110,25 @@ const READINESS_RANKS: readonly ReadinessRank[] = [
     minCompleted: 13,
     nextThreshold: null,
     tagline: 'Mastered FAANG-scale distributed systems & live chaos engineering',
-    badgeClasses: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/45',
-    gradientText: 'from-emerald-300 via-cyan-200 to-amber-200',
-    barClasses: 'from-emerald-400 via-cyan-400 to-amber-300',
-    dotClasses: 'bg-emerald-400',
   },
 ];
 
 const TIER_STYLES: Record<DifficultyTier, TierStyle> = {
   Beginner: {
-    pillClasses: 'bg-emerald-500/12 text-emerald-300 border-emerald-500/30',
-    dotClass: 'bg-emerald-400',
+    textColor: 'text-[#4FB26B]',
+    dotColor: 'bg-[#4FB26B]',
   },
   'Mid-Level': {
-    pillClasses: 'bg-sky-500/12 text-sky-300 border-sky-500/30',
-    dotClass: 'bg-sky-400',
+    textColor: 'text-[#1FBAC4]',
+    dotColor: 'bg-[#1FBAC4]',
   },
   Senior: {
-    pillClasses: 'bg-violet-500/12 text-violet-300 border-violet-500/35',
-    dotClass: 'bg-violet-400',
+    textColor: 'text-[#E86A24]',
+    dotColor: 'bg-[#E86A24]',
   },
   Staff: {
-    pillClasses: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-    dotClass: 'bg-amber-400',
+    textColor: 'text-[#F1AA1C]',
+    dotColor: 'bg-[#F1AA1C]',
   },
 };
 
@@ -172,9 +143,7 @@ const ACT_METADATA: readonly ActMeta[] = [
     description:
       'Master the building blocks of production web systems: stateless scaling, edge caching, CDN offload, and asynchronous decoupling.',
     icon: Layers,
-    accentPillClasses: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
-    headerAccentText: 'text-cyan-300',
-    dividerGradient: 'from-cyan-500/50 via-sky-500/20 to-transparent',
+    accentHex: '#1FBAC4',
   },
   {
     act: 'scale',
@@ -186,9 +155,7 @@ const ACT_METADATA: readonly ActMeta[] = [
     description:
       'Conquer DDIA core bottlenecks: read replicas, horizontal database sharding, heavy freight chunking, and DDoS rate-limit defense.',
     icon: ShieldCheck,
-    accentPillClasses: 'bg-violet-500/15 text-violet-300 border-violet-500/35',
-    headerAccentText: 'text-violet-300',
-    dividerGradient: 'from-violet-500/50 via-indigo-500/20 to-transparent',
+    accentHex: '#E86A24',
   },
   {
     act: 'staff-boss',
@@ -200,9 +167,7 @@ const ACT_METADATA: readonly ActMeta[] = [
     description:
       'Flagship system design interview gauntlets under live chaos events. Balance tail latency, consistency guarantees, and global scale.',
     icon: Crown,
-    accentPillClasses: 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-    headerAccentText: 'text-amber-300',
-    dividerGradient: 'from-amber-400/60 via-fuchsia-500/30 to-transparent',
+    accentHex: '#DC3C32',
   },
   {
     act: 'sandbox',
@@ -214,20 +179,14 @@ const ACT_METADATA: readonly ActMeta[] = [
     description:
       'Design custom topologies from scratch, tune live traffic mixes, inject chaos faults on demand, and compare multi-cloud architectures.',
     icon: Wrench,
-    accentPillClasses: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-    headerAccentText: 'text-emerald-300',
-    dividerGradient: 'from-emerald-500/50 via-teal-500/20 to-transparent',
+    accentHex: '#4FB26B',
   },
 ];
 
 const DEFAULT_BOSS_THEME: CompanyTheme = {
   label: 'Big Tech',
   icon: Flame,
-  borderGradient: 'from-amber-400/60 via-orange-500/45 to-fuchsia-500/50',
-  hoverBorderGradient: 'group-hover:from-amber-300 group-hover:via-orange-400 group-hover:to-fuchsia-400',
-  badgeClasses: 'bg-amber-500/15 text-amber-200 border-amber-400/45',
-  glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(251,191,36,0.38)]',
-  accentText: 'text-amber-300',
+  stripeHex: '#F1AA1C',
 };
 
 function getCompanyTheme(companyTag?: string): CompanyTheme {
@@ -236,55 +195,35 @@ function getCompanyTheme(companyTag?: string): CompanyTheme {
     return {
       label: companyTag ?? 'YouTube',
       icon: Play,
-      borderGradient: 'from-red-500/75 via-rose-500/50 to-orange-400/45',
-      hoverBorderGradient: 'group-hover:from-red-400 group-hover:via-rose-400 group-hover:to-orange-300',
-      badgeClasses: 'bg-red-500/15 text-red-200 border-red-400/45',
-      glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(239,68,68,0.42)]',
-      accentText: 'text-red-300',
+      stripeHex: '#DC3C32',
     };
   }
   if (key.includes('meta')) {
     return {
       label: companyTag ?? 'Meta',
       icon: Globe,
-      borderGradient: 'from-blue-500/75 via-indigo-500/55 to-cyan-400/45',
-      hoverBorderGradient: 'group-hover:from-blue-400 group-hover:via-indigo-400 group-hover:to-cyan-300',
-      badgeClasses: 'bg-blue-500/15 text-blue-200 border-blue-400/45',
-      glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(59,130,246,0.42)]',
-      accentText: 'text-blue-300',
+      stripeHex: '#1FBAC4',
     };
   }
   if (key.includes('whatsapp')) {
     return {
       label: companyTag ?? 'WhatsApp',
       icon: MessageSquare,
-      borderGradient: 'from-emerald-500/75 via-green-400/50 to-teal-400/45',
-      hoverBorderGradient: 'group-hover:from-emerald-400 group-hover:via-green-300 group-hover:to-teal-300',
-      badgeClasses: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/45',
-      glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(16,185,129,0.42)]',
-      accentText: 'text-emerald-300',
+      stripeHex: '#4FB26B',
     };
   }
   if (key.includes('stripe')) {
     return {
       label: companyTag ?? 'Stripe',
       icon: CreditCard,
-      borderGradient: 'from-violet-500/80 via-purple-500/55 to-indigo-400/50',
-      hoverBorderGradient: 'group-hover:from-violet-400 group-hover:via-purple-400 group-hover:to-indigo-300',
-      badgeClasses: 'bg-violet-500/15 text-violet-200 border-violet-400/45',
-      glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(139,92,246,0.45)]',
-      accentText: 'text-violet-300',
+      stripeHex: '#F1AA1C',
     };
   }
   if (key.includes('netflix')) {
     return {
       label: companyTag ?? 'Netflix',
       icon: Tv,
-      borderGradient: 'from-rose-600/80 via-red-500/55 to-amber-500/45',
-      hoverBorderGradient: 'group-hover:from-rose-500 group-hover:via-red-400 group-hover:to-amber-400',
-      badgeClasses: 'bg-rose-500/15 text-rose-200 border-rose-400/45',
-      glowShadow: 'hover:shadow-[0_0_28px_-6px_rgba(225,29,72,0.42)]',
-      accentText: 'text-rose-300',
+      stripeHex: '#E86A24',
     };
   }
   return {
@@ -346,27 +285,36 @@ const MissionCard: React.FC<MissionCardProps> = ({
 
   if (isBoss && bossTheme && BossCompanyIcon) {
     return (
-      <div
-        className={`group relative rounded-2xl p-[1.25px] bg-gradient-to-br transition-all duration-200 ${
+      <button
+        type="button"
+        onClick={() => onSelect(mission.id)}
+        className={`group relative w-full h-full text-left rounded-[4px] overflow-hidden border flex flex-col justify-between transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1AA1C] cursor-pointer ${
           isActive
-            ? 'from-cyan-300 via-sky-400 to-amber-300 shadow-[0_0_28px_-4px_rgba(34,211,238,0.45)] animate-pulse-glow'
-            : `${bossTheme.borderGradient} ${bossTheme.hoverBorderGradient} ${bossTheme.glowShadow}`
+            ? 'bg-[#1F222B] border-[#F1AA1C]'
+            : 'bg-[#1A1D24] border-[#2C303B] hover:border-[#ECE2D0] hover:bg-[#1E222B]'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => onSelect(mission.id)}
-          className="w-full h-full text-left rounded-[15px] bg-[#080d1b]/95 hover:bg-[#0c1326]/95 p-4 flex flex-col justify-between gap-3.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
-        >
-          {/* Top row: Code + Company Badge + Status */}
+        {/* Sharp 3px solid painted top company stripe */}
+        <div
+          className="h-[3px] w-full shrink-0"
+          style={{ backgroundColor: bossTheme.stripeHex }}
+          aria-hidden="true"
+        />
+
+        <div className="p-4 flex-1 flex flex-col justify-between gap-3.5 w-full">
+          {/* Top row: Code + Company Tag + Status */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-md bg-slate-900/90 text-slate-300 border border-slate-700/80">
+                <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] text-[#ECE2D0] border border-[#2C303B]">
                   {mission.code}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${bossTheme.badgeClasses}`}
+                  className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] px-2 py-0.5 rounded-[2px] bg-[#13151A] border"
+                  style={{
+                    borderColor: bossTheme.stripeHex,
+                    color: bossTheme.stripeHex,
+                  }}
                 >
                   <BossCompanyIcon className="w-3 h-3 shrink-0" />
                   <span>{bossTheme.label}</span>
@@ -375,31 +323,30 @@ const MissionCard: React.FC<MissionCardProps> = ({
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {isActive && (
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
-                    Active
+                  <span className="inline-flex items-center text-[10px] font-mono-tech font-bold uppercase tracking-[0.1em] px-2 py-0.5 rounded-[2px] bg-[#F1AA1C] text-[#111216]">
+                    ACTIVE
                   </span>
                 )}
                 {isCompleted ? (
                   <span
-                    className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                    className="inline-flex items-center gap-1 text-[10px] font-mono-tech font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-[2px] bg-[#13151A] text-[#4FB26B] border border-[#2C303B]"
                     title="Mission Cleared"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#4FB26B]" />
                     <span className="hidden sm:inline">Cleared</span>
                   </span>
                 ) : (
-                  <Circle className="w-4 h-4 text-slate-600 group-hover:text-slate-400 transition-colors" />
+                  <Circle className="w-4 h-4 text-[#474D5C] group-hover:text-[#ECE2D0] transition-colors" />
                 )}
               </div>
             </div>
 
             {/* Title & Subtitle */}
             <div>
-              <h4 className="font-display text-base font-bold text-white group-hover:text-cyan-100 transition-colors leading-snug">
+              <h4 className="font-display text-lg font-bold uppercase tracking-[0.03em] text-[#ECE2D0] leading-tight">
                 {mission.title}
               </h4>
-              <p className="mt-1 text-xs text-slate-400 leading-relaxed line-clamp-2">
+              <p className="mt-1 text-xs text-[#9BA1B2] leading-relaxed line-clamp-2">
                 {mission.subtitle}
               </p>
             </div>
@@ -407,16 +354,16 @@ const MissionCard: React.FC<MissionCardProps> = ({
             {/* Tier + Concept + Chaos Chips */}
             <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
               <span
-                className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${tierStyle.pillClasses}`}
+                className={`inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] border border-[#2C303B] ${tierStyle.textColor}`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${tierStyle.dotClass}`} />
+                <span className={`w-1.5 h-1.5 rounded-[1px] ${tierStyle.dotColor}`} />
                 {mission.tier}
               </span>
-              <span className="text-[11px] text-slate-300/90 bg-slate-800/75 border border-slate-700/60 px-2 py-0.5 rounded-md truncate max-w-[190px]">
+              <span className="text-[11px] text-[#B8BECC] bg-[#13151A] border border-[#2C303B] px-2 py-0.5 rounded-[2px] truncate max-w-[190px]">
                 {mission.conceptTitle}
               </span>
               {hasAutoChaos && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/35">
+                <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-[2px] bg-[#261618] text-[#EE7A72] border border-[#DC3C32]">
                   <Zap className="w-2.5 h-2.5 shrink-0" />
                   Live Chaos
                 </span>
@@ -425,20 +372,23 @@ const MissionCard: React.FC<MissionCardProps> = ({
           </div>
 
           {/* Footer: DDIA tag + launch cue */}
-          <div className="pt-2.5 border-t border-slate-800/90 flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-mono-tech text-slate-400">
-              <BookOpen className={`w-3.5 h-3.5 shrink-0 ${bossTheme.accentText}`} />
+          <div className="pt-2.5 border-t border-[#2C303B] flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-mono-tech text-[#8C92A3]">
+              <BookOpen
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: bossTheme.stripeHex }}
+              />
               <span className="truncate" title={mission.ddiaReference}>
                 {mission.ddiaReference}
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 group-hover:text-cyan-300 shrink-0 transition-colors">
+            <span className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#ECE2D0] group-hover:text-[#F1AA1C] shrink-0 transition-colors">
               <span>{isActive ? 'Resume' : isCompleted ? 'Replay' : 'Challenge'}</span>
-              <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
             </span>
           </div>
-        </button>
-      </div>
+        </div>
+      </button>
     );
   }
 
@@ -446,29 +396,27 @@ const MissionCard: React.FC<MissionCardProps> = ({
     <button
       type="button"
       onClick={() => onSelect(mission.id)}
-      className={`group relative w-full text-left rounded-xl p-4 flex flex-col justify-between gap-3 border backdrop-blur-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer ${
+      className={`group relative w-full text-left rounded-[4px] p-4 flex flex-col justify-between gap-3 border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1AA1C] cursor-pointer ${
         isActive
-          ? 'bg-cyan-950/35 border-cyan-400/70 shadow-[0_0_24px_-6px_rgba(34,211,238,0.45)] animate-pulse-glow'
-          : isCompleted
-            ? 'bg-slate-900/70 hover:bg-slate-900/95 border-emerald-500/30 hover:border-emerald-400/60 hover:shadow-[0_0_20px_-8px_rgba(16,185,129,0.3)]'
-            : 'bg-slate-900/55 hover:bg-slate-900/90 border-slate-800/90 hover:border-cyan-500/45 hover:shadow-[0_0_22px_-8px_rgba(56,189,248,0.28)]'
+          ? 'bg-[#1F222B] border-[#F1AA1C]'
+          : 'bg-[#1A1D24] border-[#2C303B] hover:border-[#ECE2D0] hover:bg-[#1E222B]'
       }`}
     >
       {/* Top section */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-md bg-slate-950/80 text-slate-300 border border-slate-700/80">
+            <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] text-[#ECE2D0] border border-[#2C303B]">
               {mission.code}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${tierStyle.pillClasses}`}
+              className={`inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] border border-[#2C303B] ${tierStyle.textColor}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${tierStyle.dotClass}`} />
+              <span className={`w-1.5 h-1.5 rounded-[1px] ${tierStyle.dotColor}`} />
               {mission.tier}
             </span>
             {mission.companyTag && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/35">
+              <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] text-[#1FBAC4] border border-[#2C303B]">
                 {mission.companyTag}
               </span>
             )}
@@ -476,19 +424,18 @@ const MissionCard: React.FC<MissionCardProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {isActive && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-mono-tech font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
-                Active
+              <span className="inline-flex items-center text-[10px] font-mono-tech font-bold uppercase tracking-[0.1em] px-2 py-0.5 rounded-[2px] bg-[#F1AA1C] text-[#111216]">
+                ACTIVE
               </span>
             )}
             {isCompleted ? (
               <CheckCircle2
-                className="w-4 h-4 text-emerald-400 shrink-0"
+                className="w-4 h-4 text-[#4FB26B] shrink-0"
                 aria-label="Completed"
               />
             ) : (
               <Circle
-                className="w-4 h-4 text-slate-600 group-hover:text-cyan-400/70 shrink-0 transition-colors"
+                className="w-4 h-4 text-[#474D5C] group-hover:text-[#ECE2D0] shrink-0 transition-colors"
                 aria-label="Open"
               />
             )}
@@ -496,20 +443,20 @@ const MissionCard: React.FC<MissionCardProps> = ({
         </div>
 
         <div>
-          <h4 className="font-display text-[15px] font-semibold text-slate-100 group-hover:text-white transition-colors leading-snug">
+          <h4 className="font-display text-[17px] font-bold uppercase tracking-[0.03em] text-[#ECE2D0] leading-tight">
             {mission.title}
           </h4>
-          <p className="mt-1 text-xs text-slate-400 leading-relaxed line-clamp-2">
+          <p className="mt-1 text-xs text-[#9BA1B2] leading-relaxed line-clamp-2">
             {mission.subtitle}
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] text-slate-300/90 bg-slate-800/70 border border-slate-700/60 px-2 py-0.5 rounded-md truncate max-w-[205px]">
+          <span className="text-[11px] text-[#B8BECC] bg-[#13151A] border border-[#2C303B] px-2 py-0.5 rounded-[2px] truncate max-w-[205px]">
             {mission.conceptTitle}
           </span>
           {hasAutoChaos && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-rose-500/12 text-rose-300 border border-rose-500/30">
+            <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-[2px] bg-[#261618] text-[#EE7A72] border border-[#DC3C32]">
               <Zap className="w-2.5 h-2.5 shrink-0" />
               Chaos
             </span>
@@ -518,16 +465,16 @@ const MissionCard: React.FC<MissionCardProps> = ({
       </div>
 
       {/* Footer: DDIA reference + launch arrow */}
-      <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-mono-tech text-slate-400">
-          <BookOpen className="w-3.5 h-3.5 shrink-0 text-cyan-400/80" />
+      <div className="pt-2.5 border-t border-[#2C303B] flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5 min-w-0 text-[11px] font-mono-tech text-[#8C92A3]">
+          <BookOpen className="w-3.5 h-3.5 shrink-0 text-[#F1AA1C]" />
           <span className="truncate" title={mission.ddiaReference}>
             {mission.ddiaReference}
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 group-hover:text-cyan-300 shrink-0 transition-colors">
+        <span className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#9BA1B2] group-hover:text-[#F1AA1C] shrink-0 transition-colors">
           <span>{isActive ? 'Current' : isCompleted ? 'Replay' : 'Play'}</span>
-          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
         </span>
       </div>
     </button>
@@ -550,52 +497,52 @@ const SandboxCard: React.FC<SandboxCardProps> = ({
   const tierStyle = TIER_STYLES[mission.tier];
 
   return (
-    <div
-      className={`group rounded-2xl p-[1.25px] bg-gradient-to-r transition-all duration-200 ${
+    <button
+      type="button"
+      onClick={() => onSelect(mission.id)}
+      className={`group w-full text-left rounded-[4px] overflow-hidden border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1AA1C] cursor-pointer ${
         isActive
-          ? 'from-cyan-400 via-emerald-400 to-teal-300 shadow-[0_0_28px_-4px_rgba(34,211,238,0.45)] animate-pulse-glow'
-          : 'from-emerald-500/50 via-cyan-500/40 to-indigo-500/40 hover:from-emerald-400/80 hover:via-cyan-400/75 hover:to-indigo-400/75'
+          ? 'bg-[#1F222B] border-[#F1AA1C]'
+          : 'bg-[#1A1D24] border-[#2C303B] hover:border-[#ECE2D0] hover:bg-[#1E222B]'
       }`}
     >
-      <button
-        type="button"
-        onClick={() => onSelect(mission.id)}
-        className="w-full text-left rounded-[15px] bg-[#070d1b]/95 hover:bg-[#0b1326]/95 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 cursor-pointer"
-      >
+      {/* Sharp 3px top accent band */}
+      <div className="h-[3px] w-full bg-[#4FB26B]" aria-hidden="true" />
+
+      <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-2.5 max-w-2xl">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+            <span className="font-mono-tech text-[11px] font-semibold tracking-wider px-2.5 py-0.5 rounded-[2px] bg-[#13151A] text-[#4FB26B] border border-[#2C303B]">
               {mission.code}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${tierStyle.pillClasses}`}
+              className={`inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] border border-[#2C303B] ${tierStyle.textColor}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${tierStyle.dotClass}`} />
+              <span className={`w-1.5 h-1.5 rounded-[1px] ${tierStyle.dotColor}`} />
               {mission.tier}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-tech text-slate-300 bg-slate-900/90 border border-slate-700/70 px-2.5 py-0.5 rounded-full">
-              <BookOpen className="w-3 h-3 text-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-tech text-[#B8BECC] bg-[#13151A] border border-[#2C303B] px-2.5 py-0.5 rounded-[2px]">
+              <BookOpen className="w-3 h-3 text-[#4FB26B]" />
               {mission.ddiaReference}
             </span>
             {isActive && (
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/50">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
-                Active Studio
+              <span className="inline-flex items-center text-[10px] font-mono-tech font-bold uppercase tracking-[0.1em] px-2.5 py-0.5 rounded-[2px] bg-[#F1AA1C] text-[#111216]">
+                ACTIVE
               </span>
             )}
             {isCompleted && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#13151A] text-[#4FB26B] border border-[#2C303B]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#4FB26B]" />
                 Visited
               </span>
             )}
           </div>
 
           <div>
-            <h4 className="font-display text-lg font-bold text-white group-hover:text-emerald-200 transition-colors">
+            <h4 className="font-display text-xl font-bold uppercase tracking-[0.04em] text-[#ECE2D0]">
               {mission.title}
             </h4>
-            <p className="mt-1 text-xs sm:text-sm text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs sm:text-sm text-[#9BA1B2] leading-relaxed">
               {mission.subtitle}
             </p>
           </div>
@@ -603,27 +550,27 @@ const SandboxCard: React.FC<SandboxCardProps> = ({
 
         <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start sm:items-center gap-3 shrink-0">
           <div className="flex flex-wrap gap-1.5 max-w-xs">
-            <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-800">
-              <Radio className="w-3 h-3 text-cyan-400" />
+            <span className="inline-flex items-center gap-1 font-mono-tech text-[10.5px] px-2.5 py-1 rounded-[2px] bg-[#13151A] text-[#B8BECC] border border-[#2C303B]">
+              <Radio className="w-3 h-3 text-[#1FBAC4]" />
               Custom Traffic Mix
             </span>
-            <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-800">
-              <Sparkles className="w-3 h-3 text-emerald-400" />
+            <span className="inline-flex items-center gap-1 font-mono-tech text-[10.5px] px-2.5 py-1 rounded-[2px] bg-[#13151A] text-[#B8BECC] border border-[#2C303B]">
+              <Sparkles className="w-3 h-3 text-[#4FB26B]" />
               {mission.unlockedKinds.length} Node Types
             </span>
-            <span className="inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-300 border border-slate-800">
-              <Zap className="w-3 h-3 text-amber-400" />
+            <span className="inline-flex items-center gap-1 font-mono-tech text-[10.5px] px-2.5 py-1 rounded-[2px] bg-[#13151A] text-[#B8BECC] border border-[#2C303B]">
+              <Zap className="w-3 h-3 text-[#F1AA1C]" />
               Chaos Injector
             </span>
           </div>
 
-          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 group-hover:bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 font-display text-xs font-semibold tracking-wide transition-colors shrink-0">
+          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[3px] bg-[#F1AA1C] group-hover:bg-[#F7BA3E] text-[#111216] font-display text-sm font-bold uppercase tracking-[0.06em] transition-colors shrink-0">
             <span>{isActive ? 'Return to Studio' : 'Launch Sandbox'}</span>
-            <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
           </span>
         </div>
-      </button>
-    </div>
+      </div>
+    </button>
   );
 };
 
@@ -634,12 +581,8 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
   onSelectMission,
   onClose,
 }) => {
-  const sectionRefs = useRef<Record<MissionAct, HTMLElement | null>>({
-    foundations: null,
-    scale: null,
-    'staff-boss': null,
-    sandbox: null,
-  });
+  const [selectedAct, setSelectedAct] = useState<ActFilter>('all');
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -682,59 +625,61 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
     [missions],
   );
 
+  const visibleActs = useMemo(() => {
+    if (selectedAct === 'all') return ACT_METADATA;
+    return ACT_METADATA.filter((meta) => meta.act === selectedAct);
+  }, [selectedAct]);
+
   const handleSelectMission = (missionId: string): void => {
     onSelectMission(missionId);
     onClose();
   };
 
-  const scrollToAct = (act: MissionAct): void => {
-    const element = sectionRefs.current[act];
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const handleSelectActFilter = (filter: ActFilter): void => {
+    setSelectedAct(filter);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 bg-[#02050c]/82 backdrop-blur-xl"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 bg-black/75"
       role="dialog"
       aria-modal="true"
       aria-labelledby="campaign-modal-title"
       onClick={onClose}
     >
-      {/* Full-screen dark glass modal frame */}
+      {/* Solid opaque matte ARC Raiders dossier frame */}
       <div
-        className="relative w-full max-w-7xl h-[94vh] rounded-2xl border border-slate-700/60 bg-[#060b17]/92 shadow-[0_24px_90px_-16px_rgba(0,0,0,0.9),0_0_60px_-20px_rgba(34,211,238,0.2)] flex flex-col overflow-hidden"
+        className="relative w-full max-w-7xl h-[93vh] rounded-[4px] border border-[#323643] bg-[#13151A] shadow-[0_24px_64px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
-        {/* Subtle top ambient light */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_at_top,rgba(34,211,238,0.12),rgba(99,102,241,0.06)_45%,transparent_75%)]"
-          aria-hidden="true"
-        />
+        {/* Crisp 3px ARC cassette signal stripe */}
+        <div className="h-[3px] w-full shrink-0 arc-stripes" aria-hidden="true" />
 
-        {/* Sticky Glass Header */}
-        <header className="relative z-10 shrink-0 border-b border-slate-800/90 bg-[#070d1c]/90 backdrop-blur-xl px-5 sm:px-7 py-4 sm:py-5">
+        {/* Solid Matte Header */}
+        <header className="shrink-0 border-b border-[#2C303B] bg-[#171A21] px-5 sm:px-7 py-4 sm:py-5">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             {/* Brand & Curriculum Title */}
             <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-mono-tech font-semibold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/35">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-mono-tech font-bold uppercase tracking-[0.14em] px-2 py-0.5 rounded-[2px] bg-[#1F222B] text-[#F1AA1C] border border-[#323643]">
                     <Compass className="w-3 h-3" />
-                    STRATA Campaign Roadmap
+                    STRATA Campaign Dossier
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300/90 border border-emerald-500/25">
+                  <span className="inline-flex items-center text-[10px] font-mono-tech uppercase tracking-[0.1em] px-2 py-0.5 rounded-[2px] bg-[#13151A] text-[#9BA1B2] border border-[#2C303B]">
                     Open Curriculum · Jump Anywhere
                   </span>
                 </div>
                 <h2
                   id="campaign-modal-title"
-                  className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white"
+                  className="font-display text-2xl sm:text-3xl font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                 >
                   Beginner to Staff System Design Mastery
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-400">
+                <p className="text-xs sm:text-[13px] text-[#9BA1B2]">
                   Zero locked levels. Pick any foundation drill, DDIA scaling scenario, or Big Tech Staff interview boss.
                 </p>
               </div>
@@ -743,43 +688,39 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="xl:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700/80 transition-colors cursor-pointer shrink-0"
+                className="xl:hidden inline-flex items-center justify-center w-9 h-9 rounded-[3px] bg-[#1B1E26] hover:bg-[#232732] text-[#9BA1B2] hover:text-[#ECE2D0] border border-[#323643] hover:border-[#ECE2D0] transition-colors cursor-pointer shrink-0"
                 aria-label="Close campaign roadmap"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Interview Readiness Rank Panel + Desktop Close */}
+            {/* Interview Readiness Rank Card + Desktop Close */}
             <div className="flex items-center gap-3">
-              <div className="flex-1 xl:flex-none min-w-0 sm:min-w-[380px] rounded-xl border border-slate-700/70 bg-slate-950/75 px-4 py-3">
+              <div className="flex-1 xl:flex-none min-w-0 sm:min-w-[390px] rounded-[4px] border border-[#323643] bg-[#1B1E26] px-4 py-3">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${readiness.rank.badgeClasses}`}
-                    >
+                    <div className="w-9 h-9 rounded-[3px] border border-[#323643] bg-[#13151A] text-[#F1AA1C] flex items-center justify-center shrink-0">
                       <Trophy className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[10px] font-mono-tech uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-mono-tech uppercase tracking-[0.12em] text-[#8C92A3]">
                         Interview Readiness Rank
                       </div>
-                      <div
-                        className={`font-display text-base sm:text-lg font-bold bg-gradient-to-r bg-clip-text text-transparent ${readiness.rank.gradientText}`}
-                      >
+                      <div className="font-display text-xl font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-tight">
                         {readiness.rank.label}
                       </div>
                     </div>
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div className="font-mono-tech text-sm font-bold text-slate-100 tabular-nums">
+                    <div className="font-mono-tech text-sm font-bold text-[#ECE2D0] tabular-nums">
                       {completedMissionIds.length}
-                      <span className="text-slate-500 font-normal">
+                      <span className="text-[#6B7182] font-normal">
                         /{campaignTotalCount}
                       </span>
                     </div>
-                    <div className="text-[10px] font-mono-tech text-slate-400">
+                    <div className="text-[10px] font-mono-tech uppercase tracking-wider text-[#F1AA1C]">
                       {readiness.nextRank
                         ? `${readiness.remainingForNext} to ${readiness.nextRank.shortCode}`
                         : 'Max Rank'}
@@ -787,11 +728,11 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                   </div>
                 </div>
 
-                {/* Progress bar + L3 -> L7 ladder */}
+                {/* Flat Solid Gold Progress Bar + L3 -> L7 Ladder */}
                 <div className="mt-2.5 space-y-1.5">
-                  <div className="h-1.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                  <div className="h-2 w-full rounded-[2px] bg-[#111318] border border-[#2C303B] overflow-hidden">
                     <div
-                      className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${readiness.rank.barClasses}`}
+                      className="h-full bg-[#F1AA1C] transition-all duration-300"
                       style={{ width: `${Math.max(6, readiness.progressPct)}%` }}
                     />
                   </div>
@@ -804,15 +745,15 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                           key={step.id}
                           className={`inline-flex items-center gap-1 transition-colors ${
                             current
-                              ? 'text-white font-semibold'
+                              ? 'text-[#ECE2D0] font-bold'
                               : reached
-                                ? 'text-slate-300'
-                                : 'text-slate-600'
+                                ? 'text-[#9BA1B2]'
+                                : 'text-[#555B6B]'
                           }`}
                         >
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              reached ? step.dotClasses : 'bg-slate-700'
+                            className={`w-1.5 h-1.5 rounded-[1px] ${
+                              reached ? 'bg-[#F1AA1C]' : 'bg-[#2C303B]'
                             }`}
                           />
                           {step.shortCode}
@@ -827,21 +768,42 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="hidden xl:inline-flex flex-col items-center justify-center w-11 h-11 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-700/80 transition-colors cursor-pointer shrink-0"
+                className="hidden xl:inline-flex flex-col items-center justify-center w-11 h-11 rounded-[3px] bg-[#1B1E26] hover:bg-[#232732] text-[#9BA1B2] hover:text-[#ECE2D0] border border-[#323643] hover:border-[#ECE2D0] transition-colors cursor-pointer shrink-0"
                 aria-label="Close campaign roadmap"
                 title="Close (Esc)"
               >
                 <X className="w-4 h-4" />
-                <span className="text-[9px] font-mono-tech text-slate-500 mt-0.5">ESC</span>
+                <span className="text-[9px] font-mono-tech text-[#6B7182] mt-0.5">ESC</span>
               </button>
             </div>
           </div>
 
-          {/* Quick-Jump Act Navigation Bar */}
+          {/* Act Filter Tabs */}
           <nav
-            aria-label="Campaign acts"
-            className="mt-3.5 pt-3 border-t border-slate-800/70 flex items-center gap-2 overflow-x-auto pb-0.5"
+            aria-label="Campaign act filter"
+            className="mt-4 pt-3 border-t border-[#2C303B] flex items-center gap-1.5 overflow-x-auto pb-0.5"
           >
+            <button
+              type="button"
+              onClick={() => handleSelectActFilter('all')}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] font-mono-tech text-[11px] uppercase tracking-[0.06em] border whitespace-nowrap transition-colors cursor-pointer ${
+                selectedAct === 'all'
+                  ? 'bg-[#F1AA1C] text-[#111216] border-[#F1AA1C] font-bold'
+                  : 'bg-[#1A1D24] text-[#A8AEBD] border-[#2C303B] hover:border-[#ECE2D0] hover:text-[#ECE2D0]'
+              }`}
+            >
+              <span>All Acts</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded-[2px] tabular-nums ${
+                  selectedAct === 'all'
+                    ? 'bg-[#111216]/15 text-[#111216] font-bold'
+                    : 'bg-[#13151A] text-[#8C92A3]'
+                }`}
+              >
+                {completedMissionIds.length}/{campaignTotalCount}
+              </span>
+            </button>
+
             {ACT_METADATA.map((meta) => {
               const actMissions = groupedMissions[meta.act];
               const actCompletedCount = actMissions.filter((m) =>
@@ -850,22 +812,33 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               const hasActiveInAct = actMissions.some(
                 (m) => m.id === currentMissionId,
               );
+              const isTabSelected = selectedAct === meta.act;
               const Icon = meta.icon;
 
               return (
                 <button
                   key={meta.act}
                   type="button"
-                  onClick={() => scrollToAct(meta.act)}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap transition-colors cursor-pointer ${
-                    hasActiveInAct
-                      ? 'bg-cyan-500/12 text-cyan-200 border-cyan-400/40'
-                      : 'bg-slate-900/70 hover:bg-slate-800/90 text-slate-300 border-slate-800 hover:border-slate-700'
+                  onClick={() => handleSelectActFilter(meta.act)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-[3px] font-mono-tech text-[11px] uppercase tracking-[0.06em] border whitespace-nowrap transition-colors cursor-pointer ${
+                    isTabSelected
+                      ? 'bg-[#F1AA1C] text-[#111216] border-[#F1AA1C] font-bold'
+                      : hasActiveInAct
+                        ? 'bg-[#1F222B] text-[#ECE2D0] border-[#F1AA1C]'
+                        : 'bg-[#1A1D24] text-[#A8AEBD] border-[#2C303B] hover:border-[#ECE2D0] hover:text-[#ECE2D0]'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${meta.headerAccentText}`} />
+                  <Icon
+                    className="w-3.5 h-3.5 shrink-0"
+                  />
                   <span>{meta.shortLabel}</span>
-                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-slate-950/80 text-slate-400 tabular-nums">
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-[2px] tabular-nums ${
+                      isTabSelected
+                        ? 'bg-[#111216]/15 text-[#111216] font-bold'
+                        : 'bg-[#13151A] text-[#8C92A3]'
+                    }`}
+                  >
                     {meta.act === 'sandbox'
                       ? 'Lab'
                       : `${actCompletedCount}/${actMissions.length}`}
@@ -877,8 +850,11 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
         </header>
 
         {/* Scrollable Roadmap Sections */}
-        <div className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-9">
-          {ACT_METADATA.map((meta) => {
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-8 bg-[#13151A]"
+        >
+          {visibleActs.map((meta) => {
             const actMissions = groupedMissions[meta.act];
             if (actMissions.length === 0) {
               return null;
@@ -894,55 +870,53 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
             return (
               <section
                 key={meta.act}
-                ref={(el) => {
-                  sectionRefs.current[meta.act] = el;
-                }}
                 aria-labelledby={`act-heading-${meta.act}`}
                 className={
                   isBossAct
-                    ? 'relative rounded-2xl border border-amber-500/25 bg-[radial-gradient(ellipse_at_top_right,rgba(251,191,36,0.08),rgba(139,92,246,0.06)_45%,rgba(8,13,27,0.65)_85%)] p-5 sm:p-6'
+                    ? 'rounded-[4px] border border-[#323643] bg-[#161920] p-5 sm:p-6'
                     : 'space-y-4'
                 }
               >
                 {/* Section Header */}
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 mb-4">
-                  <div className="space-y-1">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 mb-3.5">
+                  <div className="space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${meta.accentPillClasses}`}
+                        className="inline-flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.14em] px-2 py-0.5 rounded-[2px] bg-[#1B1E26] border border-[#323643]"
+                        style={{ color: meta.accentHex }}
                       >
                         <Icon className="w-3 h-3" />
                         {meta.roman}
                       </span>
-                      <span className="font-mono-tech text-[11px] text-slate-300 bg-slate-900/80 border border-slate-800 px-2 py-0.5 rounded-md">
+                      <span className="font-mono-tech text-[10.5px] uppercase tracking-wider text-[#B8BECC] bg-[#1A1D24] border border-[#2C303B] px-2 py-0.5 rounded-[2px]">
                         {meta.progressionBadge}
                       </span>
-                      <span className="font-mono-tech text-[11px] text-slate-500">
+                      <span className="font-mono-tech text-[11px] text-[#7D8394]">
                         {meta.levelRange}
                       </span>
                     </div>
                     <h3
                       id={`act-heading-${meta.act}`}
-                      className="font-display text-lg sm:text-xl font-bold text-white tracking-tight"
+                      className="font-display text-xl sm:text-2xl font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                     >
                       {meta.title}
                     </h3>
-                    <p className="text-xs text-slate-400 max-w-3xl">
+                    <p className="text-xs text-[#9BA1B2] max-w-3xl">
                       {meta.description}
                     </p>
                   </div>
 
                   {!isSandboxAct && (
                     <div className="flex items-center gap-2 shrink-0 self-start sm:self-end">
-                      <span className="font-mono-tech text-xs text-slate-400 tabular-nums">
-                        <span className="text-slate-100 font-semibold">
+                      <span className="font-mono-tech text-xs text-[#8C92A3] tabular-nums">
+                        <span className="text-[#ECE2D0] font-bold">
                           {actCompletedCount}
                         </span>
                         /{actMissions.length} cleared
                       </span>
                       {actCompletedCount === actMissions.length &&
                         actMissions.length > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono-tech font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono-tech font-bold uppercase tracking-wider px-2 py-0.5 rounded-[2px] bg-[#4FB26B] text-[#111216]">
                             <CheckCircle2 className="w-3 h-3" />
                             Act Cleared
                           </span>
@@ -951,11 +925,8 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                   )}
                 </div>
 
-                {/* Subtle gradient accent rule */}
-                <div
-                  className={`h-px w-full mb-4 bg-gradient-to-r ${meta.dividerGradient}`}
-                  aria-hidden="true"
-                />
+                {/* Crisp 1px flat grid rule */}
+                <div className="h-px w-full mb-4 bg-[#2C303B]" aria-hidden="true" />
 
                 {/* Mission Cards Grid */}
                 {isSandboxAct ? (
@@ -974,8 +945,8 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                   <div
                     className={
                       isScaleAct
-                        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4'
-                        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+                        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5'
+                        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
                     }
                   >
                     {actMissions.map((mission) => (
@@ -996,22 +967,22 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
         </div>
 
         {/* Footer Legend */}
-        <footer className="relative z-10 shrink-0 border-t border-slate-800/90 bg-[#050914]/95 px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-400">
-          <div className="flex items-center gap-4 flex-wrap">
+        <footer className="shrink-0 border-t border-[#2C303B] bg-[#171A21] px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#9BA1B2]">
+          <div className="flex items-center gap-4 flex-wrap font-mono-tech text-[10.5px] uppercase tracking-wider">
             <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#4FB26B]" />
               Cleared Mission
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-              Current Active Level
+              <span className="w-2.5 h-2.5 rounded-[1px] bg-[#F1AA1C]" />
+              Active Level
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5 text-cyan-400/80" />
+              <BookOpen className="w-3.5 h-3.5 text-[#F1AA1C]" />
               DDIA Chapter Alignment
             </span>
           </div>
-          <span className="font-mono-tech text-[10px] text-slate-500">
+          <span className="font-mono-tech text-[10.5px] text-[#7D8394]">
             {readiness.rank.tagline}
           </span>
         </footer>

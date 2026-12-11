@@ -1,10 +1,16 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Barlow', sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
 @layer base {
   :root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'Space Grotesk', 'Inter', sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --font-sans: 'Barlow', sans-serif;
+    --font-display: 'Barlow Condensed', 'Barlow', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
   }
 
   * {
@@ -18,9 +24,9 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #050811;
+    background-color: #121317;
     font-family: var(--font-sans);
-    color: #e2e8f0;
+    color: #ECE2D0;
   }
 }
 
@@ -32,34 +38,65 @@
   font-family: var(--font-mono);
 }
 
-/* Futuristic ultra-thin scrollbars */
+/* ARC Raiders 4-color retro cassette signal stripe */
+.arc-stripes {
+  background: linear-gradient(
+    90deg,
+    #1FBAC4 0%,
+    #1FBAC4 25%,
+    #F1AA1C 25%,
+    #F1AA1C 50%,
+    #E86A24 50%,
+    #E86A24 75%,
+    #DC3C32 75%,
+    #DC3C32 100%
+  );
+}
+
+/* Subtle industrial diagonal caution stripe pattern */
+.arc-hazard {
+  background-color: #1B1D24;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #1B1D24 0px,
+    #1B1D24 8px,
+    rgba(241, 170, 28, 0.16) 8px,
+    rgba(241, 170, 28, 0.16) 14px
+  );
+}
+
+/* Clean matte industrial scrollbars */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.4);
+  background: #1A1C22;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.25);
-  border-radius: 999px;
+  background: #3A3E4A;
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.5);
+  background: #F1AA1C;
 }
 
-@keyframes pulse-glow {
+@keyframes arc-border-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.25);
+    border-color: #F1AA1C;
+    outline: 1px solid rgba(241, 170, 28, 0.35);
+    outline-offset: 0px;
   }
   50% {
-    box-shadow: 0 0 18px 2px rgba(34, 211, 238, 0.45);
+    border-color: #ECE2D0;
+    outline: 2px solid #F1AA1C;
+    outline-offset: 1px;
   }
 }
 
 .animate-pulse-glow {
-  animation: pulse-glow 2.4s ease-in-out infinite;
+  animation: arc-border-pulse 2.2s ease-in-out infinite;
 }

@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useId, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { PacketKind, TrafficMix, TrafficPacket } from '../types/game';
 
@@ -33,63 +33,63 @@ const PACKET_SPECS: Readonly<Record<PacketKind, PacketLegendSpec>> = {
   read: {
     kind: 'read',
     label: 'API Read',
-    dotClass: 'bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.85)]',
-    hintClass: 'text-cyan-300/80',
+    dotClass: 'bg-[#1FBAC4]',
+    hintClass: 'text-[#1FBAC4]',
   },
   write: {
     kind: 'write',
     label: 'DB Write',
-    dotClass: 'bg-violet-400 shadow-[0_0_6px_rgba(167,139,250,0.85)]',
-    hintClass: 'text-violet-300/80',
+    dotClass: 'bg-[#E86A24]',
+    hintClass: 'text-[#E86A24]',
   },
   static: {
     kind: 'static',
     label: 'Static / Media',
     hint: 'wants CDN',
-    dotClass: 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)]',
-    hintClass: 'text-emerald-300/90',
+    dotClass: 'bg-[#4FB26B]',
+    hintClass: 'text-[#4FB26B]',
   },
   freight_truck: {
     kind: 'freight_truck',
     label: 'Large File / 4K Truck',
     hint: 'route to Chunker!',
-    dotClass: 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]',
-    hintClass: 'text-amber-300',
-    rowAccentClass: 'bg-amber-500/[0.06] border border-amber-500/15',
+    dotClass: 'bg-[#E86A24]',
+    hintClass: 'text-[#F1AA1C]',
+    rowAccentClass: 'bg-[#1D1B18] border-l-2 border-l-[#E86A24]',
   },
   chunk: {
     kind: 'chunk',
     label: 'Split File Chunks',
-    dotClass: 'bg-yellow-300 shadow-[0_0_6px_rgba(253,224,71,0.85)]',
-    hintClass: 'text-yellow-200/85',
+    dotClass: 'bg-[#F1AA1C]',
+    hintClass: 'text-[#F1AA1C]',
   },
   realtime: {
     kind: 'realtime',
     label: 'WebSocket Chat',
-    dotClass: 'bg-teal-300 shadow-[0_0_6px_rgba(45,212,191,0.9)]',
-    hintClass: 'text-teal-300/85',
+    dotClass: 'bg-[#28B8A8]',
+    hintClass: 'text-[#28B8A8]',
   },
   celebrity: {
     kind: 'celebrity',
     label: 'Celebrity Hot-Key',
-    dotClass: 'bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]',
-    hintClass: 'text-fuchsia-300/90',
+    dotClass: 'bg-[#D95574]',
+    hintClass: 'text-[#D95574]',
   },
   payment: {
     kind: 'payment',
     label: 'ACID Payment',
     hint: '0% loss!',
-    dotClass: 'bg-amber-100 shadow-[0_0_6px_rgba(254,240,138,0.95)]',
-    hintClass: 'text-yellow-200',
-    rowAccentClass: 'bg-yellow-400/[0.06] border border-yellow-400/15',
+    dotClass: 'bg-[#F1AA1C]',
+    hintClass: 'text-[#F1AA1C]',
+    rowAccentClass: 'bg-[#1F1D17] border-l-2 border-l-[#F1AA1C]',
   },
   attack: {
     kind: 'attack',
     label: 'DDoS Attack',
     hint: 'block at WAF Gateway!',
-    dotClass: 'bg-rose-500 shadow-[0_0_7px_rgba(244,63,94,0.95)]',
-    hintClass: 'text-rose-300',
-    rowAccentClass: 'bg-rose-500/[0.08] border border-rose-500/20',
+    dotClass: 'bg-[#DC3C32]',
+    hintClass: 'text-[#DC3C32]',
+    rowAccentClass: 'bg-[#22191A] border-l-2 border-l-[#DC3C32]',
   },
 };
 
@@ -132,283 +132,229 @@ function formatQps(qps: number): string {
 interface PacketGlyphProps {
   kind: PacketKind;
   compact?: boolean;
-  paymentGradientId: string;
 }
 
-const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false, paymentGradientId }) => {
-  const sizeClass = compact ? 'w-[17px] h-[14px]' : 'w-[24px] h-[19px]';
+const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind, compact = false }) => {
+  const sizeClass = compact ? 'w-[17px] h-[14px]' : 'w-[22px] h-[18px]';
 
   switch (kind) {
     case 'read':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_4px_rgba(34,211,238,0.7)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <rect
             x="6.5"
             y="4.5"
             width="11"
             height="11"
-            rx="1.8"
-            fill="#22d3ee"
-            stroke="#a5f3fc"
-            strokeWidth="1.2"
+            rx="1"
+            fill="#1FBAC4"
+            stroke="#111216"
+            strokeWidth="1.25"
           />
-          <rect x="9.5" y="7.5" width="5" height="5" rx="0.7" fill="#ecfeff" opacity="0.55" />
         </svg>
       );
 
     case 'write':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_4px_rgba(139,92,246,0.75)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <rect
             x="6.5"
             y="4.5"
             width="11"
             height="11"
-            rx="1.8"
-            fill="#8b5cf6"
-            stroke="#ddd6fe"
-            strokeWidth="1.2"
+            rx="1"
+            fill="#E86A24"
+            stroke="#111216"
+            strokeWidth="1.25"
           />
-          <rect x="9.5" y="7.5" width="5" height="5" rx="0.7" fill="#f5f3ff" opacity="0.45" />
         </svg>
       );
 
     case 'static':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_4px_rgba(16,185,129,0.75)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <polygon
-            points="12,2.5 19.5,10 12,17.5 4.5,10"
-            fill="#10b981"
-            stroke="#a7f3d0"
-            strokeWidth="1.2"
-            strokeLinejoin="round"
+            points="12,2.4 19.6,10 12,17.6 4.4,10"
+            fill="#4FB26B"
+            stroke="#111216"
+            strokeWidth="1.25"
+            strokeLinejoin="miter"
           />
-          <polygon points="12,6.2 15.8,10 12,13.8 8.2,10" fill="#d1fae5" opacity="0.5" />
         </svg>
       );
 
     case 'freight_truck':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_5px_rgba(245,158,11,0.8)]`}
-          aria-hidden="true"
-        >
-          {/* Rear cargo block */}
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+          {/* Rear orange shipping container */}
           <rect
             x="1.2"
-            y="5.8"
-            width="5.6"
-            height="7.2"
-            rx="1"
-            fill="#d97706"
-            stroke="#fde68a"
-            strokeWidth="0.9"
+            y="5.6"
+            width="5.8"
+            height="7.4"
+            rx="0.6"
+            fill="#E86A24"
+            stroke="#111216"
+            strokeWidth="1.1"
           />
-          {/* Articulation coupler 1 */}
-          <rect x="6.8" y="8.8" width="1.6" height="1.8" fill="#fbbf24" />
-          {/* Mid cargo block */}
+          {/* Coupler 1 */}
+          <rect x="7" y="8.8" width="1.4" height="2" fill="#9A9589" />
+          {/* Mid orange shipping container */}
           <rect
             x="8.4"
-            y="5.8"
-            width="5.6"
-            height="7.2"
-            rx="1"
-            fill="#f59e0b"
-            stroke="#fde68a"
-            strokeWidth="0.9"
+            y="5.6"
+            width="5.8"
+            height="7.4"
+            rx="0.6"
+            fill="#E86A24"
+            stroke="#111216"
+            strokeWidth="1.1"
           />
-          {/* Articulation coupler 2 */}
-          <rect x="14" y="8.8" width="1.6" height="1.8" fill="#fbbf24" />
-          {/* Front tractor cab */}
+          {/* Coupler 2 */}
+          <rect x="14.2" y="8.8" width="1.4" height="2" fill="#9A9589" />
+          {/* Chunky solid cream/gold cab */}
           <path
-            d="M15.6 5.4 H20.2 L22.6 8 V13 H15.6 Z"
-            fill="#fbbf24"
-            stroke="#fef3c7"
-            strokeWidth="0.9"
-            strokeLinejoin="round"
+            d="M15.6 5.2 H20.4 L22.8 8 V13 H15.6 Z"
+            fill="#ECE2D0"
+            stroke="#111216"
+            strokeWidth="1.1"
+            strokeLinejoin="miter"
           />
-          {/* Windshield glint */}
-          <polygon points="18.6,6.6 20.1,6.6 21.4,8.2 18.6,8.2" fill="#fffbeb" opacity="0.9" />
-          {/* Undercarriage wheels */}
-          <circle cx="4" cy="14.5" r="1.2" fill="#fde68a" />
-          <circle cx="11.2" cy="14.5" r="1.2" fill="#fde68a" />
-          <circle cx="19" cy="14.5" r="1.2" fill="#fef3c7" />
+          {/* Gold lower cab stripe */}
+          <rect x="16.2" y="9.8" width="6" height="2.6" fill="#F1AA1C" />
+          {/* Dark matte windshield */}
+          <polygon points="18.6,6.4 20.1,6.4 21.4,8.2 18.6,8.2" fill="#111216" />
+          {/* Solid matte wheels */}
+          <circle cx="4.1" cy="14.6" r="1.4" fill="#9A9589" stroke="#111216" strokeWidth="0.9" />
+          <circle cx="11.3" cy="14.6" r="1.4" fill="#9A9589" stroke="#111216" strokeWidth="0.9" />
+          <circle cx="19.1" cy="14.6" r="1.4" fill="#F1AA1C" stroke="#111216" strokeWidth="0.9" />
         </svg>
       );
 
     case 'chunk':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_4px_rgba(250,204,21,0.75)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <rect
-            x="4"
-            y="4.5"
-            width="4.4"
-            height="4.4"
-            rx="0.8"
-            fill="#facc15"
-            stroke="#fef9c3"
-            strokeWidth="0.8"
+            x="3.8"
+            y="4.2"
+            width="4.8"
+            height="4.8"
+            rx="0.5"
+            fill="#F1AA1C"
+            stroke="#111216"
+            strokeWidth="1.05"
           />
           <rect
             x="11.2"
-            y="3.5"
-            width="4.4"
-            height="4.4"
-            rx="0.8"
-            fill="#fbbf24"
-            stroke="#fef9c3"
-            strokeWidth="0.8"
+            y="3.2"
+            width="4.8"
+            height="4.8"
+            rx="0.5"
+            fill="#F1AA1C"
+            stroke="#111216"
+            strokeWidth="1.05"
           />
           <rect
-            x="7.6"
-            y="11"
-            width="4.4"
-            height="4.4"
-            rx="0.8"
-            fill="#eab308"
-            stroke="#fef08a"
-            strokeWidth="0.8"
+            x="7.4"
+            y="10.8"
+            width="4.8"
+            height="4.8"
+            rx="0.5"
+            fill="#F1AA1C"
+            stroke="#111216"
+            strokeWidth="1.05"
           />
           <rect
             x="15.2"
-            y="10"
-            width="4.4"
-            height="4.4"
-            rx="0.8"
-            fill="#facc15"
-            stroke="#fef9c3"
-            strokeWidth="0.8"
+            y="9.8"
+            width="4.8"
+            height="4.8"
+            rx="0.5"
+            fill="#F1AA1C"
+            stroke="#111216"
+            strokeWidth="1.05"
           />
         </svg>
       );
 
     case 'realtime':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_4px_rgba(45,212,191,0.8)]`}
-          aria-hidden="true"
-        >
-          <line
-            x1="9.8"
-            y1="10"
-            x2="14.2"
-            y2="10"
-            stroke="#99f6e4"
-            strokeWidth="1.4"
-            strokeDasharray="1.6 1"
-          />
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
+          <rect x="9.6" y="9" width="4.8" height="2" fill="#9A9589" />
           <rect
-            x="2.8"
-            y="6.2"
-            width="7.4"
-            height="7.4"
-            rx="1.3"
-            fill="#14b8a6"
-            stroke="#99f6e4"
-            strokeWidth="1.1"
+            x="2.6"
+            y="6"
+            width="7.6"
+            height="8"
+            rx="0.8"
+            fill="#28B8A8"
+            stroke="#111216"
+            strokeWidth="1.15"
           />
           <rect
             x="13.8"
-            y="6.2"
-            width="7.4"
-            height="7.4"
-            rx="1.3"
-            fill="#2dd4bf"
-            stroke="#ccfbf1"
-            strokeWidth="1.1"
+            y="6"
+            width="7.6"
+            height="8"
+            rx="0.8"
+            fill="#ECE2D0"
+            stroke="#111216"
+            strokeWidth="1.15"
           />
         </svg>
       );
 
     case 'celebrity':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_5px_rgba(232,121,249,0.85)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <polygon
-            points="12,1.4 14.2,7.6 20.6,10 14.2,12.4 12,18.6 9.8,12.4 3.4,10 9.8,7.6"
-            fill="#e879f9"
-            stroke="#fae8ff"
-            strokeWidth="0.9"
-            strokeLinejoin="round"
+            points="12,1.5 14.3,7.5 20.5,10 14.3,12.5 12,18.5 9.7,12.5 3.5,10 9.7,7.5"
+            fill="#D95574"
+            stroke="#111216"
+            strokeWidth="1.1"
+            strokeLinejoin="miter"
           />
           <rect
             x="8.2"
             y="6.2"
             width="7.6"
             height="7.6"
-            rx="1"
-            fill="#d946ef"
-            stroke="#f5d0fe"
-            strokeWidth="1"
+            rx="0.6"
+            fill="#D95574"
+            stroke="#111216"
+            strokeWidth="1.1"
           />
-          <circle cx="12" cy="10" r="1.4" fill="#ffffff" />
+          <rect x="10.8" y="8.8" width="2.4" height="2.4" fill="#ECE2D0" />
         </svg>
       );
 
     case 'payment':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_5px_rgba(253,224,71,0.85)]`}
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id={paymentGradientId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="55%" stopColor="#fef9c3" />
-              <stop offset="100%" stopColor="#facc15" />
-            </linearGradient>
-          </defs>
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <rect
-            x="6.2"
-            y="4.2"
-            width="11.6"
-            height="11.6"
-            rx="1.8"
-            fill={`url(#${paymentGradientId})`}
-            stroke="#f59e0b"
-            strokeWidth="1.4"
+            x="5.2"
+            y="3.2"
+            width="13.6"
+            height="13.6"
+            rx="1.2"
+            fill="#F1AA1C"
+            stroke="#111216"
+            strokeWidth="1.15"
           />
-          <rect x="9.5" y="7.5" width="5" height="5" rx="0.7" fill="#ffffff" />
+          <rect x="8.1" y="6.1" width="7.8" height="7.8" rx="0.5" fill="#ECE2D0" />
         </svg>
       );
 
     case 'attack':
       return (
-        <svg
-          viewBox="0 0 24 20"
-          className={`${sizeClass} shrink-0 drop-shadow-[0_0_5px_rgba(244,63,94,0.9)]`}
-          aria-hidden="true"
-        >
+        <svg viewBox="0 0 24 20" className={`${sizeClass} shrink-0`} aria-hidden="true">
           <polygon
-            points="12,1.8 19.6,16.8 12,13 4.4,16.8"
-            fill="#e11d48"
-            stroke="#fda4af"
-            strokeWidth="1.15"
+            points="12,1.8 19.6,17 12,13.2 4.4,17"
+            fill="#DC3C32"
+            stroke="#111216"
+            strokeWidth="1.25"
             strokeLinejoin="miter"
           />
-          <polygon points="12,6.2 15,12.2 12,10.7 9,12.2" fill="#ffe4e6" opacity="0.65" />
         </svg>
       );
   }
@@ -423,8 +369,6 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
 }) => {
   const [isCollapsed, setIsCollapsed] = useState<boolean>(collapsed);
   const [showAllKinds, setShowAllKinds] = useState<boolean>(false);
-  const gradientBaseId = useId();
-  const paymentGradientId = `${gradientBaseId}-payment-grad`;
 
   useEffect(() => {
     setIsCollapsed(collapsed);
@@ -453,48 +397,41 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
     return (
       <aside
         aria-label="Live traffic legend"
-        className="absolute top-3 left-3 z-20 pointer-events-auto select-none"
+        className="pointer-events-auto absolute top-3 left-3 z-20 select-none"
       >
         <button
           type="button"
           onClick={() => setIsCollapsed(false)}
           aria-expanded={false}
           aria-label="Expand traffic legend"
-          className="group flex items-center gap-2 rounded-xl border border-cyan-500/25 bg-[#070d1d]/80 px-2.5 py-1.5 backdrop-blur-md shadow-[0_8px_28px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-150 hover:border-cyan-400/50 hover:bg-[#0a1329]/90 cursor-pointer"
+          className="group flex items-center gap-2 rounded-[4px] border border-[#2D313D] bg-[#15171D] px-2.5 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.58)] transition-colors duration-100 hover:border-[#464C5E] hover:bg-[#1C1F27] cursor-pointer"
         >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              totalLivePackets > 0
-                ? 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.95)] animate-pulse'
-                : 'bg-slate-500'
+            className={`h-1.5 w-1.5 rounded-[1px] ${
+              totalLivePackets > 0 ? 'bg-[#4FB26B]' : 'bg-[#545968]'
             }`}
           />
-          <span className="font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200">
-            Traffic
+          <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9A9589] group-hover:text-[#ECE2D0]">
+            Traffic Key
           </span>
 
           {previewKinds.length > 0 && (
             <span className="flex items-center gap-0.5 pl-0.5">
               {previewKinds.map((kind) => (
-                <PacketGlyph
-                  key={kind}
-                  kind={kind}
-                  compact
-                  paymentGradientId={`${paymentGradientId}-pill`}
-                />
+                <PacketGlyph key={kind} kind={kind} compact />
               ))}
               {activeKinds.length > previewKinds.length && (
-                <span className="font-mono-tech text-[9px] text-slate-400 pl-0.5">
+                <span className="pl-0.5 font-mono-tech text-[9px] text-[#9A9589]">
                   +{activeKinds.length - previewKinds.length}
                 </span>
               )}
             </span>
           )}
 
-          <span className="font-mono-tech text-[10px] tabular-nums text-cyan-300/90 border-l border-slate-700/70 pl-1.5">
+          <span className="border-l border-[#2D313D] pl-1.5 font-mono-tech text-[10px] tabular-nums text-[#ECE2D0]">
             {totalLivePackets}
           </span>
-          <ChevronDown className="h-3.5 w-3.5 text-slate-400 transition-colors group-hover:text-cyan-300" />
+          <ChevronDown className="h-3.5 w-3.5 text-[#9A9589] transition-colors group-hover:text-[#ECE2D0]" />
         </button>
       </aside>
     );
@@ -503,39 +440,34 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
   return (
     <aside
       aria-label="Live traffic legend"
-      className="absolute top-3 left-3 z-20 w-[244px] pointer-events-auto select-none rounded-xl border border-cyan-500/20 bg-[#070d1d]/82 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.07)] overflow-hidden"
+      className="pointer-events-auto absolute top-3 left-3 z-20 w-[238px] select-none overflow-hidden rounded-[4px] border border-[#2D313D] bg-[#15171D] shadow-[0_10px_24px_rgba(0,0,0,0.62)]"
     >
-      {/* Top micro highlight bar */}
-      <div className="h-[1.5px] w-full bg-gradient-to-r from-cyan-400/60 via-sky-400/20 to-transparent" />
-
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-2.5 py-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 border-b border-[#262A35] px-2.5 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-              totalLivePackets > 0
-                ? 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.95)] animate-pulse'
-                : 'bg-slate-500'
+            className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
+              totalLivePackets > 0 ? 'bg-[#4FB26B]' : 'bg-[#545968]'
             }`}
           />
-          <span className="font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 truncate">
-            Traffic Key
+          <span className="truncate font-mono-tech text-[10px] font-semibold uppercase tracking-[0.16em] text-[#9A9589]">
+            TRAFFIC KEY
           </span>
-          <span className="font-mono-tech text-[9.5px] tabular-nums text-cyan-300/85 bg-cyan-500/10 border border-cyan-500/20 rounded px-1 py-[1px]">
-            {totalLivePackets} live
+          <span className="rounded-[2px] border border-[#2D313D] bg-[#1C1F27] px-1 py-[1px] font-mono-tech text-[9.5px] tabular-nums text-[#ECE2D0]">
+            {totalLivePackets}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
           {hasHiddenKinds && (
             <button
               type="button"
               onClick={() => setShowAllKinds((prev) => !prev)}
               aria-pressed={showAllKinds}
-              className={`rounded-md border px-1.5 py-0.5 font-mono-tech text-[9.5px] transition-colors cursor-pointer ${
+              className={`rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9.5px] transition-colors cursor-pointer ${
                 showAllKinds
-                  ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200'
-                  : 'border-slate-700/80 bg-slate-900/60 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+                  ? 'border-[#F1AA1C] bg-[#24211A] text-[#F1AA1C]'
+                  : 'border-[#2D313D] bg-[#1C1F27] text-[#9A9589] hover:border-[#464C5E] hover:text-[#ECE2D0]'
               }`}
             >
               {showAllKinds ? `Active (${activeKinds.length})` : `All ${PACKET_ORDER.length}`}
@@ -548,22 +480,22 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-expanded={true}
             aria-label="Collapse traffic legend"
             title="Collapse traffic legend"
-            className="flex h-5 w-5 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/80 hover:text-cyan-300 cursor-pointer"
+            className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9A9589] transition-colors hover:bg-[#232732] hover:text-[#ECE2D0] cursor-pointer"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Packet rows */}
-      <div className="max-h-[280px] overflow-y-auto px-2 py-1.5 space-y-0.5">
+      {/* Flat Matte Packet Rows */}
+      <div className="max-h-[280px] space-y-0.5 overflow-y-auto px-2 py-1.5">
         {visibleKinds.length === 0 ? (
-          <div className="flex items-center justify-between px-1.5 py-2 text-[11px] text-slate-400">
+          <div className="flex items-center justify-between px-1.5 py-2 text-[11px] text-[#9A9589]">
             <span>No active traffic</span>
             <button
               type="button"
               onClick={() => setShowAllKinds(true)}
-              className="font-mono-tech text-[10px] text-cyan-300 hover:text-cyan-200 underline underline-offset-2 cursor-pointer"
+              className="font-mono-tech text-[10px] text-[#F1AA1C] underline underline-offset-2 hover:text-[#ECE2D0] cursor-pointer"
             >
               Show all
             </button>
@@ -584,18 +516,18 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
               <div
                 key={kind}
                 title={tooltipText}
-                className={`flex items-center gap-2 rounded-lg px-1.5 py-1 transition-colors ${
+                className={`flex items-center gap-2 rounded-[2px] px-1.5 py-1 transition-colors ${
                   isActive
-                    ? spec.rowAccentClass ?? 'hover:bg-slate-800/45'
-                    : 'opacity-45 hover:opacity-75'
+                    ? spec.rowAccentClass ?? 'hover:bg-[#1C1F27]'
+                    : 'opacity-45 hover:opacity-80'
                 }`}
               >
                 <div className="flex w-6 shrink-0 items-center justify-center">
-                  <PacketGlyph kind={kind} paymentGradientId={paymentGradientId} />
+                  <PacketGlyph kind={kind} />
                 </div>
 
                 <div className="min-w-0 flex-1 leading-tight">
-                  <div className="truncate text-[11px] font-medium text-slate-100">
+                  <div className="truncate text-[11px] font-medium text-[#ECE2D0]">
                     {spec.label}
                   </div>
                   {spec.hint && (
@@ -609,22 +541,22 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
                   {isActive ? (
                     liveCount > 0 ? (
                       <>
-                        <span className={`h-1.5 w-1.5 rounded-full ${spec.dotClass}`} />
-                        <span className="font-mono-tech text-[10px] tabular-nums text-slate-200 min-w-[16px] text-right">
+                        <span className={`h-1.5 w-1.5 rounded-[1px] ${spec.dotClass}`} />
+                        <span className="min-w-[16px] text-right font-mono-tech text-[10px] tabular-nums text-[#ECE2D0]">
                           {liveCount}
                         </span>
                       </>
                     ) : qps > 0 ? (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-slate-400">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9A9589]">
                         {formatQps(qps)}/s
                       </span>
                     ) : (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-amber-300/65">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9A9589]">
                         0
                       </span>
                     )
                   ) : (
-                    <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-600">
+                    <span className="font-mono-tech text-[9px] uppercase tracking-wider text-[#5A5F6E]">
                       off
                     </span>
                   )}

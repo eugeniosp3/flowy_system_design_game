@@ -79,14 +79,14 @@ function formatMissionBadge(mission: MissionDefinition): string {
 function getActBadgeClasses(act: MissionAct): string {
   switch (act) {
     case 'staff-boss':
-      return 'border-amber-400/35 bg-amber-500/12 text-amber-300';
+      return 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]';
     case 'scale':
-      return 'border-indigo-400/35 bg-indigo-500/15 text-indigo-200';
+      return 'border-[#F1AA1C] bg-[#241F15] text-[#F1AA1C]';
     case 'sandbox':
-      return 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300';
+      return 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]';
     case 'foundations':
     default:
-      return 'border-cyan-400/30 bg-cyan-500/12 text-cyan-200';
+      return 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]';
   }
 }
 
@@ -218,7 +218,7 @@ export function LearningRail({
     return (
       <aside
         aria-label="Collapsed curriculum rail"
-        className="relative z-20 flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-cyan-500/15 bg-[#090F1E]/90 py-3 backdrop-blur-xl select-none"
+        className="relative z-20 flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-[#2B2F3A] bg-[#14161B] py-3 select-none"
       >
         <div className="flex flex-col items-center gap-2.5">
           <button
@@ -226,14 +226,14 @@ export function LearningRail({
             onClick={onToggleCollapse}
             title="Expand Curriculum Rail"
             aria-label="Expand Curriculum Rail"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/25 bg-cyan-500/10 text-cyan-200 transition hover:border-cyan-400/50 hover:bg-cyan-500/20 hover:text-white cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1C1F27] text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] hover:text-[#F1AA1C] cursor-pointer"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
 
           <div
             title={`${formatMissionBadge(mission)} — ${mission.title}`}
-            className={`font-mono-tech flex h-7 w-8 items-center justify-center rounded-md border text-[10px] font-bold tracking-wider ${getActBadgeClasses(mission.act)}`}
+            className={`font-mono-tech flex h-7 w-8 items-center justify-center rounded-[2px] border text-[10px] font-bold tracking-wider ${getActBadgeClasses(mission.act)}`}
           >
             {mission.code}
           </div>
@@ -243,20 +243,20 @@ export function LearningRail({
               type="button"
               onClick={onToggleCollapse}
               title={`Objectives: ${passedCount}/${totalObjectives} passing`}
-              className={`font-mono-tech tabular-nums flex w-9 flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[10px] font-semibold transition cursor-pointer ${
+              className={`font-mono-tech tabular-nums flex w-9 flex-col items-center gap-1 rounded-[3px] border px-1 py-1.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                 state.missionComplete
-                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
+                  ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
                   : allObjectivesPassed
-                    ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 animate-pulse-glow'
-                    : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-cyan-500/30'
+                    ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
+                    : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#F1AA1C]'
               }`}
             >
               {state.missionComplete ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#4FB26B]" />
               ) : (
                 <span
-                  className={`h-2 w-2 rounded-full ${
-                    allObjectivesPassed ? 'bg-cyan-400 animate-pulse' : 'bg-amber-400/80'
+                  className={`h-2 w-2 rounded-[1px] ${
+                    allObjectivesPassed ? 'bg-[#1FBAC4]' : 'bg-[#F1AA1C]'
                   }`}
                 />
               )}
@@ -273,7 +273,7 @@ export function LearningRail({
             onClick={onOpenCampaignModal}
             title={`Campaign Map (${completedMissionIds.length}/${TOTAL_CAMPAIGN_LEVELS} cleared)`}
             aria-label="Open Campaign Map"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/75 text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#C8C1B4] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
           >
             <MapIcon className="h-4 w-4" />
           </button>
@@ -283,7 +283,7 @@ export function LearningRail({
             onClick={handleOpenStaffFromCollapsed}
             title="Open Staff Interview Probes"
             aria-label="Open Staff Interview Probes"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/75 text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-200 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#C8C1B4] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
           >
             <GraduationCap className="h-4 w-4" />
           </button>
@@ -293,10 +293,10 @@ export function LearningRail({
             onClick={onToggleGhostBlueprint}
             title={showGhostBlueprint ? 'Hide Ghost Blueprint' : 'Show Ghost Blueprint'}
             aria-label="Toggle Ghost Blueprint"
-            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition cursor-pointer ${
+            className={`flex h-8 w-8 items-center justify-center rounded-[3px] border transition-colors cursor-pointer ${
               showGhostBlueprint
-                ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                : 'border-slate-800 bg-slate-900/75 text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200'
+                ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
+                : 'border-[#303542] bg-[#1C1F27] text-[#C8C1B4] hover:border-[#1FBAC4] hover:text-[#ECE2D0]'
             }`}
           >
             <Layers className="h-4 w-4" />
@@ -308,7 +308,7 @@ export function LearningRail({
               onClick={onNextMission}
               title="Continue to Next Mission"
               aria-label="Continue to Next Mission"
-              className="mt-1 flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.35)] transition hover:bg-emerald-500/30 hover:text-white cursor-pointer"
+              className="mt-1 flex h-9 w-9 items-center justify-center rounded-[3px] bg-[#F1AA1C] text-[#111216] transition-colors hover:bg-[#F5BC42] cursor-pointer"
             >
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -321,20 +321,20 @@ export function LearningRail({
   return (
     <aside
       aria-label="Mission curriculum and Staff interview rail"
-      className="relative z-20 flex h-full w-[355px] shrink-0 flex-col border-r border-cyan-500/15 bg-[#090F1E]/90 text-slate-100 backdrop-blur-xl"
+      className="relative z-20 flex h-full w-[355px] shrink-0 flex-col border-r border-[#2B2F3A] bg-[#14161B] text-[#ECE2D0]"
     >
-      {/* Top Mission Header */}
-      <header className="shrink-0 border-b border-cyan-500/15 px-3.5 pt-2.5 pb-2.5">
+      {/* Top Mission Header — Speranza Field Manual Dossier */}
+      <header className="shrink-0 border-b border-[#2B2F3A] bg-[#14161B] px-3.5 pt-2.5">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onOpenCampaignModal}
-            className="group inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/20 bg-slate-900/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 transition hover:border-cyan-400/45 hover:bg-cyan-500/10 hover:text-white cursor-pointer select-none"
+            className="group inline-flex items-center gap-1.5 rounded-[3px] border border-[#323643] bg-[#1C1F27] px-2.5 py-1 text-[11px] font-medium text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] cursor-pointer select-none"
           >
-            <MapIcon className="h-3.5 w-3.5 text-cyan-400 transition group-hover:scale-105" />
+            <MapIcon className="h-3.5 w-3.5 text-[#F1AA1C]" />
             <span>Map / {TOTAL_CAMPAIGN_LEVELS} Levels</span>
             {completedMissionIds.length > 0 && (
-              <span className="font-mono-tech tabular-nums ml-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+              <span className="font-mono-tech tabular-nums ml-0.5 rounded-[2px] bg-[#16221B] border border-[#4FB26B] px-1.5 py-0.5 text-[9.5px] font-semibold leading-none text-[#4FB26B]">
                 {completedMissionIds.length}/{TOTAL_CAMPAIGN_LEVELS}
               </span>
             )}
@@ -345,7 +345,7 @@ export function LearningRail({
             onClick={onToggleCollapse}
             title="Collapse rail to expand canvas"
             aria-label="Collapse Curriculum Rail"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800/90 bg-slate-900/70 text-slate-400 transition hover:border-cyan-500/35 hover:bg-slate-800/90 hover:text-cyan-200 cursor-pointer"
+            className="flex h-7 w-7 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1C1F27] text-[#9A958A] transition-colors hover:border-[#F1AA1C] hover:text-[#ECE2D0] cursor-pointer"
           >
             <PanelLeftClose className="h-3.5 w-3.5" />
           </button>
@@ -353,57 +353,57 @@ export function LearningRail({
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span
-            className={`font-mono-tech inline-flex items-center rounded-md border px-2 py-0.5 text-[9.5px] font-semibold tracking-wider ${getActBadgeClasses(mission.act)}`}
+            className={`font-mono-tech inline-flex items-center rounded-[2px] border px-2 py-0.5 text-[9.5px] font-bold tracking-[0.08em] ${getActBadgeClasses(mission.act)}`}
           >
             {formatMissionBadge(mission)}
           </span>
 
           {(isAlreadyCompleted || state.missionComplete) && (
-            <span className="font-mono-tech inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/12 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300">
+            <span className="font-mono-tech inline-flex items-center gap-1 rounded-[2px] border border-[#4FB26B] bg-[#16221B] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#4FB26B]">
               <Check className="h-2.5 w-2.5" />
               Cleared
             </span>
           )}
         </div>
 
-        <h1 className="font-display mt-1.5 text-[16px] font-bold leading-tight tracking-tight text-white">
+        <h1 className="font-display mt-1.5 text-[15.5px] font-bold uppercase leading-tight tracking-[0.02em] text-[#ECE2D0]">
           {mission.title}
         </h1>
-        <p className="mt-0.5 text-[11.5px] leading-snug text-slate-400">{mission.subtitle}</p>
+        <p className="mt-0.5 text-[11.5px] leading-snug text-[#9A958A]">{mission.subtitle}</p>
 
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-cyan-500/20 bg-cyan-950/35 px-2 py-0.5 text-[10px] font-medium text-cyan-300/95">
-            <BookOpen className="h-3 w-3 shrink-0 text-cyan-400" />
+          <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-[2px] border border-[#2B2F3A] bg-[#1A1D24] px-2 py-0.5 text-[10px] font-medium text-[#C8C1B4]">
+            <BookOpen className="h-3 w-3 shrink-0 text-[#1FBAC4]" />
             <span>{mission.ddiaReference}</span>
           </span>
         </div>
 
-        {/* Segmented Tab Switcher */}
+        {/* Clean Flat Underline Tab Switcher with Gold Active Indicator */}
         <div
           role="tablist"
           aria-label="Curriculum rail sections"
-          className="mt-2.5 grid grid-cols-2 gap-1 rounded-lg border border-slate-800/90 bg-slate-950/80 p-1 select-none"
+          className="mt-2.5 grid grid-cols-2 border-t border-[#262A34] -mx-3.5 px-3.5 select-none"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'mission'}
             onClick={() => setActiveTab('mission')}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer ${
+            className={`relative flex items-center justify-center gap-1.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] border-b-2 transition-colors cursor-pointer ${
               activeTab === 'mission'
-                ? 'bg-cyan-500/15 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
-                : 'text-slate-400 hover:bg-slate-900/70 hover:text-slate-200'
+                ? 'border-[#F1AA1C] text-[#ECE2D0]'
+                : 'border-transparent text-[#8C887E] hover:text-[#ECE2D0]'
             }`}
           >
             <span>Brief &amp; Tasks</span>
             {totalObjectives > 0 && (
               <span
-                className={`font-mono-tech tabular-nums rounded px-1.5 py-0.5 text-[10px] leading-none ${
+                className={`font-mono-tech tabular-nums rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
                   state.missionComplete || allObjectivesPassed
-                    ? 'bg-emerald-500/20 text-emerald-300'
+                    ? 'bg-[#16221B] text-[#4FB26B]'
                     : activeTab === 'mission'
-                      ? 'bg-cyan-400/15 text-cyan-200'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-[#262218] text-[#F1AA1C]'
+                      : 'bg-[#1C1F27] text-[#8C887E]'
                 }`}
               >
                 {passedCount}/{totalObjectives}
@@ -416,18 +416,18 @@ export function LearningRail({
             role="tab"
             aria-selected={activeTab === 'staff'}
             onClick={() => setActiveTab('staff')}
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer ${
+            className={`relative flex items-center justify-center gap-1.5 py-2 text-[11.5px] font-semibold tracking-[0.02em] border-b-2 transition-colors cursor-pointer ${
               activeTab === 'staff'
-                ? 'bg-cyan-500/15 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(34,211,238,0.3)]'
-                : 'text-slate-400 hover:bg-slate-900/70 hover:text-slate-200'
+                ? 'border-[#F1AA1C] text-[#ECE2D0]'
+                : 'border-transparent text-[#8C887E] hover:text-[#ECE2D0]'
             }`}
           >
             <span>Staff Q&amp;A</span>
             <span
-              className={`font-mono-tech tabular-nums rounded px-1.5 py-0.5 text-[10px] leading-none ${
+              className={`font-mono-tech tabular-nums rounded-[2px] px-1.5 py-0.5 text-[9.5px] font-bold leading-none ${
                 activeTab === 'staff'
-                  ? 'bg-cyan-400/15 text-cyan-200'
-                  : 'bg-slate-800 text-slate-400'
+                  ? 'bg-[#262218] text-[#F1AA1C]'
+                  : 'bg-[#1C1F27] text-[#8C887E]'
               }`}
             >
               {mission.staffProbes.length}
@@ -443,43 +443,47 @@ export function LearningRail({
       >
         {activeTab === 'mission' ? (
           <>
-            {/* Concise Concept Card + SQLBolt-Style Interview Rule Callout */}
-            <section className="rounded-xl border border-slate-800/90 bg-slate-900/50 p-2.5 space-y-2">
+            {/* Concise Concept Brief + ARC Raiders Speranza Dossier Interview Rule */}
+            <section className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-2.5 space-y-2">
               <button
                 type="button"
                 onClick={() => setConceptExpanded((prev) => !prev)}
                 aria-expanded={conceptExpanded}
-                title={conceptExpanded ? 'Collapse concept brief to focus on tasks' : 'Expand concept brief'}
+                title={
+                  conceptExpanded
+                    ? 'Collapse concept brief to focus on tasks'
+                    : 'Expand concept brief'
+                }
                 className="flex w-full items-center justify-between gap-2 text-left cursor-pointer group"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Cpu className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-                  <h2 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.1em] text-cyan-300 truncate">
+                  <Cpu className="h-3.5 w-3.5 shrink-0 text-[#1FBAC4]" />
+                  <h2 className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em] text-[#ECE2D0] truncate">
                     {mission.conceptTitle}
                   </h2>
                 </div>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-cyan-300 ${
+                  className={`h-3.5 w-3.5 shrink-0 text-[#8C887E] transition-transform duration-200 group-hover:text-[#F1AA1C] ${
                     conceptExpanded ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
               {conceptExpanded && (
-                <p className="text-[11.5px] leading-snug text-slate-200/95">
+                <p className="text-[11.5px] leading-snug text-[#C8C1B4]">
                   {mission.conceptBrief}
                 </p>
               )}
 
-              {/* SQLBolt-inspired highlighted Interview Rule box (always visible) */}
-              <div className="rounded-lg border border-cyan-400/25 border-l-2 border-l-cyan-400 bg-cyan-950/35 px-2.5 py-2 shadow-[inset_0_1px_0_rgba(34,211,238,0.08)]">
-                <div className="flex items-center gap-1.5 text-cyan-300">
+              {/* Warm Dark-Sand Field Manual Inset — Interview Rule (always visible) */}
+              <div className="rounded-[2px] border border-[#353023] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] px-2.5 py-2">
+                <div className="flex items-center gap-1.5 text-[#F1AA1C]">
                   <Terminal className="h-3 w-3 shrink-0" />
                   <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em]">
                     Interview Rule
                   </span>
                 </div>
-                <p className="mt-0.5 text-[11.5px] font-medium leading-snug text-cyan-50">
+                <p className="mt-0.5 text-[11.5px] font-medium leading-snug text-[#ECE2D0]">
                   {mission.interviewRule}
                 </p>
               </div>
@@ -488,15 +492,15 @@ export function LearningRail({
             {/* Live Objective Checklist */}
             <section className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <h2 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                <h2 className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C887E]">
                   Live Objectives
                 </h2>
                 {totalObjectives > 0 && (
                   <span
-                    className={`font-mono-tech tabular-nums rounded-full border px-2 py-0.5 text-[9.5px] font-semibold ${
+                    className={`font-mono-tech tabular-nums rounded-[2px] border px-2 py-0.5 text-[9.5px] font-bold ${
                       allObjectivesPassed || state.missionComplete
-                        ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
-                        : 'border-amber-400/25 bg-amber-500/10 text-amber-300'
+                        ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
+                        : 'border-[#323643] bg-[#1C1F27] text-[#C8C1B4]'
                     }`}
                   >
                     {passedCount} / {totalObjectives} PASS
@@ -505,14 +509,14 @@ export function LearningRail({
               </div>
 
               {mission.sqlBoltChecklistTip && (
-                <div className="flex items-start gap-1.5 rounded-lg border border-slate-800/80 bg-slate-950/55 px-2.5 py-1.5 text-[10.5px] leading-snug text-slate-400">
-                  <Compass className="mt-0.5 h-3 w-3 shrink-0 text-cyan-400/80" />
+                <div className="flex items-start gap-1.5 rounded-[3px] border border-[#2A2E38] bg-[#181B21] px-2.5 py-1.5 text-[10.5px] leading-snug text-[#9A958A]">
+                  <Compass className="mt-0.5 h-3 w-3 shrink-0 text-[#1FBAC4]" />
                   <span>{mission.sqlBoltChecklistTip}</span>
                 </div>
               )}
 
               {totalObjectives === 0 ? (
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/15 p-3 text-[12px] leading-relaxed text-slate-300">
+                <div className="rounded-[3px] border border-[#2A2E38] border-l-[3px] border-l-[#4FB26B] bg-[#1A1D24] p-3 text-[12px] leading-relaxed text-[#C8C1B4]">
                   Open-ended architecture lab. Sculpt traffic mixes, inject chaos faults, and
                   compare cloud providers freely.
                 </div>
@@ -521,54 +525,48 @@ export function LearningRail({
                   {evaluatedObjectives.map((objective) => (
                     <li
                       key={objective.id}
-                      className={`rounded-xl border p-2 transition-colors ${
-                        objective.passed
-                          ? 'border-emerald-500/30 bg-emerald-950/20'
-                          : 'border-slate-800/90 bg-slate-900/45'
+                      className={`rounded-[3px] border border-[#2A2E38] bg-[#1A1D24] p-2 transition-colors ${
+                        objective.passed ? 'border-l-[3px] border-l-[#4FB26B]' : ''
                       }`}
                     >
                       <div className="flex items-start gap-2">
                         <div className="mt-0.5 shrink-0">
                           {objective.passed ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 drop-shadow-[0_0_6px_rgba(52,211,153,0.45)]" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-[#4FB26B]" />
                           ) : (
-                            <Circle className="h-3.5 w-3.5 text-amber-400/75" />
+                            <Circle className="h-3.5 w-3.5 text-[#6E7382]" />
                           )}
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div
-                            className={`text-[12px] font-semibold leading-snug ${
-                              objective.passed ? 'text-emerald-200' : 'text-slate-100'
-                            }`}
-                          >
+                          <div className="text-[12px] font-semibold leading-snug text-[#ECE2D0]">
                             {objective.label}
                           </div>
-                          <p className="mt-0.5 text-[10.5px] leading-snug text-slate-400">
+                          <p className="mt-0.5 text-[10.5px] leading-snug text-[#9A958A]">
                             {objective.detail}
                           </p>
 
-                          <div className="font-mono-tech tabular-nums mt-1.5 flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/75 px-2 py-0.5 text-[10px]">
+                          <div className="font-mono-tech tabular-nums mt-1.5 flex items-center justify-between gap-2 rounded-[2px] border border-[#262A34] bg-[#121419] px-2 py-0.5 text-[10px]">
                             <span className="truncate">
-                              <span className="mr-1 text-[9px] uppercase text-slate-500">
+                              <span className="mr-1 text-[9px] uppercase text-[#78756D]">
                                 Now
                               </span>
                               <span
                                 className={
                                   objective.passed
-                                    ? 'font-semibold text-emerald-300'
-                                    : 'font-semibold text-amber-300'
+                                    ? 'font-semibold text-[#4FB26B]'
+                                    : 'font-semibold text-[#F1AA1C]'
                                 }
                               >
                                 {objective.currentText}
                               </span>
                             </span>
-                            <span className="shrink-0 text-slate-600">/</span>
+                            <span className="shrink-0 text-[#454A58]">/</span>
                             <span className="truncate text-right">
-                              <span className="mr-1 text-[9px] uppercase text-slate-500">
+                              <span className="mr-1 text-[9px] uppercase text-[#78756D]">
                                 Goal
                               </span>
-                              <span className="text-slate-300">{objective.targetText}</span>
+                              <span className="text-[#C8C1B4]">{objective.targetText}</span>
                             </span>
                           </div>
                         </div>
@@ -583,12 +581,12 @@ export function LearningRail({
             {revealedHintCount > 0 && totalHints > 0 && (
               <section
                 ref={hintsPanelRef}
-                className="rounded-xl border border-amber-400/25 bg-amber-950/20 p-3 space-y-2"
+                className="rounded-[3px] border border-[#363124] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] p-2.5 space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-amber-300">
+                  <div className="flex items-center gap-1.5 text-[#F1AA1C]">
                     <Lightbulb className="h-3.5 w-3.5" />
-                    <span className="font-mono-tech text-[10.5px] font-semibold uppercase tracking-[0.1em]">
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em]">
                       Architect Hints ({revealedHintCount}/{totalHints})
                     </span>
                   </div>
@@ -597,19 +595,19 @@ export function LearningRail({
                     onClick={() => setRevealedHintCount(0)}
                     title="Hide hints"
                     aria-label="Hide hints"
-                    className="flex h-5 w-5 items-center justify-center rounded text-slate-400 transition hover:bg-slate-800/80 hover:text-slate-200 cursor-pointer"
+                    className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9A958A] transition-colors hover:bg-[#2B271D] hover:text-[#ECE2D0] cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
-                <ol className="space-y-2">
+                <ol className="space-y-1.5">
                   {mission.hints.slice(0, revealedHintCount).map((hint, index) => (
                     <li
                       key={`${mission.id}-hint-${index}`}
-                      className="flex items-start gap-2 rounded-lg border border-amber-400/15 bg-slate-950/60 p-2 text-[11.5px] leading-relaxed text-amber-50/95"
+                      className="flex items-start gap-2 rounded-[2px] border border-[#2F2B21] bg-[#14161B] p-2 text-[11.5px] leading-relaxed text-[#ECE2D0]"
                     >
-                      <span className="font-mono-tech tabular-nums mt-0.5 shrink-0 rounded bg-amber-400/15 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-300">
+                      <span className="font-mono-tech tabular-nums mt-0.5 shrink-0 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 text-[9.5px] font-bold text-[#111216]">
                         {String(index + 1).padStart(2, '0')}
                       </span>
                       <span>{hint}</span>
@@ -625,8 +623,8 @@ export function LearningRail({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <GraduationCap className="h-3.5 w-3.5 text-cyan-400" />
-                  <h2 className="font-mono-tech text-[10.5px] font-semibold uppercase tracking-[0.11em] text-slate-300">
+                  <GraduationCap className="h-3.5 w-3.5 text-[#F1AA1C]" />
+                  <h2 className="font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.11em] text-[#ECE2D0]">
                     Staff Probes · Rehearsal
                   </h2>
                 </div>
@@ -635,19 +633,19 @@ export function LearningRail({
                   <button
                     type="button"
                     onClick={handleToggleAllProbes}
-                    className="font-mono-tech text-[10px] font-medium text-cyan-300/90 transition hover:text-cyan-200 cursor-pointer select-none"
+                    className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.06em] text-[#F1AA1C] transition-colors hover:text-[#F5BC42] cursor-pointer select-none"
                   >
                     {allProbesExpanded ? 'Collapse all' : 'Reveal all'}
                   </button>
                 )}
               </div>
 
-              <p className="text-[11.5px] leading-snug text-slate-400">
+              <p className="text-[11.5px] leading-snug text-[#9A958A]">
                 Rehearse your Staff-level answer aloud before expanding each probe card.
               </p>
 
               {mission.staffProbes.length === 0 ? (
-                <div className="rounded-xl border border-slate-800/90 bg-slate-900/45 p-3 text-[12px] text-slate-400">
+                <div className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-3 text-[12px] text-[#9A958A]">
                   No interview probes attached to this sandbox session.
                 </div>
               ) : (
@@ -657,54 +655,54 @@ export function LearningRail({
                     return (
                       <div
                         key={`${mission.id}-probe-${index}`}
-                        className={`overflow-hidden rounded-xl border transition-colors ${
+                        className={`overflow-hidden rounded-[3px] border bg-[#1A1D24] transition-colors ${
                           isOpen
-                            ? 'border-cyan-400/35 bg-slate-900/75'
-                            : 'border-slate-800/90 bg-slate-900/45 hover:border-cyan-500/30'
+                            ? 'border-[#3B404E] border-l-[3px] border-l-[#F1AA1C]'
+                            : 'border-[#2B2F3A] hover:border-[#3F4554]'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => handleToggleProbe(index)}
                           aria-expanded={isOpen}
-                          className="w-full p-3 text-left transition cursor-pointer"
+                          className="w-full p-3 text-left transition-colors cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-mono-tech tabular-nums rounded bg-slate-800/90 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                              <span className="font-mono-tech tabular-nums rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 text-[10px] font-bold text-[#111216]">
                                 Q{index + 1}
                               </span>
-                              <span className="font-mono-tech rounded border border-indigo-400/25 bg-indigo-500/12 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200">
+                              <span className="font-mono-tech rounded-[2px] border border-[#323643] bg-[#14161B] px-1.5 py-0.5 text-[10px] font-medium text-[#1FBAC4]">
                                 {probe.ddiaTag}
                               </span>
                             </div>
                             <ChevronDown
-                              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-                                isOpen ? 'rotate-180 text-cyan-300' : ''
+                              className={`h-4 w-4 shrink-0 text-[#8C887E] transition-transform duration-200 ${
+                                isOpen ? 'rotate-180 text-[#F1AA1C]' : ''
                               }`}
                             />
                           </div>
 
-                          <p className="mt-2 text-[12.5px] font-medium leading-snug text-slate-100">
+                          <p className="mt-2 text-[12.5px] font-medium leading-snug text-[#ECE2D0]">
                             {probe.question}
                           </p>
 
                           {!isOpen && (
-                            <span className="mt-1.5 inline-block text-[10.5px] font-medium text-cyan-400/80">
+                            <span className="mt-1.5 inline-block font-mono-tech text-[10px] font-semibold uppercase tracking-[0.06em] text-[#F1AA1C]">
                               Reveal Staff model answer
                             </span>
                           )}
                         </button>
 
                         {isOpen && (
-                          <div className="border-t border-cyan-500/15 bg-slate-950/60 px-3 pt-2.5 pb-3">
-                            <div className="flex items-center gap-1.5 text-emerald-300">
+                          <div className="border-t border-[#2B2F3A] bg-[#14161B] px-3 pt-2.5 pb-3">
+                            <div className="flex items-center gap-1.5 text-[#4FB26B]">
                               <Award className="h-3.5 w-3.5 shrink-0" />
-                              <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.11em]">
+                              <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.11em]">
                                 Staff Model Answer
                               </span>
                             </div>
-                            <p className="mt-1.5 border-l-2 border-emerald-400/35 pl-2.5 text-[12px] leading-relaxed text-slate-200">
+                            <p className="mt-1.5 border-l-2 border-[#4FB26B] pl-2.5 text-[12px] leading-relaxed text-[#C8C1B4]">
                               {probe.staffAnswer}
                             </p>
                           </div>
@@ -718,20 +716,17 @@ export function LearningRail({
 
             {/* Active Cloud Stack Philosophy Summary */}
             {activeCloud && (
-              <section className="rounded-xl border border-cyan-500/20 bg-slate-950/75 p-3.5 space-y-2.5">
+              <section className="rounded-[3px] border border-[#2B2F3A] bg-[#1A1D24] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Cloud className="h-3.5 w-3.5 text-cyan-400" />
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.11em] text-slate-400">
+                    <Cloud className="h-3.5 w-3.5 text-[#1FBAC4]" />
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.11em] text-[#8C887E]">
                       Active Cloud Stack
                     </span>
                   </div>
-                  <span
-                    className="font-mono-tech inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900/90 px-2 py-0.5 text-[10.5px] font-semibold text-white"
-                    style={{ borderColor: `${activeCloud.accentHex}55` }}
-                  >
+                  <span className="font-mono-tech inline-flex items-center gap-1.5 rounded-[2px] border border-[#323643] bg-[#14161B] px-2 py-0.5 text-[10.5px] font-bold text-[#ECE2D0]">
                     <span
-                      className="h-2 w-2 rounded-full"
+                      className="h-2 w-2 rounded-[1px]"
                       style={{ backgroundColor: activeCloud.accentHex }}
                     />
                     {activeCloud.shortName}
@@ -739,10 +734,10 @@ export function LearningRail({
                 </div>
 
                 <div>
-                  <h3 className="font-display text-[13.5px] font-semibold text-white">
+                  <h3 className="font-display text-[13.5px] font-bold uppercase tracking-[0.02em] text-[#ECE2D0]">
                     {activeCloud.name}
                   </h3>
-                  <p className="mt-1 text-[12px] leading-relaxed text-slate-300">
+                  <p className="mt-1 text-[12px] leading-relaxed text-[#C8C1B4]">
                     {activeCloud.philosophy}
                   </p>
                 </div>
@@ -752,9 +747,9 @@ export function LearningRail({
                     {activeCloud.strengths.map((strength) => (
                       <li
                         key={strength}
-                        className="flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-200/90"
+                        className="flex items-start gap-1.5 text-[11.5px] leading-snug text-[#ECE2D0]"
                       >
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-emerald-400" />
+                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#4FB26B]" />
                         <span>{strength}</span>
                       </li>
                     ))}
@@ -762,10 +757,10 @@ export function LearningRail({
                 )}
 
                 {activeCloud.caveat && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-400/20 bg-amber-950/20 px-2.5 py-2 text-[11px] leading-snug text-amber-100/90">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <div className="flex items-start gap-2 rounded-[2px] border border-[#353023] border-l-[3px] border-l-[#F1AA1C] bg-[#1F1D18] px-2.5 py-2 text-[11px] leading-snug text-[#ECE2D0]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
                     <span>
-                      <strong className="font-semibold text-amber-300">Trade-off: </strong>
+                      <strong className="font-semibold text-[#F1AA1C]">Trade-off: </strong>
                       {activeCloud.caveat}
                     </span>
                   </div>
@@ -778,28 +773,28 @@ export function LearningRail({
 
       {/* Pinned Stability Sustain Progress Bar & Mission Complete CTA (never pauses canvas) */}
       {state.missionComplete ? (
-        <div className="shrink-0 border-t border-emerald-400/30 bg-gradient-to-r from-emerald-950/80 via-teal-950/70 to-cyan-950/75 px-3.5 py-3">
+        <div className="shrink-0 border-t border-[#4FB26B] bg-[#161F1A] px-3.5 py-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-emerald-300">
+            <div className="flex items-center gap-1.5 text-[#4FB26B]">
               <Trophy className="h-4 w-4 shrink-0" />
-              <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider">
+              <span className="font-mono-tech text-[11px] font-bold uppercase tracking-[0.08em]">
                 SLA Verified · Cleared
               </span>
             </div>
-            <span className="font-mono-tech tabular-nums text-[10.5px] font-semibold text-emerald-300">
+            <span className="font-mono-tech tabular-nums text-[10.5px] font-bold text-[#4FB26B]">
               100%
             </span>
           </div>
 
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/80">
-            <div className="h-full w-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-300 shadow-[0_0_12px_rgba(52,211,153,0.7)]" />
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] border border-[#2A2E38] bg-[#101216]">
+            <div className="h-full w-full bg-[#4FB26B]" />
           </div>
 
           {hasNextMission ? (
             <button
               type="button"
               onClick={onNextMission}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-300/50 bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-2 text-[12.5px] font-bold text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.4)] transition hover:brightness-110 active:scale-[0.99] cursor-pointer select-none"
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#F1AA1C] px-3 py-2 text-[12.5px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer select-none"
             >
               <span>Continue to Next Mission</span>
               <ArrowRight className="h-4 w-4" />
@@ -808,7 +803,7 @@ export function LearningRail({
             <button
               type="button"
               onClick={onOpenCampaignModal}
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-3 py-2 text-[12px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 cursor-pointer select-none"
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[3px] bg-[#F1AA1C] px-3 py-2 text-[12px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] cursor-pointer select-none"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Campaign Complete · Open Map</span>
@@ -816,22 +811,22 @@ export function LearningRail({
           )}
         </div>
       ) : allObjectivesPassed && mission.sustainSeconds > 0 ? (
-        <div className="shrink-0 border-t border-cyan-400/30 bg-cyan-950/40 px-3.5 py-2.5">
+        <div className="shrink-0 border-t border-[#1FBAC4] bg-[#151D21] px-3.5 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_rgba(34,211,238,0.85)]" />
-              <span className="font-mono-tech text-[11px] font-semibold text-cyan-200">
+              <span className="h-2 w-2 rounded-[1px] bg-[#1FBAC4]" />
+              <span className="font-mono-tech text-[11px] font-bold uppercase tracking-[0.06em] text-[#ECE2D0]">
                 Sustaining SLA:
               </span>
             </div>
-            <span className="font-mono-tech tabular-nums text-[11.5px] font-bold text-emerald-300">
+            <span className="font-mono-tech tabular-nums text-[11.5px] font-bold text-[#1FBAC4]">
               {clampedSustainSec.toFixed(1)}s / {mission.sustainSeconds.toFixed(1)}s
             </span>
           </div>
 
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full border border-cyan-400/25 bg-slate-950/90">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-[2px] border border-[#2A2E38] bg-[#101216]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-teal-300 to-emerald-400 shadow-[0_0_12px_rgba(34,211,238,0.75)] transition-all duration-150"
+              className="h-full bg-[#1FBAC4] transition-all duration-150"
               style={{ width: `${sustainPercent}%` }}
             />
           </div>
@@ -839,9 +834,9 @@ export function LearningRail({
       ) : (
         mission.sustainSeconds > 0 &&
         totalObjectives > 0 && (
-          <div className="font-mono-tech tabular-nums shrink-0 flex items-center justify-between border-t border-slate-800/80 bg-slate-950/55 px-4 py-1.5 text-[10.5px] text-slate-400">
+          <div className="font-mono-tech tabular-nums shrink-0 flex items-center justify-between border-t border-[#2B2F3A] bg-[#111318] px-3.5 py-1.5 text-[10.5px] text-[#8C887E]">
             <span>Hold all objectives for {mission.sustainSeconds.toFixed(1)}s to certify</span>
-            <span className="text-slate-300">
+            <span className="font-semibold text-[#ECE2D0]">
               {passedCount}/{totalObjectives}
             </span>
           </div>
@@ -849,7 +844,7 @@ export function LearningRail({
       )}
 
       {/* Non-Punitive Hint, Ghost Blueprint, Auto-Build & Reset Controls */}
-      <footer className="shrink-0 border-t border-cyan-500/15 bg-[#070C18]/95 px-3.5 py-2.5 space-y-2 select-none">
+      <footer className="shrink-0 border-t border-[#2B2F3A] bg-[#111318] px-3.5 py-2.5 space-y-2 select-none">
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -862,10 +857,10 @@ export function LearningRail({
                   ? 'All hints revealed — click to hide'
                   : `Reveal hint ${revealedHintCount + 1} of ${totalHints}`
             }
-            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`flex items-center justify-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
               revealedHintCount > 0
-                ? 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/20'
-                : 'border-slate-700/90 bg-slate-900/85 text-slate-200 hover:border-amber-400/40 hover:text-amber-200'
+                ? 'border-[#F1AA1C] bg-[#241F15] text-[#F1AA1C] hover:bg-[#2C261A]'
+                : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#F1AA1C] hover:text-[#F1AA1C]'
             }`}
           >
             <Lightbulb className="h-3.5 w-3.5 shrink-0" />
@@ -877,18 +872,18 @@ export function LearningRail({
           <button
             type="button"
             onClick={onToggleGhostBlueprint}
-            title="Project translucent Staff solution wireframe onto the 2.5D city floor"
+            title="Project Staff solution wireframe onto the 2.5D city floor"
             aria-pressed={showGhostBlueprint}
-            className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer ${
               showGhostBlueprint
-                ? 'border-cyan-400/55 bg-cyan-500/20 text-cyan-100 shadow-[0_0_14px_rgba(34,211,238,0.25)]'
-                : 'border-slate-700/90 bg-slate-900/85 text-slate-200 hover:border-cyan-400/45 hover:text-cyan-200'
+                ? 'border-[#1FBAC4] bg-[#152328] text-[#1FBAC4]'
+                : 'border-[#303542] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#1FBAC4] hover:text-[#1FBAC4]'
             }`}
           >
             <Layers className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Ghost Blueprint</span>
             {showGhostBlueprint && (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-300 animate-pulse" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-[#1FBAC4]" />
             )}
           </button>
         </div>
@@ -898,9 +893,9 @@ export function LearningRail({
             type="button"
             onClick={onApplyBlueprint}
             title="Deploy the Staff reference architecture immediately and watch it handle live traffic"
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-indigo-400/35 bg-indigo-500/15 px-3 py-1.5 text-[11.5px] font-semibold text-indigo-100 transition hover:border-indigo-300/55 hover:bg-indigo-500/25 hover:text-white cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-[3px] bg-[#F1AA1C] px-3 py-1.5 text-[11.5px] font-bold text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer"
           >
-            <Wand2 className="h-3.5 w-3.5 shrink-0 text-indigo-300" />
+            <Wand2 className="h-3.5 w-3.5 shrink-0 text-[#111216]" />
             <span>Auto-Build Solution</span>
           </button>
 
@@ -909,7 +904,7 @@ export function LearningRail({
             onClick={onResetMission}
             title="Reset Map"
             aria-label="Reset Map"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700/90 bg-slate-900/85 text-slate-300 transition hover:border-rose-400/45 hover:bg-rose-500/15 hover:text-rose-200 cursor-pointer"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-[#303542] bg-[#1C1F27] text-[#ECE2D0] transition-colors hover:border-[#D9534F] hover:bg-[#26191A] hover:text-[#E87A76] cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>

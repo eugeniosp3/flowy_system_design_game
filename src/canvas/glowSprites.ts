@@ -1,6 +1,7 @@
 const SPRITE_SIZE = 64;
 
 const spriteCache = new Map<string, HTMLCanvasElement>();
+let shadowSpriteCache: HTMLCanvasElement | null = null;
 
 interface RgbColor {
   r: number;
@@ -25,13 +26,13 @@ function parseHexColor(hex: string): RgbColor {
       return { r, g, b };
     }
   }
-  // Fallback to signature electric cyan
-  return { r: 34, g: 211, b: 238 };
+  // Fallback to matte warm slate
+  return { r: 31, g: 186, b: 196 };
 }
 
 /**
- * Returns a cached 64x64 pre-rendered radial neon glow sprite for a given hex color.
- * Never invokes ctx.shadowBlur so additive blooms run smoothly at 60fps.
+ * Returns a cached 64x64 subtle matte tint disc sprite for a given hex color.
+ * Uses clean non-additive matte falloff (no neon bloom core, no shadowBlur).
  */
 export function getGlowSprite(color: string): HTMLCanvasElement | null {
   if (typeof document === 'undefined') {
@@ -54,16 +55,10 @@ export function getGlowSprite(color: string): HTMLCanvasElement | null {
   }
 
   const { r, g, b } = parseHexColor(key);
-  const coreR = Math.min(255, Math.round(r + (255 - r) * 0.45));
-  const coreG = Math.min(255, Math.round(g + (255 - g) * 0.45));
-  const coreB = Math.min(255, Math.round(b + (255 - b) * 0.45));
-
   const half = SPRITE_SIZE * 0.5;
   const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  grad.addColorStop(0.0, `rgba(${coreR}, ${coreG}, ${coreB}, 0.98)`);
-  grad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.72)`);
-  grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.28)`);
-  grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, 0.08)`);
+  grad.addColorStop(0.0, `rgba(${r}, ${g}, ${b}, 0.28)`);
+  grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.12)`);
   grad.addColorStop(1.0, `rgba(${r}, ${g}, ${b}, 0)`);
 
   ctx.fillStyle = grad;
@@ -74,7 +69,42 @@ export function getGlowSprite(color: string): HTMLCanvasElement | null {
 }
 
 /**
- * Stamps a cached radial neon glow sprite at (x, y) using fast additive blending.
+ * Returns a cached soft dark matte ambient occlusion shadow sprite.
+ */
+function getShadowSprite(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') {
+    return null;
+  }
+  if (shadowSpriteCache) {
+    return shadowSpriteCache;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = SPRITE_SIZE;
+  canvas.height = SPRITE_SIZE;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return null;
+  }
+
+  const half = SPRITE_SIZE * 0.5;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, 'rgba(7, 8, 11, 0.85)');
+  grad.addColorStop(0.52, 'rgba(7, 8, 11, 0.42)');
+  grad.addColorStop(0.82, 'rgba(7, 8, 11, 0.12)');
+  grad.addColorStop(1.0, 'rgba(7, 8, 11, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+
+  shadowSpriteCache = canvas;
+  return canvas;
+}
+
+/**
+ * Stamps a subtle matte radial highlight using standard source-over blending (no additive neon bloom).
+ * Preserved for backwards compatibility.
  */
 export function drawGlow(
   ctx: CanvasRenderingContext2D,
@@ -92,19 +122,15 @@ export function drawGlow(
     return;
   }
 
-  const prevOp = ctx.globalCompositeOperation;
   const prevAlpha = ctx.globalAlpha;
-
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.45));
   ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
-
   ctx.globalAlpha = prevAlpha;
-  ctx.globalCompositeOperation = prevOp;
 }
 
 /**
- * Stamps an elliptical isometric floor glow (e.g. rx, ry = rx * 0.5) using the same cached sprite.
+ * Stamps a subtle matte elliptical tile highlight using standard source-over blending (no neon bloom).
+ * Preserved for backwards compatibility.
  */
 export function drawIsoFloorGlow(
   ctx: CanvasRenderingContext2D,
@@ -123,17 +149,38 @@ export function drawIsoFloorGlow(
     return;
   }
 
-  const prevOp = ctx.globalCompositeOperation;
   const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.45));
+  ctx.drawImage(sprite, x - rx, y - ry, rx * 2, ry * 2);
+  ctx.globalAlpha = prevAlpha;
+}
 
-  ctx.globalCompositeOperation = 'lighter';
+/**
+ * Stamps a grounded soft dark ambient occlusion shadow beneath slabs and heavy industrial hardware.
+ */
+export function drawMatteShadow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  alpha = 0.45,
+): void {
+  if (alpha <= 0.005 || rx <= 0.5 || ry <= 0.5) {
+    return;
+  }
+  const sprite = getShadowSprite();
+  if (!sprite) {
+    return;
+  }
+
+  const prevAlpha = ctx.globalAlpha;
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
   ctx.drawImage(sprite, x - rx, y - ry, rx * 2, ry * 2);
-
   ctx.globalAlpha = prevAlpha;
-  ctx.globalCompositeOperation = prevOp;
 }
 
 export function clearGlowCache(): void {
   spriteCache.clear();
+  shadowSpriteCache = null;
 }

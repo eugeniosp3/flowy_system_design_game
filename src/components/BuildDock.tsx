@@ -166,12 +166,12 @@ export function BuildDock({
       ref={dockRef}
       className="pointer-events-auto absolute bottom-3 left-1/2 z-30 max-w-[calc(100%-1.5rem)] -translate-x-1/2"
     >
-      {/* Floating unclipped hover tooltip anchored above hovered building */}
+      {/* Solid Opaque Matte Hardware Spec Card anchored above hovered building */}
       {hovered && hoveredEntry && hoveredMeta && HoveredIcon && (
         <div
           role="tooltip"
           style={{ left: `${hovered.anchorX}px` }}
-          className="pointer-events-none absolute bottom-full mb-3 w-[352px] -translate-x-1/2 overflow-hidden rounded-2xl border border-slate-700/75 bg-[#060c1b]/95 shadow-[0_20px_50px_-10px_rgba(0,0,0,0.92),0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur-xl"
+          className="pointer-events-none absolute bottom-full mb-2.5 w-[352px] -translate-x-1/2 overflow-hidden rounded-[4px] border border-[#3A3F4D] bg-[#15171D] shadow-[0_14px_32px_rgba(0,0,0,0.78)]"
         >
           <div
             className="h-[2px] w-full"
@@ -180,24 +180,21 @@ export function BuildDock({
           <div className="space-y-2.5 p-3">
             {/* Active Cloud Service Name + Generic DDIA Role */}
             <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex min-w-0 items-start gap-2.5">
                 <span
-                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/90"
-                  style={{
-                    color: hoveredEntry.accentColor,
-                    boxShadow: `0 0 14px ${hoveredEntry.accentColor}30`,
-                  }}
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[3px] border border-[#2D313D] bg-[#1C1F27]"
+                  style={{ color: hoveredEntry.accentColor }}
                 >
                   <HoveredIcon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate font-display text-sm font-semibold text-white">
+                  <div className="truncate font-display text-sm font-semibold text-[#ECE2D0]">
                     {hoveredMeta.serviceName}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#9A9589]">
                     <span className="truncate">{hoveredEntry.name}</span>
-                    <span className="text-slate-600">·</span>
-                    <span className="shrink-0 font-mono-tech text-[10px] uppercase tracking-wider text-cyan-300/90">
+                    <span className="text-[#565C6E]">·</span>
+                    <span className="shrink-0 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#F1AA1C]">
                       {hoveredEntry.category === 'reliability'
                         ? 'Heal'
                         : hoveredEntry.category}
@@ -207,10 +204,9 @@ export function BuildDock({
               </div>
 
               <span
-                className="shrink-0 rounded-md border px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider"
+                className="shrink-0 rounded-[2px] border bg-[#1C1F27] px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider"
                 style={{
-                  borderColor: `${providerProfile.badgeColor}55`,
-                  backgroundColor: `${providerProfile.badgeColor}18`,
+                  borderColor: providerProfile.badgeColor,
                   color: providerProfile.badgeColor,
                 }}
               >
@@ -219,39 +215,39 @@ export function BuildDock({
             </div>
 
             {hoveredMeta.tagline && (
-              <p className="text-[11px] leading-snug text-slate-300">
+              <p className="text-[11px] leading-snug text-[#C7C0B3]">
                 {hoveredMeta.tagline}
               </p>
             )}
 
-            {/* Capacity / Latency / Cost chips */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="rounded-lg border border-slate-800/90 bg-slate-900/75 px-2 py-1.5">
-                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                  <Gauge className="h-2.5 w-2.5 text-cyan-400" />
+            {/* Monospace Hardware Spec Strip: Capacity / Latency / Cost */}
+            <div className="grid grid-cols-3 divide-x divide-[#2D313D] rounded-[3px] border border-[#2D313D] bg-[#1C1F27]">
+              <div className="px-2.5 py-1.5">
+                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-[#9A9589]">
+                  <Gauge className="h-2.5 w-2.5 text-[#1FBAC4]" />
                   Capacity
                 </div>
-                <div className="mt-0.5 font-mono-tech text-xs font-semibold text-slate-100 tabular-nums">
+                <div className="mt-0.5 font-mono-tech text-xs font-semibold text-[#ECE2D0] tabular-nums">
                   {hoveredEntry.baseCapacityQps}{' '}
-                  <span className="text-[10px] font-normal text-slate-400">
+                  <span className="text-[10px] font-normal text-[#9A9589]">
                     QPS
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-800/90 bg-slate-900/75 px-2 py-1.5">
-                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                  <Timer className="h-2.5 w-2.5 text-emerald-400" />
+              <div className="px-2.5 py-1.5">
+                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-[#9A9589]">
+                  <Timer className="h-2.5 w-2.5 text-[#4FB26B]" />
                   Latency
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-xs font-semibold text-slate-100 tabular-nums">
+                <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-xs font-semibold text-[#ECE2D0] tabular-nums">
                   <span>{hoveredMeta.effectiveLatency}ms</span>
                   {hoveredLatencyDelta !== 0 && (
                     <span
                       className={`text-[9px] ${
                         hoveredLatencyDelta < 0
-                          ? 'text-emerald-400'
-                          : 'text-amber-400'
+                          ? 'text-[#4FB26B]'
+                          : 'text-[#E86A24]'
                       }`}
                     >
                       {hoveredLatencyDelta > 0
@@ -262,14 +258,14 @@ export function BuildDock({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-slate-800/90 bg-slate-900/75 px-2 py-1.5">
-                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
-                  <DollarSign className="h-2.5 w-2.5 text-amber-400" />
+              <div className="px-2.5 py-1.5">
+                <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-wider text-[#9A9589]">
+                  <DollarSign className="h-2.5 w-2.5 text-[#F1AA1C]" />
                   Cost
                 </div>
-                <div className="mt-0.5 font-mono-tech text-xs font-semibold text-amber-200 tabular-nums">
+                <div className="mt-0.5 font-mono-tech text-xs font-semibold text-[#F1AA1C] tabular-nums">
                   {formatHourlyCost(hoveredMeta.effectiveCost)}
-                  <span className="text-[10px] font-normal text-slate-400">
+                  <span className="text-[10px] font-normal text-[#9A9589]">
                     /hr
                   </span>
                 </div>
@@ -277,26 +273,26 @@ export function BuildDock({
             </div>
 
             {/* DDIA Concept */}
-            <div className="flex items-start gap-2 rounded-lg border border-indigo-500/25 bg-indigo-950/35 px-2.5 py-1.5">
-              <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-300" />
+            <div className="flex items-start gap-2 rounded-[3px] border border-[#2D313D] border-l-2 border-l-[#1FBAC4] bg-[#1C1F27] px-2.5 py-1.5">
+              <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1FBAC4]" />
               <div className="min-w-0">
-                <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.14em] text-indigo-300">
+                <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.14em] text-[#9A9589]">
                   DDIA Concept
                 </span>
-                <p className="text-[11px] font-medium leading-snug text-indigo-100">
+                <p className="text-[11px] font-medium leading-snug text-[#ECE2D0]">
                   {hoveredEntry.ddiaConcept}
                 </p>
               </div>
             </div>
 
             {/* Active Cloud Staff Note */}
-            <div className="flex items-start gap-2 rounded-lg border border-cyan-500/25 bg-cyan-950/30 px-2.5 py-1.5">
-              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
+            <div className="flex items-start gap-2 rounded-[3px] border border-[#2D313D] border-l-2 border-l-[#F1AA1C] bg-[#1C1F27] px-2.5 py-1.5">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
               <div className="min-w-0">
-                <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.14em] text-cyan-300">
+                <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.14em] text-[#F1AA1C]">
                   Staff Note · {providerProfile.name}
                 </span>
-                <p className="mt-0.5 text-[11px] leading-snug text-slate-200">
+                <p className="mt-0.5 text-[11px] leading-snug text-[#D4CEC2]">
                   {hoveredMeta.staffNote}
                 </p>
               </div>
@@ -305,12 +301,12 @@ export function BuildDock({
         </div>
       )}
 
-      {/* Main Floating Glass Dock */}
+      {/* Solid Opaque Matte Hardware Console Tray */}
       <nav
         aria-label="Architecture Build Dock"
-        className="flex items-stretch gap-2 rounded-2xl border border-slate-700/70 bg-[#070d1d]/92 px-2.5 py-2 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(56,189,248,0.1)] backdrop-blur-xl"
+        className="flex items-stretch gap-2 rounded-[4px] border border-[#303440] bg-[#15171D] px-2.5 py-2 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
       >
-        {/* LEFT ACTION TOOLS */}
+        {/* LEFT MECHANICAL TOOL SWITCHES */}
         <div className="flex shrink-0 items-center gap-1.5">
           {/* Select (V) */}
           <button
@@ -318,20 +314,20 @@ export function BuildDock({
             onClick={() => onSetTool({ mode: 'select' })}
             title="Select & Inspect Nodes (V)"
             aria-pressed={tool.mode === 'select'}
-            className={`group relative flex h-[56px] min-w-[62px] flex-col items-center justify-center gap-1 rounded-xl border px-2 transition-all duration-150 ${
+            className={`group relative flex h-[54px] min-w-[60px] flex-col items-center justify-center gap-1 rounded-[3px] border px-2 transition-colors duration-100 cursor-pointer ${
               tool.mode === 'select'
-                ? 'border-cyan-400/85 bg-cyan-500/20 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.32),inset_0_1px_0_rgba(165,243,252,0.35)]'
-                : 'border-slate-800/90 bg-slate-900/65 text-slate-400 hover:border-slate-600/80 hover:bg-slate-800/75 hover:text-slate-100'
+                ? 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]'
+                : 'border-[#2F333F] bg-[#1D2028] text-[#B8B2A6] hover:border-[#4B5163] hover:bg-[#242833] hover:text-[#ECE2D0]'
             }`}
           >
             <MousePointer2 className="h-4 w-4" />
-            <span className="flex items-center gap-1 text-[10.5px] font-medium leading-none">
+            <span className="flex items-center gap-1 text-[10.5px] font-semibold leading-none">
               Select
               <kbd
-                className={`rounded px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
+                className={`rounded-[2px] px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'select'
-                    ? 'bg-cyan-400/25 text-cyan-200'
-                    : 'bg-slate-800 text-slate-400'
+                    ? 'bg-[#111216] text-[#F1AA1C]'
+                    : 'border border-[#2F333F] bg-[#14161C] text-[#9A9589]'
                 }`}
               >
                 V
@@ -345,31 +341,30 @@ export function BuildDock({
             onClick={() => onSetTool({ mode: 'connect', fromNodeId: null })}
             title="Wire Conduit Between Nodes (W)"
             aria-pressed={tool.mode === 'connect'}
-            className={`group relative flex h-[56px] min-w-[66px] flex-col items-center justify-center gap-1 rounded-xl border px-2 transition-all duration-150 cursor-pointer ${
+            className={`group relative flex h-[54px] min-w-[64px] flex-col items-center justify-center gap-1 rounded-[3px] border px-2 transition-colors duration-100 cursor-pointer ${
               tool.mode === 'connect'
-                ? 'border-cyan-400/85 bg-cyan-500/20 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.32),inset_0_1px_0_rgba(165,243,252,0.35)]'
+                ? 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]'
                 : highlightWire
-                  ? 'border-emerald-400/85 bg-emerald-500/18 text-emerald-100 animate-pulse-glow hover:bg-emerald-500/25'
-                  : 'border-slate-800/90 bg-slate-900/65 text-slate-400 hover:border-slate-600/80 hover:bg-slate-800/75 hover:text-slate-100'
+                  ? 'border-[#4FB26B] bg-[#19241E] text-[#ECE2D0] hover:bg-[#1F2E26]'
+                  : 'border-[#2F333F] bg-[#1D2028] text-[#B8B2A6] hover:border-[#4B5163] hover:bg-[#242833] hover:text-[#ECE2D0]'
             }`}
           >
             {highlightWire && tool.mode !== 'connect' && (
               <span
-                className="pointer-events-none absolute -top-1 -right-1 flex h-2.5 w-2.5"
+                className="pointer-events-none absolute -top-1 -right-1 h-2.5 w-2.5 rounded-[1px] border border-[#15171D] bg-[#4FB26B] animate-pulse"
                 aria-hidden="true"
-              >
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
-              </span>
+              />
             )}
             <Cable className="h-4 w-4" />
-            <span className="flex items-center gap-1 text-[10.5px] font-medium leading-none">
+            <span className="flex items-center gap-1 text-[10.5px] font-semibold leading-none">
               Wire
               <kbd
-                className={`rounded px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
+                className={`rounded-[2px] px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'connect'
-                    ? 'bg-cyan-400/25 text-cyan-200'
-                    : 'bg-slate-800 text-slate-400'
+                    ? 'bg-[#111216] text-[#F1AA1C]'
+                    : highlightWire
+                      ? 'border border-[#4FB26B] bg-[#14161C] text-[#4FB26B]'
+                      : 'border border-[#2F333F] bg-[#14161C] text-[#9A9589]'
                 }`}
               >
                 W
@@ -383,20 +378,20 @@ export function BuildDock({
             onClick={() => onSetTool({ mode: 'delete' })}
             title="Delete Node or Conduit (X)"
             aria-pressed={tool.mode === 'delete'}
-            className={`group relative flex h-[56px] min-w-[62px] flex-col items-center justify-center gap-1 rounded-xl border px-2 transition-all duration-150 ${
+            className={`group relative flex h-[54px] min-w-[60px] flex-col items-center justify-center gap-1 rounded-[3px] border px-2 transition-colors duration-100 cursor-pointer ${
               tool.mode === 'delete'
-                ? 'border-cyan-400/85 bg-cyan-500/20 text-cyan-100 shadow-[0_0_18px_rgba(34,211,238,0.32),inset_0_1px_0_rgba(165,243,252,0.35)]'
-                : 'border-slate-800/90 bg-slate-900/65 text-slate-400 hover:border-rose-500/45 hover:bg-rose-500/10 hover:text-rose-200'
+                ? 'border-[#DC3C32] bg-[#DC3C32] text-[#ECE2D0]'
+                : 'border-[#2F333F] bg-[#1D2028] text-[#B8B2A6] hover:border-[#DC3C32] hover:bg-[#261B1C] hover:text-[#ECE2D0]'
             }`}
           >
             <Trash2 className="h-4 w-4" />
-            <span className="flex items-center gap-1 text-[10.5px] font-medium leading-none">
+            <span className="flex items-center gap-1 text-[10.5px] font-semibold leading-none">
               Delete
               <kbd
-                className={`rounded px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
+                className={`rounded-[2px] px-1 py-[1px] font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'delete'
-                    ? 'bg-cyan-400/25 text-cyan-200'
-                    : 'bg-slate-800 text-slate-400'
+                    ? 'bg-[#15171D] text-[#ECE2D0]'
+                    : 'border border-[#2F333F] bg-[#14161C] text-[#9A9589]'
                 }`}
               >
                 X
@@ -405,22 +400,22 @@ export function BuildDock({
           </button>
         </div>
 
-        {/* Glass Divider */}
-        <div className="my-1 w-px shrink-0 bg-gradient-to-b from-transparent via-slate-700/75 to-transparent" />
+        {/* Hardware Seam Divider */}
+        <div className="my-1 w-px shrink-0 bg-[#2D313D]" />
 
         {/* CENTER BUILDING PALETTE */}
         <div
-          className="flex min-w-0 items-end gap-2.5 overflow-x-auto pb-0.5 pt-0.5 max-w-[min(72vw,980px)]"
+          className="flex min-w-0 max-w-[min(72vw,980px)] items-end gap-2.5 overflow-x-auto pb-0.5 pt-0.5"
           onScroll={() => setHovered(null)}
         >
           {groupedCategories.map((group, groupIndex) => (
             <div key={group.category} className="flex shrink-0 items-end gap-2.5">
               {groupIndex > 0 && (
-                <div className="mb-1 h-9 w-px shrink-0 bg-slate-800/90" />
+                <div className="mb-1 h-9 w-px shrink-0 bg-[#262A35]" />
               )}
 
               <div className="flex flex-col gap-1">
-                <span className="px-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-[0.15em] text-slate-500">
+                <span className="px-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-[0.16em] text-[#9A9589]">
                   {group.label}
                 </span>
 
@@ -447,43 +442,67 @@ export function BuildDock({
                         onMouseLeave={() => setHovered(null)}
                         onFocus={(e) => handleHoverEnter(kind, e.currentTarget)}
                         onBlur={() => setHovered(null)}
-                        className={`group relative flex h-[42px] min-w-[106px] max-w-[144px] flex-col justify-between rounded-xl border px-2 py-1.5 text-left transition-all duration-150 cursor-pointer ${
+                        className={`group relative flex h-[44px] min-w-[104px] max-w-[140px] flex-col overflow-hidden rounded-[3px] border text-left transition-colors duration-100 cursor-pointer ${
                           isPlacing
-                            ? 'border-cyan-400/90 bg-cyan-500/20 text-white shadow-[0_0_18px_rgba(34,211,238,0.32),inset_0_1px_0_rgba(165,243,252,0.35)]'
+                            ? 'border-[#F1AA1C] bg-[#24211A]'
                             : isGuided
-                              ? 'border-cyan-400/75 bg-cyan-500/12 text-white animate-pulse-glow hover:bg-cyan-500/20'
-                              : 'border-slate-800/90 bg-slate-900/70 text-slate-200 hover:border-slate-600/80 hover:bg-slate-800/80'
+                              ? 'border-[#4FB26B] bg-[#1A241F] hover:bg-[#1F2C26]'
+                              : 'border-[#2D313D] bg-[#1C1F27] hover:border-[#484E60] hover:bg-[#222630]'
                         }`}
                       >
-                        <div className="flex w-full items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1">
+                        {/* Crisp 2px solid top painted color bar */}
+                        <span
+                          className="block h-[2px] w-full shrink-0"
+                          style={{ backgroundColor: entry.accentColor }}
+                          aria-hidden="true"
+                        />
+
+                        <div className="flex w-full min-w-0 flex-1 flex-col justify-between px-2 py-1">
+                          <div className="flex w-full items-center justify-between gap-1.5">
+                            <div className="flex min-w-0 items-center gap-1">
+                              <Icon
+                                className="h-3 w-3 shrink-0"
+                                style={{ color: entry.accentColor }}
+                              />
+                              <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                                {meta.shortLabel}
+                              </span>
+                              {isGuided && (
+                                <span
+                                  className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-[#4FB26B] animate-pulse"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </div>
+
                             <span
-                              className="h-1.5 w-1.5 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: entry.accentColor,
-                                boxShadow: `0 0 6px ${entry.accentColor}`,
-                              }}
-                            />
-                            <Icon
-                              className="h-3 w-3 shrink-0"
-                              style={{ color: entry.accentColor }}
-                            />
-                            <span className="font-mono-tech text-[8.5px] font-semibold uppercase tracking-wider text-slate-400">
-                              {meta.shortLabel}
+                              className={`shrink-0 font-mono-tech text-[9.5px] font-medium tabular-nums ${
+                                isPlacing
+                                  ? 'text-[#F1AA1C]'
+                                  : 'text-[#9A9589] group-hover:text-[#ECE2D0]'
+                              }`}
+                            >
+                              {formatHourlyCost(meta.effectiveCost)}
+                              <span
+                                className={`text-[8.5px] ${
+                                  isPlacing ? 'text-[#C89328]' : 'text-[#6E6B64]'
+                                }`}
+                              >
+                                /h
+                              </span>
                             </span>
                           </div>
 
-                          <span className="shrink-0 font-mono-tech text-[9.5px] font-medium text-slate-400 tabular-nums group-hover:text-amber-300">
-                            {formatHourlyCost(meta.effectiveCost)}
-                            <span className="text-[8.5px] text-slate-500">
-                              /h
-                            </span>
+                          <span
+                            className={`block w-full truncate text-[10.5px] font-medium leading-tight ${
+                              isPlacing
+                                ? 'text-[#ECE2D0]'
+                                : 'text-[#B8B2A6] group-hover:text-[#ECE2D0]'
+                            }`}
+                          >
+                            {meta.serviceName}
                           </span>
                         </div>
-
-                        <span className="block w-full truncate font-display text-[11px] font-semibold leading-tight text-slate-100">
-                          {meta.serviceName}
-                        </span>
                       </button>
                     );
                   })}
@@ -493,46 +512,44 @@ export function BuildDock({
           ))}
         </div>
 
-        {/* Glass Divider */}
-        <div className="my-1 w-px shrink-0 bg-gradient-to-b from-transparent via-slate-700/75 to-transparent" />
+        {/* Hardware Seam Divider */}
+        <div className="my-1 w-px shrink-0 bg-[#2D313D]" />
 
-        {/* RIGHT QUICK TOGGLE: CHAOS DECK */}
+        {/* RIGHT QUICK TOGGLE: CHAOS SWITCH */}
         <div className="flex shrink-0 items-center">
           <button
             type="button"
             onClick={onToggleChaos}
             aria-expanded={chaosOpen}
             title="Toggle GameDay Chaos & Traffic Deck"
-            className={`relative flex h-[56px] min-w-[78px] flex-col items-center justify-center gap-1 rounded-xl border px-3 transition-all duration-200 ${
+            className={`relative flex h-[54px] min-w-[76px] flex-col items-center justify-center gap-1 rounded-[3px] border px-3 transition-colors duration-100 cursor-pointer ${
               activeChaosCount > 0
-                ? 'border-rose-400/85 bg-gradient-to-br from-amber-500/25 via-rose-500/25 to-red-600/25 text-rose-100 shadow-[0_0_24px_rgba(244,63,94,0.48),0_0_12px_rgba(245,158,11,0.3)]'
+                ? 'border-[#DC3C32] bg-[#DC3C32] text-[#ECE2D0] hover:bg-[#C6332A]'
                 : chaosOpen
-                  ? 'border-amber-400/75 bg-amber-500/18 text-amber-100 shadow-[0_0_18px_rgba(245,158,11,0.28)]'
-                  : 'border-slate-800/90 bg-slate-900/65 text-slate-300 hover:border-amber-400/55 hover:bg-amber-500/10 hover:text-amber-200'
+                  ? 'border-[#E86A24] bg-[#261D19] text-[#ECE2D0]'
+                  : 'border-[#2F333F] bg-[#1D2028] text-[#ECE2D0] hover:border-[#E86A24] hover:bg-[#251E1B]'
             }`}
           >
+            {activeChaosCount === 0 && (
+              <span
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] rounded-t-[2px] bg-[#E86A24]"
+                aria-hidden="true"
+              />
+            )}
+
             {activeChaosCount > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border border-rose-200/70 bg-rose-500 px-1 font-mono-tech text-[9px] font-bold text-white shadow-[0_0_10px_rgba(244,63,94,0.85)]">
+              <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-[2px] border border-[#15171D] bg-[#F1AA1C] px-1 font-mono-tech text-[9px] font-bold text-[#111216] tabular-nums">
                 {activeChaosCount}
               </span>
             )}
 
-            <div className="relative flex items-center justify-center">
-              {activeChaosCount > 0 && (
-                <span className="absolute inline-flex h-5 w-5 animate-ping rounded-full bg-rose-400/45" />
-              )}
-              <Flame
-                className={`relative h-4 w-4 ${
-                  activeChaosCount > 0
-                    ? 'text-amber-300'
-                    : chaosOpen
-                      ? 'text-amber-300'
-                      : 'text-amber-400/85'
-                }`}
-              />
-            </div>
+            <Flame
+              className={`h-4 w-4 ${
+                activeChaosCount > 0 ? 'text-[#ECE2D0]' : 'text-[#E86A24]'
+              }`}
+            />
 
-            <span className="font-display text-[10.5px] font-semibold leading-none tracking-wide">
+            <span className="font-mono-tech text-[10px] font-bold uppercase leading-none tracking-wider">
               {activeChaosCount > 0 ? 'CHAOS!' : 'Chaos'}
             </span>
           </button>

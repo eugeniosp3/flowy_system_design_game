@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -34,69 +34,41 @@ export interface TriangleRadarProps {
 type Grade = TelemetrySnapshot['overallGrade'];
 
 interface GradeStyle {
-  text: string;
   stroke: string;
-  badgeBg: string;
-  badgeBorder: string;
-  glow: string;
-  fillStart: string;
-  fillEnd: string;
+  polygonStroke: string;
+  polygonFill: string;
 }
 
 const GRADE_STYLES: Record<Grade, GradeStyle> = {
   S: {
-    text: 'text-cyan-200',
-    stroke: '#22d3ee',
-    badgeBg: 'bg-cyan-500/15',
-    badgeBorder: 'border-cyan-400/50',
-    glow: 'rgba(34, 211, 238, 0.55)',
-    fillStart: '#22d3ee',
-    fillEnd: '#10b981',
+    stroke: '#1FBAC4',
+    polygonStroke: '#1FBAC4',
+    polygonFill: '#1FBAC4',
   },
   A: {
-    text: 'text-emerald-300',
-    stroke: '#34d399',
-    badgeBg: 'bg-emerald-500/15',
-    badgeBorder: 'border-emerald-400/50',
-    glow: 'rgba(52, 211, 153, 0.5)',
-    fillStart: '#22d3ee',
-    fillEnd: '#10b981',
+    stroke: '#4FB26B',
+    polygonStroke: '#1FBAC4',
+    polygonFill: '#1FBAC4',
   },
   B: {
-    text: 'text-sky-300',
-    stroke: '#38bdf8',
-    badgeBg: 'bg-sky-500/15',
-    badgeBorder: 'border-sky-400/45',
-    glow: 'rgba(56, 189, 248, 0.45)',
-    fillStart: '#22d3ee',
-    fillEnd: '#34d399',
+    stroke: '#ECE2D0',
+    polygonStroke: '#1FBAC4',
+    polygonFill: '#1FBAC4',
   },
   C: {
-    text: 'text-amber-300',
-    stroke: '#fbbf24',
-    badgeBg: 'bg-amber-500/15',
-    badgeBorder: 'border-amber-400/45',
-    glow: 'rgba(251, 191, 36, 0.45)',
-    fillStart: '#22d3ee',
-    fillEnd: '#f59e0b',
+    stroke: '#F1AA1C',
+    polygonStroke: '#F1AA1C',
+    polygonFill: '#F1AA1C',
   },
   D: {
-    text: 'text-orange-300',
-    stroke: '#fb923c',
-    badgeBg: 'bg-orange-500/15',
-    badgeBorder: 'border-orange-400/50',
-    glow: 'rgba(251, 146, 60, 0.45)',
-    fillStart: '#38bdf8',
-    fillEnd: '#fb923c',
+    stroke: '#E86A24',
+    polygonStroke: '#E86A24',
+    polygonFill: '#E86A24',
   },
   F: {
-    text: 'text-rose-300',
-    stroke: '#fb7185',
-    badgeBg: 'bg-rose-500/15',
-    badgeBorder: 'border-rose-500/55',
-    glow: 'rgba(244, 63, 94, 0.5)',
-    fillStart: '#f59e0b',
-    fillEnd: '#f43f5e',
+    stroke: '#DC3C32',
+    polygonStroke: '#DC3C32',
+    polygonFill: '#DC3C32',
   },
 };
 
@@ -106,49 +78,54 @@ function clampScore(value: number): number {
 }
 
 function scoreColorClass(score: number): string {
-  if (score >= 85) return 'text-emerald-300';
-  if (score >= 70) return 'text-cyan-300';
-  if (score >= 50) return 'text-amber-300';
-  return 'text-rose-400';
+  if (score >= 85) return 'text-[#4FB26B]';
+  if (score >= 70) return 'text-[#1FBAC4]';
+  if (score >= 50) return 'text-[#F1AA1C]';
+  return 'text-[#DC3C32]';
 }
 
 function scoreStrokeHex(score: number): string {
-  if (score >= 85) return '#34d399';
-  if (score >= 70) return '#22d3ee';
-  if (score >= 50) return '#fbbf24';
-  return '#fb7185';
+  if (score >= 85) return '#4FB26B';
+  if (score >= 70) return '#1FBAC4';
+  if (score >= 50) return '#F1AA1C';
+  return '#DC3C32';
 }
 
 function parseConsistencyBadge(posture: ConsistencyPosture): {
   short: string;
   detail: string;
   toneClass: string;
+  accentClass: string;
 } {
   switch (posture) {
     case 'CP (Strong ACID)':
       return {
         short: 'CP',
         detail: 'Strong ACID',
-        toneClass: 'bg-cyan-500/12 border-cyan-400/35 text-cyan-200',
+        toneClass: 'bg-[#172125] border-[#2A474D] text-[#ECE2D0]',
+        accentClass: 'text-[#1FBAC4]',
       };
     case 'AP (Eventual)':
       return {
         short: 'AP',
         detail: 'Eventual',
-        toneClass: 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200',
+        toneClass: 'bg-[#17231C] border-[#2C4B38] text-[#ECE2D0]',
+        accentClass: 'text-[#4FB26B]',
       };
     case 'Hybrid (ACID + Edge)':
       return {
         short: 'Hybrid',
         detail: 'ACID + Edge',
-        toneClass: 'bg-violet-500/15 border-violet-400/35 text-violet-200',
+        toneClass: 'bg-[#252016] border-[#524322] text-[#ECE2D0]',
+        accentClass: 'text-[#F1AA1C]',
       };
     case 'Degraded':
     default:
       return {
         short: 'Degraded',
         detail: 'Unstable',
-        toneClass: 'bg-rose-500/15 border-rose-500/40 text-rose-200',
+        toneClass: 'bg-[#251719] border-[#5B2928] text-[#ECE2D0]',
+        accentClass: 'text-[#DC3C32]',
       };
   }
 }
@@ -188,14 +165,12 @@ interface SparklineProps {
   history: TelemetryPoint[];
   currentQps: number;
   currentP99Ms: number;
-  idPrefix: string;
 }
 
 const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
   history,
   currentQps,
   currentP99Ms,
-  idPrefix,
 }) => {
   const width = 328;
   const height = 66;
@@ -282,25 +257,25 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
     };
   }, [recent, currentQps, currentP99Ms, plotW, plotH]);
 
-  const qpsAreaGradId = `${idPrefix}-qps-area`;
-
   return (
-    <div className="rounded-xl bg-slate-950/75 border border-slate-800/80 px-2.5 py-2">
+    <div className="rounded-[3px] bg-[#101216] border border-[#2A2E38] px-2.5 py-2">
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5">
-          <Activity className="w-3 h-3 text-cyan-400" />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+          <Activity className="w-3 h-3 text-[#8B867B]" />
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8B867B]">
             Live Stream
           </span>
         </div>
         <div className="flex items-center gap-2.5 font-mono-tech tabular-nums text-[10px]">
-          <span className="inline-flex items-center gap-1 text-cyan-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#22d3ee]" />
-            QPS {formatCompactQps(currentQps)}
+          <span className="inline-flex items-center gap-1.5 text-[#ECE2D0]">
+            <span className="w-2.5 h-[2px] bg-[#1FBAC4]" aria-hidden="true" />
+            <span className="text-[#1FBAC4]">QPS</span>{' '}
+            {formatCompactQps(currentQps)}
           </span>
-          <span className="inline-flex items-center gap-1 text-amber-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]" />
-            P99 {Math.round(currentP99Ms)}ms
+          <span className="inline-flex items-center gap-1.5 text-[#ECE2D0]">
+            <span className="w-2.5 h-[2px] bg-[#F1AA1C]" aria-hidden="true" />
+            <span className="text-[#F1AA1C]">P99</span>{' '}
+            {Math.round(currentP99Ms)}ms
           </span>
         </div>
       </div>
@@ -312,20 +287,13 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
           role="img"
           aria-label="Live QPS and P99 latency sparkline"
         >
-          <defs>
-            <linearGradient id={qpsAreaGradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.30" />
-              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.01" />
-            </linearGradient>
-          </defs>
-
-          {/* Subtle horizontal reference rails */}
+          {/* Crisp flat horizontal oscilloscope reference rails */}
           <line
             x1={padX}
             y1={padTop}
             x2={width - padX}
             y2={padTop}
-            stroke="rgba(148, 163, 184, 0.10)"
+            stroke="#242833"
             strokeDasharray="2 3"
             strokeWidth="1"
           />
@@ -334,7 +302,7 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
             y1={padTop + plotH * 0.5}
             x2={width - padX}
             y2={padTop + plotH * 0.5}
-            stroke="rgba(148, 163, 184, 0.10)"
+            stroke="#242833"
             strokeDasharray="2 3"
             strokeWidth="1"
           />
@@ -343,58 +311,53 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
             y1={padTop + plotH}
             x2={width - padX}
             y2={padTop + plotH}
-            stroke="rgba(56, 189, 248, 0.16)"
+            stroke="#2E3340"
             strokeWidth="1"
           />
 
           {recent.length >= 2 ? (
             <>
-              {/* QPS area & line */}
-              <polygon points={qpsArea} fill={`url(#${qpsAreaGradId})`} />
+              {/* Flat QPS fill + crisp teal trace */}
+              <polygon points={qpsArea} fill="#1FBAC4" fillOpacity="0.10" />
               <polyline
                 points={qpsPolyline}
                 fill="none"
-                stroke="#22d3ee"
+                stroke="#1FBAC4"
                 strokeWidth="1.75"
-                strokeLinecap="round"
+                strokeLinecap="square"
                 strokeLinejoin="round"
               />
 
-              {/* P99 latency line */}
+              {/* Crisp Action Gold P99 trace */}
               <polyline
                 points={p99Polyline}
                 fill="none"
-                stroke="#fbbf24"
-                strokeWidth="1.5"
-                strokeLinecap="round"
+                stroke="#F1AA1C"
+                strokeWidth="1.6"
+                strokeLinecap="square"
                 strokeLinejoin="round"
-                strokeOpacity="0.92"
               />
 
-              {/* Live trailing beacons */}
+              {/* Solid trailing cursor pins */}
               {lastQpsPt && (
-                <g>
-                  <circle
-                    cx={lastQpsPt.x}
-                    cy={lastQpsPt.y}
-                    r="4.5"
-                    fill="#22d3ee"
-                    fillOpacity="0.25"
-                  />
-                  <circle cx={lastQpsPt.x} cy={lastQpsPt.y} r="2.2" fill="#ecfeff" />
-                </g>
+                <circle
+                  cx={lastQpsPt.x}
+                  cy={lastQpsPt.y}
+                  r="2.5"
+                  fill="#1FBAC4"
+                  stroke="#101216"
+                  strokeWidth="1"
+                />
               )}
               {lastP99Pt && (
-                <g>
-                  <circle
-                    cx={lastP99Pt.x}
-                    cy={lastP99Pt.y}
-                    r="4"
-                    fill="#fbbf24"
-                    fillOpacity="0.25"
-                  />
-                  <circle cx={lastP99Pt.x} cy={lastP99Pt.y} r="2" fill="#fef3c7" />
-                </g>
+                <circle
+                  cx={lastP99Pt.x}
+                  cy={lastP99Pt.y}
+                  r="2.4"
+                  fill="#F1AA1C"
+                  stroke="#101216"
+                  strokeWidth="1"
+                />
               )}
             </>
           ) : (
@@ -402,7 +365,7 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
               x={width / 2}
               y={height / 2 + 3}
               textAnchor="middle"
-              fill="rgba(148, 163, 184, 0.55)"
+              fill="#8B867B"
               fontSize="10"
               fontFamily="JetBrains Mono, ui-monospace, monospace"
             >
@@ -411,13 +374,16 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
           )}
         </svg>
 
-        <div className="flex items-center justify-between mt-1 font-mono-tech tabular-nums text-[9px] text-slate-500">
+        <div className="flex items-center justify-between mt-1 font-mono-tech tabular-nums text-[9px] text-[#8B867B]">
           <span>
             {windowSpanSec > 0 ? `-${windowSpanSec}s` : 'T-0s'} · Peak{' '}
-            <span className="text-cyan-400/80">{formatCompactQps(maxQps)} QPS</span>
+            <span className="text-[#1FBAC4]">
+              {formatCompactQps(maxQps)} QPS
+            </span>
           </span>
           <span>
-            Peak <span className="text-amber-400/80">{Math.round(maxP99)}ms</span> · NOW
+            Peak <span className="text-[#F1AA1C]">{Math.round(maxP99)}ms</span>{' '}
+            · NOW
           </span>
         </div>
       </div>
@@ -432,13 +398,20 @@ interface MetricCellProps {
   icon: React.ReactNode;
 }
 
-const MetricCell: React.FC<MetricCellProps> = ({ label, value, valueClass, icon }) => (
-  <div className="rounded-lg bg-slate-950/65 border border-slate-800/75 px-2.5 py-1.5 flex items-center justify-between gap-2">
+const MetricCell: React.FC<MetricCellProps> = ({
+  label,
+  value,
+  valueClass,
+  icon,
+}) => (
+  <div className="rounded-[3px] bg-[#1C1F27] border border-[#2A2E38] px-2.5 py-1.5 flex items-center justify-between gap-2">
     <div className="flex items-center gap-1.5 min-w-0">
-      <span className="text-slate-500 shrink-0">{icon}</span>
-      <span className="text-[10px] text-slate-400 truncate">{label}</span>
+      <span className="text-[#8B867B] shrink-0">{icon}</span>
+      <span className="text-[10px] text-[#8B867B] truncate">{label}</span>
     </div>
-    <span className={`font-mono-tech tabular-nums text-[11px] font-semibold shrink-0 ${valueClass}`}>
+    <span
+      className={`font-mono-tech tabular-nums text-[11px] font-semibold shrink-0 ${valueClass}`}
+    >
       {value}
     </span>
   </div>
@@ -452,10 +425,9 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
   nodes,
   className = '',
 }) => {
-  const rawId = useId();
-  const idPrefix = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-
-  const [internalCompact, setInternalCompact] = useState<boolean>(compact ?? false);
+  const [internalCompact, setInternalCompact] = useState<boolean>(
+    compact ?? false
+  );
 
   useEffect(() => {
     if (compact !== undefined) {
@@ -541,37 +513,29 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
     };
   }, [rel, avl, scl]);
 
-  const polyFillId = `${idPrefix}-poly-fill`;
-  const polyStrokeId = `${idPrefix}-poly-stroke`;
-  const glowFilterId = `${idPrefix}-glow`;
-  const softGlowId = `${idPrefix}-soft-glow`;
-
   return (
     <section
       aria-label="DDIA System Design Triangle Radar"
-      className={`relative flex max-h-full flex-col overflow-hidden rounded-2xl bg-[#070C18]/92 backdrop-blur-xl border border-cyan-500/20 shadow-[0_14px_48px_rgba(0,0,0,0.7),0_0_28px_rgba(34,211,238,0.08)] text-slate-100 select-none transition-[width] duration-200 ${
+      className={`relative flex max-h-full flex-col overflow-hidden rounded-[4px] bg-[#16181E] border border-[#2E323D] shadow-[0_12px_28px_rgba(0,0,0,0.52)] text-[#ECE2D0] select-none transition-[width] duration-200 ${
         isCompact ? 'w-[294px]' : 'w-[388px]'
       } ${className}`}
     >
-      {/* Top luminous accent hairline */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/55 to-transparent"
-        aria-hidden="true"
-      />
+      {/* Crisp 2px ARC Raiders 4-color top dossier rule */}
+      <div className="h-[2px] w-full shrink-0 arc-stripes" aria-hidden="true" />
 
       {/* Header */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1.5 border-b border-slate-800/70">
+      <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 bg-[#14161B] border-b border-[#2A2E38]">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee] shrink-0"
+            className="w-2 h-2 rounded-[1px] bg-[#F1AA1C] shrink-0"
             aria-hidden="true"
           />
           <div className="min-w-0">
-            <h2 className="font-display text-[11px] font-bold tracking-[0.16em] uppercase text-cyan-100 truncate">
+            <h2 className="font-display text-[12px] font-bold tracking-[0.16em] uppercase text-[#ECE2D0] truncate">
               DDIA Triangle
             </h2>
             {!isCompact && (
-              <p className="text-[9.5px] text-slate-400 leading-tight truncate">
+              <p className="text-[9.5px] text-[#8B867B] leading-tight truncate">
                 Reliability · Availability · Scalability
               </p>
             )}
@@ -580,7 +544,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
         <div className="flex items-center gap-1 shrink-0">
           <span
-            className="font-mono-tech tabular-nums text-[10px] text-slate-400 px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-800/80"
+            className="font-mono-tech tabular-nums text-[10px] text-[#B8B0A2] px-1.5 py-0.5 rounded-[2px] bg-[#101216] border border-[#2B2F3A]"
             title="Simulation elapsed time"
           >
             {formatElapsed(telemetry.elapsedSec)}
@@ -588,11 +552,21 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
           <button
             type="button"
             onClick={handleToggleMode}
-            title={isCompact ? 'Expand full telemetry breakdown' : 'Switch to compact radar'}
-            aria-label={isCompact ? 'Expand telemetry radar' : 'Compact telemetry radar'}
-            className="p-1 rounded-md text-slate-400 hover:text-cyan-200 hover:bg-cyan-500/10 transition-colors cursor-pointer"
+            title={
+              isCompact
+                ? 'Expand full telemetry breakdown'
+                : 'Switch to compact radar'
+            }
+            aria-label={
+              isCompact ? 'Expand telemetry radar' : 'Compact telemetry radar'
+            }
+            className="p-1 rounded-[2px] text-[#8B867B] hover:text-[#ECE2D0] hover:bg-[#232732] transition-colors cursor-pointer"
           >
-            {isCompact ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+            {isCompact ? (
+              <Maximize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Minimize2 className="w-3.5 h-3.5" />
+            )}
           </button>
           {onClose && (
             <button
@@ -600,7 +574,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               onClick={onClose}
               title="Close DDIA Triangle overlay"
               aria-label="Close DDIA Triangle overlay"
-              className="p-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              className="p-1 rounded-[2px] text-[#8B867B] hover:text-[#DC3C32] hover:bg-[#251618] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -610,516 +584,463 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
       {/* Scrollable Body (keeps radar clear of BuildDock on 720p/800p viewports) */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-      {/* Inline SVG DDIA Triangle Radar */}
-      <div className={isCompact ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pt-2 pb-1.5'}>
-        <svg
-          viewBox="0 0 300 246"
-          className={`w-full block mx-auto ${isCompact ? 'max-h-[192px]' : 'max-h-[218px]'}`}
-          role="img"
-          aria-label={`DDIA radar: Reliability ${Math.round(rel)}, Availability ${Math.round(
-            avl
-          )}, Scalability ${Math.round(scl)}, Grade ${telemetry.overallGrade}`}
-        >
-          <defs>
-            <linearGradient id={polyFillId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={gradeStyle.fillStart} stopOpacity="0.42" />
-              <stop offset="55%" stopColor="#06b6d4" stopOpacity="0.28" />
-              <stop offset="100%" stopColor={gradeStyle.fillEnd} stopOpacity="0.38" />
-            </linearGradient>
-
-            <linearGradient id={polyStrokeId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#22d3ee" />
-              <stop offset="50%" stopColor="#34d399" />
-              <stop offset="100%" stopColor={gradeStyle.stroke} />
-            </linearGradient>
-
-            <filter id={glowFilterId} x="-35%" y="-35%" width="170%" height="170%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-
-            <filter id={softGlowId} x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="5.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
-
-          {/* Subtle ambient orbital ring */}
-          <circle
-            cx={cx}
-            cy={cy}
-            r={radius + 6}
-            fill="none"
-            stroke="rgba(34, 211, 238, 0.07)"
-            strokeWidth="1"
-            strokeDasharray="4 6"
-          />
-
-          {/* Concentric guide triangles */}
-          {guideRings.map((ring) => (
-            <polygon
-              key={ring.scale}
-              points={ring.points}
-              fill={ring.scale === 1 ? 'rgba(6, 13, 28, 0.72)' : 'none'}
-              stroke={
-                ring.scale === 1
-                  ? 'rgba(56, 189, 248, 0.30)'
-                  : 'rgba(148, 163, 184, 0.14)'
-              }
-              strokeWidth={ring.scale === 1 ? 1.25 : 0.85}
-              strokeDasharray={ring.scale === 1 ? undefined : '3 3'}
+        {/* Inline SVG DDIA Triangle Radar — Analog Oscilloscope / Technical Manual Style */}
+        <div className={isCompact ? 'px-2.5 pt-2 pb-1' : 'px-3 pt-2.5 pb-1.5'}>
+          <svg
+            viewBox="0 0 300 246"
+            className={`w-full block mx-auto ${isCompact ? 'max-h-[192px]' : 'max-h-[218px]'}`}
+            role="img"
+            aria-label={`DDIA radar: Reliability ${Math.round(rel)}, Availability ${Math.round(
+              avl
+            )}, Scalability ${Math.round(scl)}, Grade ${telemetry.overallGrade}`}
+          >
+            {/* Outer drafting calibration circle */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radius + 7}
+              fill="none"
+              stroke="#242832"
+              strokeWidth="1"
+              strokeDasharray="3 5"
             />
-          ))}
 
-          {/* Axis spokes from centroid to each corner */}
-          <line
-            x1={cx}
-            y1={cy}
-            x2={outerVertices.rel.x}
-            y2={outerVertices.rel.y}
-            stroke="rgba(56, 189, 248, 0.22)"
-            strokeWidth="1"
-          />
-          <line
-            x1={cx}
-            y1={cy}
-            x2={outerVertices.avl.x}
-            y2={outerVertices.avl.y}
-            stroke="rgba(52, 211, 153, 0.22)"
-            strokeWidth="1"
-          />
-          <line
-            x1={cx}
-            y1={cy}
-            x2={outerVertices.scl.x}
-            y2={outerVertices.scl.y}
-            stroke="rgba(56, 189, 248, 0.22)"
-            strokeWidth="1"
-          />
+            {/* Concentric technical manual guide triangles */}
+            {guideRings.map((ring) => (
+              <polygon
+                key={ring.scale}
+                points={ring.points}
+                fill={ring.scale === 1 ? '#111318' : 'none'}
+                stroke={ring.scale === 1 ? '#3B404E' : '#2D313C'}
+                strokeWidth={ring.scale === 1 ? 1.25 : 0.9}
+                strokeDasharray={ring.scale === 1 ? undefined : '2 3'}
+              />
+            ))}
 
-          {/* Subtle numeric scale ticks on vertical axis */}
-          <text
-            x={cx + 5}
-            y={cy - radius * 0.5 + 3}
-            fill="rgba(148, 163, 184, 0.42)"
-            fontSize="7.5"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-          >
-            50
-          </text>
-          <text
-            x={cx + 5}
-            y={cy - radius + 9}
-            fill="rgba(148, 163, 184, 0.48)"
-            fontSize="7.5"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-          >
-            100
-          </text>
+            {/* Axis spokes from centroid to each corner */}
+            <line
+              x1={cx}
+              y1={cy}
+              x2={outerVertices.rel.x}
+              y2={outerVertices.rel.y}
+              stroke="#2D313C"
+              strokeWidth="1"
+            />
+            <line
+              x1={cx}
+              y1={cy}
+              x2={outerVertices.avl.x}
+              y2={outerVertices.avl.y}
+              stroke="#2D313C"
+              strokeWidth="1"
+            />
+            <line
+              x1={cx}
+              y1={cy}
+              x2={outerVertices.scl.x}
+              y2={outerVertices.scl.y}
+              stroke="#2D313C"
+              strokeWidth="1"
+            />
 
-          {/* Outer glowing corner anchors */}
-          {/* Top: RELIABILITY */}
-          <g filter={`url(#${softGlowId})`}>
+            {/* Scale ticks on vertical axis */}
+            <text
+              x={cx + 5}
+              y={cy - radius * 0.5 + 3}
+              fill="#7A766C"
+              fontSize="7.5"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              50
+            </text>
+            <text
+              x={cx + 5}
+              y={cy - radius + 9}
+              fill="#8B867B"
+              fontSize="7.5"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              100
+            </text>
+
+            {/* Crisp solid circular outer corner markers */}
             <circle
               cx={outerVertices.rel.x}
               cy={outerVertices.rel.y}
-              r="5.5"
-              fill="rgba(34, 211, 238, 0.22)"
-              stroke="#22d3ee"
-              strokeWidth="1.2"
+              r="3.8"
+              fill="#14161B"
+              stroke="#1FBAC4"
+              strokeWidth="1.6"
             />
-            <circle cx={outerVertices.rel.x} cy={outerVertices.rel.y} r="2.2" fill="#e0f2fe" />
-          </g>
-
-          {/* Bottom-Right: AVAILABILITY */}
-          <g filter={`url(#${softGlowId})`}>
             <circle
               cx={outerVertices.avl.x}
               cy={outerVertices.avl.y}
-              r="5.5"
-              fill="rgba(52, 211, 153, 0.22)"
-              stroke="#34d399"
-              strokeWidth="1.2"
+              r="3.8"
+              fill="#14161B"
+              stroke="#4FB26B"
+              strokeWidth="1.6"
             />
-            <circle cx={outerVertices.avl.x} cy={outerVertices.avl.y} r="2.2" fill="#d1fae5" />
-          </g>
-
-          {/* Bottom-Left: SCALABILITY */}
-          <g filter={`url(#${softGlowId})`}>
             <circle
               cx={outerVertices.scl.x}
               cy={outerVertices.scl.y}
-              r="5.5"
-              fill="rgba(56, 189, 248, 0.22)"
-              stroke="#38bdf8"
-              strokeWidth="1.2"
+              r="3.8"
+              fill="#14161B"
+              stroke="#F1AA1C"
+              strokeWidth="1.6"
             />
-            <circle cx={outerVertices.scl.x} cy={outerVertices.scl.y} r="2.2" fill="#e0f2fe" />
-          </g>
 
-          {/* Live Luminous Data Polygon */}
-          <polygon
-            points={plotted.polygonPoints}
-            fill={`url(#${polyFillId})`}
-            stroke={`url(#${polyStrokeId})`}
-            strokeWidth="2.25"
-            strokeLinejoin="round"
-            filter={`url(#${glowFilterId})`}
-          />
+            {/* Crisp solid data polygon (20% fill + 2px crisp stroke, zero blur) */}
+            <polygon
+              points={plotted.polygonPoints}
+              fill={gradeStyle.polygonFill}
+              fillOpacity="0.20"
+              stroke={gradeStyle.polygonStroke}
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
 
-          {/* Plotted pillar vertex beacons */}
-          <g filter={`url(#${glowFilterId})`}>
+            {/* Crisp solid plotted pillar vertex markers */}
             <circle
               cx={plotted.pRel.x}
               cy={plotted.pRel.y}
-              r="4.2"
-              fill="#070C18"
-              stroke={scoreStrokeHex(rel)}
-              strokeWidth="2"
+              r="3.6"
+              fill={scoreStrokeHex(rel)}
+              stroke="#14161B"
+              strokeWidth="1.5"
             />
-            <circle cx={plotted.pRel.x} cy={plotted.pRel.y} r="1.5" fill="#ffffff" />
-
             <circle
               cx={plotted.pAvl.x}
               cy={plotted.pAvl.y}
-              r="4.2"
-              fill="#070C18"
-              stroke={scoreStrokeHex(avl)}
-              strokeWidth="2"
+              r="3.6"
+              fill={scoreStrokeHex(avl)}
+              stroke="#14161B"
+              strokeWidth="1.5"
             />
-            <circle cx={plotted.pAvl.x} cy={plotted.pAvl.y} r="1.5" fill="#ffffff" />
-
             <circle
               cx={plotted.pScl.x}
               cy={plotted.pScl.y}
-              r="4.2"
-              fill="#070C18"
-              stroke={scoreStrokeHex(scl)}
-              strokeWidth="2"
+              r="3.6"
+              fill={scoreStrokeHex(scl)}
+              stroke="#14161B"
+              strokeWidth="1.5"
             />
-            <circle cx={plotted.pScl.x} cy={plotted.pScl.y} r="1.5" fill="#ffffff" />
-          </g>
 
-          {/* Center Overall Grade Medallion */}
-          <g>
-            <circle
-              cx={cx}
-              cy={cy}
-              r="24"
-              fill={gradeStyle.glow}
-              fillOpacity="0.14"
-            />
-            <circle
-              cx={cx}
-              cy={cy}
-              r="20.5"
-              fill="rgba(7, 12, 24, 0.92)"
-              stroke={gradeStyle.stroke}
-              strokeWidth="1.6"
-              filter={`url(#${glowFilterId})`}
-            />
+            {/* Solid matte #14161B Center Overall Grade Medallion */}
+            <g>
+              <circle
+                cx={cx}
+                cy={cy}
+                r="21"
+                fill="#14161B"
+                stroke={gradeStyle.stroke}
+                strokeWidth="1.75"
+              />
+              <circle
+                cx={cx}
+                cy={cy}
+                r="17.5"
+                fill="none"
+                stroke="#2A2E38"
+                strokeWidth="0.75"
+              />
+              <text
+                x={cx}
+                y={cy - 10}
+                textAnchor="middle"
+                fill="#8B867B"
+                fontSize="6"
+                fontWeight="600"
+                letterSpacing="1.2"
+                fontFamily="Barlow, sans-serif"
+              >
+                GRADE
+              </text>
+              <text
+                x={cx}
+                y={cy + 4}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={gradeStyle.stroke}
+                fontSize="19"
+                fontWeight="700"
+                fontFamily="Barlow Condensed, Barlow, sans-serif"
+              >
+                {telemetry.overallGrade}
+              </text>
+            </g>
+
+            {/* Corner Labels & Live Numeric Scores */}
+            {/* Top: RELIABILITY */}
             <text
               x={cx}
-              y={cy + 3}
+              y={18}
               textAnchor="middle"
-              dominantBaseline="central"
-              fill={gradeStyle.stroke}
-              fontSize="20"
+              fill="#B8B0A2"
+              fontSize="10"
               fontWeight="700"
-              fontFamily="Space Grotesk, Inter, sans-serif"
+              letterSpacing="1.5"
+              fontFamily="Barlow Condensed, Barlow, sans-serif"
             >
-              {telemetry.overallGrade}
+              RELIABILITY
             </text>
             <text
               x={cx}
-              y={cy - 11.5}
+              y={34}
               textAnchor="middle"
-              fill="rgba(148, 163, 184, 0.8)"
-              fontSize="6"
-              fontWeight="600"
-              letterSpacing="1.2"
-              fontFamily="Inter, sans-serif"
+              fill={scoreStrokeHex(rel)}
+              fontSize="13.5"
+              fontWeight="700"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
             >
-              GRADE
+              {Math.round(rel)}
             </text>
-          </g>
 
-          {/* Corner Labels & Live Numeric Scores */}
-          {/* Top: RELIABILITY */}
-          <text
-            x={cx}
-            y={18}
-            textAnchor="middle"
-            fill="#bae6fd"
-            fontSize="9.5"
-            fontWeight="700"
-            letterSpacing="1.4"
-            fontFamily="Space Grotesk, Inter, sans-serif"
-          >
-            RELIABILITY
-          </text>
-          <text
-            x={cx}
-            y={34}
-            textAnchor="middle"
-            fill={scoreStrokeHex(rel)}
-            fontSize="13.5"
-            fontWeight="700"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-          >
-            {Math.round(rel)}
-          </text>
+            {/* Bottom-Left: SCALABILITY */}
+            <text
+              x={66}
+              y={204}
+              textAnchor="middle"
+              fill="#B8B0A2"
+              fontSize="10"
+              fontWeight="700"
+              letterSpacing="1.5"
+              fontFamily="Barlow Condensed, Barlow, sans-serif"
+            >
+              SCALABILITY
+            </text>
+            <text
+              x={66}
+              y={221}
+              textAnchor="middle"
+              fill={scoreStrokeHex(scl)}
+              fontSize="13.5"
+              fontWeight="700"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              {Math.round(scl)}
+            </text>
 
-          {/* Bottom-Left: SCALABILITY */}
-          <text
-            x={66}
-            y={204}
-            textAnchor="middle"
-            fill="#bae6fd"
-            fontSize="9.5"
-            fontWeight="700"
-            letterSpacing="1.4"
-            fontFamily="Space Grotesk, Inter, sans-serif"
-          >
-            SCALABILITY
-          </text>
-          <text
-            x={66}
-            y={221}
-            textAnchor="middle"
-            fill={scoreStrokeHex(scl)}
-            fontSize="13.5"
-            fontWeight="700"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-          >
-            {Math.round(scl)}
-          </text>
-
-          {/* Bottom-Right: AVAILABILITY */}
-          <text
-            x={234}
-            y={204}
-            textAnchor="middle"
-            fill="#a7f3d0"
-            fontSize="9.5"
-            fontWeight="700"
-            letterSpacing="1.4"
-            fontFamily="Space Grotesk, Inter, sans-serif"
-          >
-            AVAILABILITY
-          </text>
-          <text
-            x={234}
-            y={221}
-            textAnchor="middle"
-            fill={scoreStrokeHex(avl)}
-            fontSize="13.5"
-            fontWeight="700"
-            fontFamily="JetBrains Mono, ui-monospace, monospace"
-          >
-            {Math.round(avl)}
-          </text>
-        </svg>
-      </div>
-
-      {/* Compact Posture / Maintainability / SPOF Pills */}
-      <div className="px-3 pb-3 flex items-center gap-1.5 flex-wrap">
-        <div
-          className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1 text-[10.5px] font-medium ${consistency.toneClass}`}
-          title={`Consistency posture: ${telemetry.consistencyPosture}`}
-        >
-          <GitBranch className="w-3 h-3 shrink-0 opacity-85" />
-          <span className="font-mono-tech font-bold tracking-tight">{consistency.short}</span>
-          {!isCompact && (
-            <span className="text-[9.5px] opacity-75 truncate">{consistency.detail}</span>
-          )}
+            {/* Bottom-Right: AVAILABILITY */}
+            <text
+              x={234}
+              y={204}
+              textAnchor="middle"
+              fill="#B8B0A2"
+              fontSize="10"
+              fontWeight="700"
+              letterSpacing="1.5"
+              fontFamily="Barlow Condensed, Barlow, sans-serif"
+            >
+              AVAILABILITY
+            </text>
+            <text
+              x={234}
+              y={221}
+              textAnchor="middle"
+              fill={scoreStrokeHex(avl)}
+              fontSize="13.5"
+              fontWeight="700"
+              fontFamily="JetBrains Mono, ui-monospace, monospace"
+            >
+              {Math.round(avl)}
+            </text>
+          </svg>
         </div>
 
-        <div
-          className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-700/80 bg-slate-900/75 px-2 py-1 text-[10.5px]"
-          title={`Maintainability score: ${Math.round(maint)}/100`}
-        >
-          <Wrench className="w-3 h-3 text-slate-400 shrink-0" />
-          <span className="text-slate-400 text-[10px]">Maint</span>
-          <span className={`font-mono-tech tabular-nums font-bold ${scoreColorClass(maint)}`}>
-            {Math.round(maint)}
-          </span>
-        </div>
-
-        <div
-          className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10.5px] font-mono-tech tabular-nums font-semibold ${
-            spofCount === 0
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-amber-500/15 border-amber-400/45 text-amber-200'
-          }`}
-          title={
-            spofCount === 0
-              ? 'No Single Points of Failure detected'
-              : `Single Points of Failure (${spofCount}): ${spofLabels.join(', ')}`
-          }
-        >
-          {spofCount === 0 ? (
-            <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0 animate-pulse" />
-          )}
-          <span>{spofCount === 0 ? '0 SPOF' : `${spofCount} SPOF`}</span>
-        </div>
-      </div>
-
-      {/* Expanded Exact Telemetry Breakdown + Live Sparkline */}
-      {!isCompact && (
-        <div className="px-3 pb-3 pt-2 border-t border-slate-800/75 space-y-2.5 bg-slate-950/30">
-          <div className="grid grid-cols-2 gap-1.5">
-            <MetricCell
-              label="Error Rate"
-              value={`${telemetry.errorRatePct.toFixed(2)}%`}
-              valueClass={
-                telemetry.errorRatePct <= 0.5
-                  ? 'text-emerald-300'
-                  : telemetry.errorRatePct <= 3
-                    ? 'text-amber-300'
-                    : 'text-rose-400'
-              }
-              icon={<AlertTriangle className="w-3 h-3" />}
+        {/* Compact Posture / Maintainability / SPOF Chips */}
+        <div className="px-3 pb-3 flex items-center gap-1.5 flex-wrap">
+          <div
+            className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 rounded-[3px] border px-2 py-1 text-[10.5px] font-medium ${consistency.toneClass}`}
+            title={`Consistency posture: ${telemetry.consistencyPosture}`}
+          >
+            <GitBranch
+              className={`w-3 h-3 shrink-0 ${consistency.accentClass}`}
             />
-
-            <MetricCell
-              label="Durability"
-              value={`${telemetry.durabilityPct.toFixed(2)}%`}
-              valueClass={
-                telemetry.durabilityPct >= 99.9
-                  ? 'text-emerald-300'
-                  : telemetry.durabilityPct >= 99
-                    ? 'text-cyan-300'
-                    : telemetry.durabilityPct >= 95
-                      ? 'text-amber-300'
-                      : 'text-rose-400'
-              }
-              icon={<HardDrive className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="Avail Nines"
-              value={telemetry.availabilityNines}
-              valueClass={
-                telemetry.availabilityPct >= 99.9
-                  ? 'text-emerald-300'
-                  : telemetry.availabilityPct >= 99
-                    ? 'text-cyan-300'
-                    : telemetry.availabilityPct >= 95
-                      ? 'text-amber-300'
-                      : 'text-rose-400'
-              }
-              icon={<ShieldCheck className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="P50 / P99"
-              value={`${Math.round(telemetry.p50LatencyMs)}/${Math.round(telemetry.p99LatencyMs)}ms`}
-              valueClass={
-                telemetry.p99LatencyMs <= 90
-                  ? 'text-emerald-300'
-                  : telemetry.p99LatencyMs <= 200
-                    ? 'text-cyan-300'
-                    : telemetry.p99LatencyMs <= 400
-                      ? 'text-amber-300'
-                      : 'text-rose-400'
-              }
-              icon={<Gauge className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="Cache Hit"
-              value={`${telemetry.cacheHitRatePct.toFixed(1)}%`}
-              valueClass={
-                telemetry.cacheHitRatePct >= 75
-                  ? 'text-emerald-300'
-                  : telemetry.cacheHitRatePct >= 40
-                    ? 'text-cyan-300'
-                    : 'text-slate-300'
-              }
-              icon={<Zap className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="CDN Offload"
-              value={`${telemetry.cdnOffloadPct.toFixed(1)}%`}
-              valueClass={
-                telemetry.cdnOffloadPct >= 60
-                  ? 'text-emerald-300'
-                  : telemetry.cdnOffloadPct >= 25
-                    ? 'text-cyan-300'
-                    : 'text-slate-300'
-              }
-              icon={<Layers className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="Chunk Freight"
-              value={`${telemetry.chunkedFreightPct.toFixed(1)}%`}
-              valueClass={
-                telemetry.chunkedFreightPct >= 80
-                  ? 'text-emerald-300'
-                  : telemetry.chunkedFreightPct >= 40
-                    ? 'text-cyan-300'
-                    : 'text-slate-300'
-              }
-              icon={<Truck className="w-3 h-3" />}
-            />
-
-            <MetricCell
-              label="Repl. Lag"
-              value={`${Math.round(telemetry.replicationLagMs)} ms`}
-              valueClass={
-                telemetry.replicationLagMs <= 40
-                  ? 'text-emerald-300'
-                  : telemetry.replicationLagMs <= 150
-                    ? 'text-cyan-300'
-                    : telemetry.replicationLagMs <= 400
-                      ? 'text-amber-300'
-                      : 'text-rose-400'
-              }
-              icon={<Database className="w-3 h-3" />}
-            />
+            <span
+              className={`font-mono-tech font-bold tracking-tight ${consistency.accentClass}`}
+            >
+              {consistency.short}
+            </span>
+            {!isCompact && (
+              <span className="text-[9.5px] text-[#B8B0A2] truncate">
+                {consistency.detail}
+              </span>
+            )}
           </div>
 
-          <LiveTelemetrySparkline
-            history={telemetry.history}
-            currentQps={telemetry.deliveredQps}
-            currentP99Ms={telemetry.p99LatencyMs}
-            idPrefix={idPrefix}
-          />
+          <div
+            className="inline-flex items-center justify-center gap-1 rounded-[3px] border border-[#2A2E38] bg-[#1C1F27] px-2 py-1 text-[10.5px]"
+            title={`Maintainability score: ${Math.round(maint)}/100`}
+          >
+            <Wrench className="w-3 h-3 text-[#8B867B] shrink-0" />
+            <span className="text-[#8B867B] text-[10px]">Maint</span>
+            <span
+              className={`font-mono-tech tabular-nums font-bold ${scoreColorClass(maint)}`}
+            >
+              {Math.round(maint)}
+            </span>
+          </div>
 
-          {(spofCount > 0 || telemetry.activeFaults > 0) && (
-            <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 flex items-start gap-2 text-[10px]">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-              <div className="min-w-0 leading-snug text-amber-100/90">
-                {telemetry.activeFaults > 0 && (
-                  <span className="font-semibold text-rose-300 mr-1.5">
-                    {telemetry.activeFaults} active fault{telemetry.activeFaults > 1 ? 's' : ''}.
-                  </span>
-                )}
-                {spofCount > 0 && (
-                  <span>
-                    SPOF risk:{' '}
-                    <span className="font-mono-tech text-amber-200">
-                      {spofLabels.slice(0, 4).join(', ')}
-                      {spofLabels.length > 4 ? ` +${spofLabels.length - 4}` : ''}
-                    </span>
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
+          <div
+            className={`inline-flex items-center justify-center gap-1 rounded-[3px] border px-2 py-1 text-[10.5px] font-mono-tech tabular-nums font-semibold ${
+              spofCount === 0
+                ? 'bg-[#17231C] border-[#2C4B38] text-[#4FB26B]'
+                : 'bg-[#252016] border-[#F1AA1C]/65 text-[#F1AA1C]'
+            }`}
+            title={
+              spofCount === 0
+                ? 'No Single Points of Failure detected'
+                : `Single Points of Failure (${spofCount}): ${spofLabels.join(', ')}`
+            }
+          >
+            {spofCount === 0 ? (
+              <ShieldCheck className="w-3 h-3 text-[#4FB26B] shrink-0" />
+            ) : (
+              <AlertTriangle className="w-3 h-3 text-[#F1AA1C] shrink-0" />
+            )}
+            <span>{spofCount === 0 ? '0 SPOF' : `${spofCount} SPOF`}</span>
+          </div>
         </div>
-      )}
+
+        {/* Expanded Exact Telemetry Breakdown + Flat Dual-Line Sparkline */}
+        {!isCompact && (
+          <div className="px-3 pb-3 pt-2.5 border-t border-[#2A2E38] space-y-2.5 bg-[#121419]">
+            <div className="grid grid-cols-2 gap-1.5">
+              <MetricCell
+                label="Error Rate"
+                value={`${telemetry.errorRatePct.toFixed(2)}%`}
+                valueClass={
+                  telemetry.errorRatePct <= 0.5
+                    ? 'text-[#ECE2D0]'
+                    : telemetry.errorRatePct <= 3
+                      ? 'text-[#F1AA1C]'
+                      : 'text-[#DC3C32]'
+                }
+                icon={<AlertTriangle className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="Durability"
+                value={`${telemetry.durabilityPct.toFixed(2)}%`}
+                valueClass={
+                  telemetry.durabilityPct >= 99
+                    ? 'text-[#ECE2D0]'
+                    : telemetry.durabilityPct >= 95
+                      ? 'text-[#F1AA1C]'
+                      : 'text-[#DC3C32]'
+                }
+                icon={<HardDrive className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="Avail Nines"
+                value={telemetry.availabilityNines}
+                valueClass={
+                  telemetry.availabilityPct >= 99.9
+                    ? 'text-[#4FB26B]'
+                    : telemetry.availabilityPct >= 99
+                      ? 'text-[#ECE2D0]'
+                      : telemetry.availabilityPct >= 95
+                        ? 'text-[#F1AA1C]'
+                        : 'text-[#DC3C32]'
+                }
+                icon={<ShieldCheck className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="P50 / P99"
+                value={`${Math.round(telemetry.p50LatencyMs)}/${Math.round(telemetry.p99LatencyMs)}ms`}
+                valueClass={
+                  telemetry.p99LatencyMs <= 90
+                    ? 'text-[#4FB26B]'
+                    : telemetry.p99LatencyMs <= 200
+                      ? 'text-[#ECE2D0]'
+                      : telemetry.p99LatencyMs <= 400
+                        ? 'text-[#F1AA1C]'
+                        : 'text-[#DC3C32]'
+                }
+                icon={<Gauge className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="Cache Hit"
+                value={`${telemetry.cacheHitRatePct.toFixed(1)}%`}
+                valueClass={
+                  telemetry.cacheHitRatePct >= 40
+                    ? 'text-[#ECE2D0]'
+                    : 'text-[#8B867B]'
+                }
+                icon={<Zap className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="CDN Offload"
+                value={`${telemetry.cdnOffloadPct.toFixed(1)}%`}
+                valueClass={
+                  telemetry.cdnOffloadPct >= 25
+                    ? 'text-[#ECE2D0]'
+                    : 'text-[#8B867B]'
+                }
+                icon={<Layers className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="Chunk Freight"
+                value={`${telemetry.chunkedFreightPct.toFixed(1)}%`}
+                valueClass={
+                  telemetry.chunkedFreightPct >= 40
+                    ? 'text-[#ECE2D0]'
+                    : 'text-[#8B867B]'
+                }
+                icon={<Truck className="w-3 h-3" />}
+              />
+
+              <MetricCell
+                label="Repl. Lag"
+                value={`${Math.round(telemetry.replicationLagMs)} ms`}
+                valueClass={
+                  telemetry.replicationLagMs <= 150
+                    ? 'text-[#ECE2D0]'
+                    : telemetry.replicationLagMs <= 400
+                      ? 'text-[#F1AA1C]'
+                      : 'text-[#DC3C32]'
+                }
+                icon={<Database className="w-3 h-3" />}
+              />
+            </div>
+
+            <LiveTelemetrySparkline
+              history={telemetry.history}
+              currentQps={telemetry.deliveredQps}
+              currentP99Ms={telemetry.p99LatencyMs}
+            />
+
+            {(spofCount > 0 || telemetry.activeFaults > 0) && (
+              <div className="rounded-[3px] bg-[#241E14] border border-[#F1AA1C]/55 px-2.5 py-1.5 flex items-start gap-2 text-[10px]">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#F1AA1C] shrink-0 mt-0.5" />
+                <div className="min-w-0 leading-snug text-[#ECE2D0]">
+                  {telemetry.activeFaults > 0 && (
+                    <span className="font-semibold text-[#DC3C32] mr-1.5">
+                      {telemetry.activeFaults} active fault
+                      {telemetry.activeFaults > 1 ? 's' : ''}.
+                    </span>
+                  )}
+                  {spofCount > 0 && (
+                    <span>
+                      SPOF risk:{' '}
+                      <span className="font-mono-tech text-[#F1AA1C]">
+                        {spofLabels.slice(0, 4).join(', ')}
+                        {spofLabels.length > 4
+                          ? ` +${spofLabels.length - 4}`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

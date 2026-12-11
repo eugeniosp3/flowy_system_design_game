@@ -25,7 +25,7 @@ import {
   type GridPoint,
   type ScreenPoint,
 } from './isoMath';
-import { drawGlow, drawIsoFloorGlow } from './glowSprites';
+import { drawMatteShadow } from './glowSprites';
 
 export interface IsoCityCanvasProps {
   state: SimulationState;
@@ -94,19 +94,95 @@ interface RgbTuple {
   b: number;
 }
 
+interface MattePalette {
+  top: string;
+  left: string;
+  right: string;
+  outline: string;
+  bevel?: string;
+  isGhost?: boolean;
+}
+
 const MIN_ZOOM = 0.42;
 const MAX_ZOOM = 2.25;
-const SLAB_THICKNESS_Z = 0.62;
+const SLAB_THICKNESS_Z = 0.68;
 
-const COLOR_CYAN = '#22D3EE';
-const COLOR_AMBER = '#F59E0B';
-const COLOR_CRIMSON = '#F43F5E';
-const COLOR_EMERALD = '#34D399';
-const COLOR_VIOLET = '#A855F7';
-const COLOR_TEAL = '#2DD4BF';
-const COLOR_MAGENTA = '#F472B6';
-const COLOR_GOLD = '#FBBF24';
-const COLOR_PAYMENT = '#FDE68A';
+// ARC Raiders / Embark Studios Analog Industrial Matte Palette
+const COLOR_BG = '#121317';
+const COLOR_BG_VIGNETTE = '#0D0E12';
+const COLOR_DECK_TOP = '#21232A';
+const COLOR_DECK_LEFT = '#181A20';
+const COLOR_DECK_RIGHT = '#111317';
+const COLOR_DECK_RIM = '#343844';
+const COLOR_GRID_LINE = '#2A2D37';
+const COLOR_STONE_MUTED = '#6F6B63';
+const COLOR_OUTLINE = '#111216';
+
+const COLOR_CREAM_TEXT = '#ECE2D0';
+const COLOR_CREAM_TOP = '#E4DAC8';
+const COLOR_CREAM_LEFT = '#C9BFA9';
+const COLOR_CREAM_RIGHT = '#A89E8A';
+
+const COLOR_TAN_TOP = '#D0C0A4';
+const COLOR_TAN_LEFT = '#B4A488';
+const COLOR_TAN_RIGHT = '#93846C';
+
+const COLOR_CHARCOAL_TOP = '#383C47';
+const COLOR_CHARCOAL_LEFT = '#2B2E38';
+const COLOR_CHARCOAL_RIGHT = '#1F222A';
+
+const COLOR_SCORCH_TOP = '#262428';
+const COLOR_SCORCH_LEFT = '#1B1A1E';
+const COLOR_SCORCH_RIGHT = '#131216';
+
+const COLOR_TEAL = '#1FBAC4';
+const COLOR_ORANGE = '#E86A24';
+const COLOR_GOLD = '#F1AA1C';
+const COLOR_OCHRE_CAP = '#DDA228';
+const COLOR_GREEN = '#4FB26B';
+const COLOR_OLIVE = '#638C58';
+const COLOR_COBALT = '#4E8EC9';
+const COLOR_ROSE = '#D95574';
+const COLOR_RED = '#DC3C32';
+
+const COLOR_ROADBED = '#17191F';
+const COLOR_IDLE_CONDUIT = '#4A5060';
+const COLOR_PLAQUE_BG = '#14161B';
+const COLOR_PLAQUE_BORDER = '#323642';
+
+const ARC_SIGNAL_STRIPES = [COLOR_TEAL, COLOR_GREEN, COLOR_GOLD, COLOR_RED] as const;
+
+const PALETTE_CREAM: MattePalette = {
+  top: COLOR_CREAM_TOP,
+  left: COLOR_CREAM_LEFT,
+  right: COLOR_CREAM_RIGHT,
+  outline: COLOR_OUTLINE,
+  bevel: 'rgba(255, 250, 240, 0.36)',
+};
+
+const PALETTE_TAN: MattePalette = {
+  top: COLOR_TAN_TOP,
+  left: COLOR_TAN_LEFT,
+  right: COLOR_TAN_RIGHT,
+  outline: COLOR_OUTLINE,
+  bevel: 'rgba(255, 246, 228, 0.24)',
+};
+
+const PALETTE_CHARCOAL: MattePalette = {
+  top: COLOR_CHARCOAL_TOP,
+  left: COLOR_CHARCOAL_LEFT,
+  right: COLOR_CHARCOAL_RIGHT,
+  outline: COLOR_OUTLINE,
+  bevel: 'rgba(236, 226, 208, 0.14)',
+};
+
+const PALETTE_SCORCHED: MattePalette = {
+  top: COLOR_SCORCH_TOP,
+  left: COLOR_SCORCH_LEFT,
+  right: COLOR_SCORCH_RIGHT,
+  outline: '#0B0B0E',
+  bevel: 'rgba(220, 60, 50, 0.2)',
+};
 
 function parseHexRgb(hex: string): RgbTuple {
   const clean = hex.trim().replace(/^#/, '');
@@ -125,7 +201,7 @@ function parseHexRgb(hex: string): RgbTuple {
       return { r, g, b };
     }
   }
-  return { r: 34, g: 211, b: 238 };
+  return { r: 228, g: 218, b: 200 };
 }
 
 function rgbToHex(r: number, g: number, b: number): string {
@@ -147,38 +223,66 @@ function lerpHex(hexA: string, hexB: string, t: number): string {
   );
 }
 
+function shadeHex(hex: string, factor: number): string {
+  const { r, g, b } = parseHexRgb(hex);
+  return rgbToHex(r * factor, g * factor, b * factor);
+}
+
 function hexWithAlpha(hex: string, alpha: number): string {
   const { r, g, b } = parseHexRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
 }
 
-function mixObsidian(accentHex: string, mixRatio: number, baseR: number, baseG: number, baseB: number): string {
-  const acc = parseHexRgb(accentHex);
-  return rgbToHex(
-    baseR + (acc.r - baseR) * mixRatio,
-    baseG + (acc.g - baseG) * mixRatio,
-    baseB + (acc.b - baseB) * mixRatio,
-  );
+function makeGhostPalette(strokeHex: string): MattePalette {
+  return {
+    top: hexWithAlpha(strokeHex, 0.14),
+    left: hexWithAlpha(strokeHex, 0.08),
+    right: hexWithAlpha(strokeHex, 0.05),
+    outline: hexWithAlpha(strokeHex, 0.62),
+    isGhost: true,
+  };
 }
 
-function getUtilizationColor(utilization: number): string {
+function makePaintedPalette(
+  hex: string,
+  isDown: boolean,
+  isGhost: boolean,
+  ghostStroke = COLOR_CREAM_TEXT,
+): MattePalette {
+  if (isGhost) {
+    return makeGhostPalette(ghostStroke);
+  }
+  const base = isDown ? lerpHex(hex, '#1A191D', 0.72) : hex;
+  return {
+    top: base,
+    left: shadeHex(base, 0.83),
+    right: shadeHex(base, 0.66),
+    outline: COLOR_OUTLINE,
+    bevel: isDown ? undefined : 'rgba(255, 250, 240, 0.22)',
+  };
+}
+
+function getConduitSignalColor(utilization: number, activePackets: number): string {
+  if (utilization < 0.04 && activePackets === 0) {
+    return COLOR_IDLE_CONDUIT;
+  }
   if (utilization <= 0.7) {
-    return COLOR_CYAN;
+    return COLOR_TEAL;
   }
   if (utilization <= 0.92) {
-    return lerpHex(COLOR_CYAN, COLOR_AMBER, (utilization - 0.7) / 0.22);
+    return COLOR_GOLD;
   }
-  return lerpHex(COLOR_AMBER, COLOR_CRIMSON, Math.min(1, (utilization - 0.92) / 0.14));
+  return COLOR_RED;
 }
 
 function getLoadColor(loadRatio: number): string {
   if (loadRatio < 0.7) {
-    return COLOR_CYAN;
+    return COLOR_TEAL;
   }
   if (loadRatio < 0.92) {
-    return lerpHex(COLOR_CYAN, COLOR_AMBER, (loadRatio - 0.7) / 0.22);
+    return COLOR_GOLD;
   }
-  return COLOR_CRIMSON;
+  return COLOR_RED;
 }
 
 function hashString(str: string): number {
@@ -234,48 +338,46 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-interface IsoColors {
-  top: string;
-  left: string;
-  right: string;
-  rim: string;
-  rimAlphaScale?: number;
-  edgeLine: string;
-}
-
-function makeBuildingPalette(accentHex: string, isDownOrDegraded: boolean, isGhost: boolean): IsoColors {
-  if (isGhost) {
-    return {
-      top: hexWithAlpha(accentHex, 0.24),
-      left: hexWithAlpha(accentHex, 0.14),
-      right: hexWithAlpha(accentHex, 0.09),
-      rim: accentHex,
-      rimAlphaScale: 0.82,
-      edgeLine: hexWithAlpha(accentHex, 0.45),
-    };
+/**
+ * Projects and fills/strokes an arbitrary 3D isometric polygon.
+ */
+function drawIsoPoly3D(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<[number, number, number]>,
+  cam: CameraTransform,
+  fillStyle?: string,
+  strokeStyle?: string,
+  lineWidth = 1,
+): void {
+  if (pts.length < 3) {
+    return;
   }
-  if (isDownOrDegraded) {
-    return {
-      top: '#181924',
-      left: '#10121b',
-      right: '#0a0b12',
-      rim: COLOR_CRIMSON,
-      rimAlphaScale: 0.72,
-      edgeLine: 'rgba(148, 163, 184, 0.18)',
-    };
+  const { originX: ox, originY: oy, zoom } = cam;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 1) {
+    const p = gridToScreen(pts[i][0], pts[i][1], pts[i][2], ox, oy, zoom);
+    if (i === 0) {
+      ctx.moveTo(p.x, p.y);
+    } else {
+      ctx.lineTo(p.x, p.y);
+    }
   }
-  return {
-    top: mixObsidian(accentHex, 0.22, 18, 28, 48),
-    left: mixObsidian(accentHex, 0.12, 12, 20, 36),
-    right: mixObsidian(accentHex, 0.07, 8, 13, 25),
-    rim: accentHex,
-    rimAlphaScale: 1,
-    edgeLine: hexWithAlpha(accentHex, 0.34),
-  };
+  ctx.closePath();
+  if (fillStyle) {
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+  if (strokeStyle) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
 }
 
 /**
- * Draws a crisp 3-face isometric rectangular prism centered at (gx, gy).
+ * Draws an opaque chunky matte 3-face isometric rectangular prism centered at (gx, gy)
+ * with crisp dark 1px structural outlines.
  */
 function drawIsoPrism(
   ctx: CanvasRenderingContext2D,
@@ -286,8 +388,7 @@ function drawIsoPrism(
   z0: number,
   z1: number,
   cam: CameraTransform,
-  colors: IsoColors,
-  rimAlpha = 0.85,
+  pal: MattePalette,
 ): void {
   const { originX: ox, originY: oy, zoom } = cam;
   const tN = gridToScreen(gx - hx, gy - hy, z1, ox, oy, zoom);
@@ -299,6 +400,11 @@ function drawIsoPrism(
   const bS = gridToScreen(gx + hx, gy + hy, z0, ox, oy, zoom);
   const bW = gridToScreen(gx - hx, gy + hy, z0, ox, oy, zoom);
 
+  if (pal.isGhost) {
+    ctx.save();
+    ctx.setLineDash([4 * zoom, 3 * zoom]);
+  }
+
   // Left-front face (SW)
   ctx.beginPath();
   ctx.moveTo(tW.x, tW.y);
@@ -306,7 +412,7 @@ function drawIsoPrism(
   ctx.lineTo(bS.x, bS.y);
   ctx.lineTo(bW.x, bW.y);
   ctx.closePath();
-  ctx.fillStyle = colors.left;
+  ctx.fillStyle = pal.left;
   ctx.fill();
 
   // Right-front face (SE)
@@ -316,46 +422,63 @@ function drawIsoPrism(
   ctx.lineTo(bE.x, bE.y);
   ctx.lineTo(bS.x, bS.y);
   ctx.closePath();
-  ctx.fillStyle = colors.right;
+  ctx.fillStyle = pal.right;
   ctx.fill();
 
-  // Top glass roof
+  // Top matte roof
   ctx.beginPath();
   ctx.moveTo(tN.x, tN.y);
   ctx.lineTo(tE.x, tE.y);
   ctx.lineTo(tS.x, tS.y);
   ctx.lineTo(tW.x, tW.y);
   ctx.closePath();
-  ctx.fillStyle = colors.top;
+  ctx.fillStyle = pal.top;
   ctx.fill();
 
-  // Subtle architectural structural edges
-  ctx.lineWidth = Math.max(0.75, 0.9 * zoom);
-  ctx.strokeStyle = colors.edgeLine;
+  // Subtle matte machined top-front catch edge
+  if (!pal.isGhost && pal.bevel) {
+    ctx.beginPath();
+    ctx.moveTo(tW.x, tW.y);
+    ctx.lineTo(tS.x, tS.y);
+    ctx.lineTo(tE.x, tE.y);
+    ctx.strokeStyle = pal.bevel;
+    ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+
+  // Crisp dark 1px architectural outline + interior creases
+  ctx.lineWidth = Math.max(0.95, 1.08 * zoom);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = pal.outline;
   ctx.beginPath();
-  ctx.moveTo(tW.x, tW.y);
-  ctx.lineTo(bW.x, bW.y);
-  ctx.lineTo(bS.x, bS.y);
+  ctx.moveTo(tN.x, tN.y);
+  ctx.lineTo(tE.x, tE.y);
   ctx.lineTo(bE.x, bE.y);
+  ctx.lineTo(bS.x, bS.y);
+  ctx.lineTo(bW.x, bW.y);
+  ctx.lineTo(tW.x, tW.y);
+  ctx.closePath();
+  ctx.moveTo(tW.x, tW.y);
+  ctx.lineTo(tS.x, tS.y);
   ctx.lineTo(tE.x, tE.y);
   ctx.moveTo(tS.x, tS.y);
   ctx.lineTo(bS.x, bS.y);
   ctx.stroke();
 
-  // Precision 1px neon roof rim highlight
-  ctx.lineWidth = Math.max(0.95, 1.15 * zoom);
-  ctx.strokeStyle = hexWithAlpha(colors.rim, rimAlpha * (colors.rimAlphaScale ?? 1));
-  ctx.beginPath();
-  ctx.moveTo(tN.x, tN.y);
-  ctx.lineTo(tE.x, tE.y);
-  ctx.lineTo(tS.x, tS.y);
-  ctx.lineTo(tW.x, tW.y);
-  ctx.closePath();
-  ctx.stroke();
+  if (pal.isGhost) {
+    ctx.restore();
+  }
+}
+
+interface OctagonSteelBand {
+  z0: number;
+  z1: number;
+  color: string;
 }
 
 /**
- * Draws an armored 8-sided isometric tower (used for SQL DB, Read Replicas, Shards, DNS base).
+ * Draws a solid opaque 8-sided matte industrial vault cylinder/tower with painted steel bands.
  */
 function drawIsoOctagonTower(
   ctx: CanvasRenderingContext2D,
@@ -365,32 +488,57 @@ function drawIsoOctagonTower(
   z0: number,
   z1: number,
   cam: CameraTransform,
-  colors: IsoColors,
-  ringZLevels: number[],
-  ringColor: string,
-  ringAlpha: number,
+  pal: MattePalette,
+  bands: OctagonSteelBand[] = [],
+  isDown = false,
 ): void {
   const { originX: ox, originY: oy, zoom } = cam;
   const topPts: ScreenPoint[] = [];
   const botPts: ScreenPoint[] = [];
+  const angles: number[] = [];
 
   for (let k = 0; k < 8; k += 1) {
     const theta = (k * Math.PI) / 4 + Math.PI / 8;
+    angles.push(theta);
     const vx = gx + Math.cos(theta) * radius;
     const vy = gy + Math.sin(theta) * radius;
     topPts.push(gridToScreen(vx, vy, z1, ox, oy, zoom));
     botPts.push(gridToScreen(vx, vy, z0, ox, oy, zoom));
   }
 
-  // Front-facing facets are those where top[next].x < top[k].x
+  const centerS = gridToScreen(gx, gy, z1, ox, oy, zoom);
+
+  // Determine front-facing facets (ordered East-to-West where top[next].x < top[k].x)
+  const frontFacets: Array<{ k: number; next: number; shadeRatio: number }> = [];
   for (let k = 0; k < 8; k += 1) {
     const next = (k + 1) % 8;
     if (topPts[next].x >= topPts[k].x) {
       continue;
     }
     const midX = (topPts[k].x + topPts[next].x) * 0.5;
-    const centerS = gridToScreen(gx, gy, z1, ox, oy, zoom);
-    const shade = midX < centerS.x - 1 ? colors.left : midX > centerS.x + 1 ? colors.right : colors.top;
+    const normX = (midX - centerS.x) / Math.max(1, radius * TILE_W * 0.5 * zoom);
+    // -1 = screen-left (brightest), +1 = screen-right (darkest)
+    const shadeRatio = Math.max(0, Math.min(1, (normX + 1) * 0.5));
+    frontFacets.push({ k, next, shadeRatio });
+  }
+
+  if (pal.isGhost) {
+    ctx.save();
+    ctx.setLineDash([4 * zoom, 3 * zoom]);
+  }
+
+  const lineW = Math.max(0.9, 1.05 * zoom);
+
+  // Side matte facets
+  for (let f = 0; f < frontFacets.length; f += 1) {
+    const { k, next, shadeRatio } = frontFacets[f];
+    const fill = pal.isGhost
+      ? pal.left
+      : shadeRatio < 0.35
+        ? lerpHex(pal.top, pal.left, 0.55)
+        : shadeRatio < 0.65
+          ? pal.left
+          : lerpHex(pal.left, pal.right, (shadeRatio - 0.5) * 2);
 
     ctx.beginPath();
     ctx.moveTo(topPts[k].x, topPts[k].y);
@@ -398,45 +546,50 @@ function drawIsoOctagonTower(
     ctx.lineTo(botPts[next].x, botPts[next].y);
     ctx.lineTo(botPts[k].x, botPts[k].y);
     ctx.closePath();
-    ctx.fillStyle = shade;
+    ctx.fillStyle = fill;
     ctx.fill();
 
-    ctx.lineWidth = Math.max(0.65, 0.8 * zoom);
-    ctx.strokeStyle = colors.edgeLine;
+    ctx.strokeStyle = pal.outline;
+    ctx.lineWidth = Math.max(0.75, 0.85 * zoom);
+    ctx.lineJoin = 'round';
     ctx.stroke();
   }
 
-  // Glowing horizontal database platter rings across front facets
-  if (ringZLevels.length > 0 && ringAlpha > 0.02) {
-    ctx.lineWidth = Math.max(1.4, 2.2 * zoom);
-    ctx.strokeStyle = hexWithAlpha(ringColor, ringAlpha);
-    ctx.lineCap = 'round';
-    for (let rIdx = 0; rIdx < ringZLevels.length; rIdx += 1) {
-      const rz = ringZLevels[rIdx];
-      ctx.beginPath();
-      let started = false;
-      for (let k = 0; k < 8; k += 1) {
-        const next = (k + 1) % 8;
-        if (topPts[next].x >= topPts[k].x) {
-          continue;
-        }
-        const thA = (k * Math.PI) / 4 + Math.PI / 8;
-        const thB = (next * Math.PI) / 4 + Math.PI / 8;
-        const pA = gridToScreen(gx + Math.cos(thA) * (radius * 1.01), gy + Math.sin(thA) * (radius * 1.01), rz, ox, oy, zoom);
-        const pB = gridToScreen(gx + Math.cos(thB) * (radius * 1.01), gy + Math.sin(thB) * (radius * 1.01), rz, ox, oy, zoom);
-        if (!started) {
-          ctx.moveTo(pA.x, pA.y);
-          started = true;
-        } else {
-          ctx.lineTo(pA.x, pA.y);
-        }
-        ctx.lineTo(pB.x, pB.y);
+  // Solid painted steel bands across the front facets
+  if (!pal.isGhost && bands.length > 0) {
+    for (let bIdx = 0; bIdx < bands.length; bIdx += 1) {
+      const band = bands[bIdx];
+      const bandColor = isDown ? lerpHex(band.color, '#1A191D', 0.72) : band.color;
+      const bandLeft = shadeHex(bandColor, 0.88);
+      const bandRight = shadeHex(bandColor, 0.66);
+
+      for (let f = 0; f < frontFacets.length; f += 1) {
+        const { k, next, shadeRatio } = frontFacets[f];
+        const thA = angles[k];
+        const thB = angles[next];
+        const rBand = radius * 1.012;
+        const aTop = gridToScreen(gx + Math.cos(thA) * rBand, gy + Math.sin(thA) * rBand, band.z1, ox, oy, zoom);
+        const bTop = gridToScreen(gx + Math.cos(thB) * rBand, gy + Math.sin(thB) * rBand, band.z1, ox, oy, zoom);
+        const bBot = gridToScreen(gx + Math.cos(thB) * rBand, gy + Math.sin(thB) * rBand, band.z0, ox, oy, zoom);
+        const aBot = gridToScreen(gx + Math.cos(thA) * rBand, gy + Math.sin(thA) * rBand, band.z0, ox, oy, zoom);
+
+        ctx.beginPath();
+        ctx.moveTo(aTop.x, aTop.y);
+        ctx.lineTo(bTop.x, bTop.y);
+        ctx.lineTo(bBot.x, bBot.y);
+        ctx.lineTo(aBot.x, aBot.y);
+        ctx.closePath();
+        ctx.fillStyle = shadeRatio < 0.35 ? bandColor : shadeRatio < 0.65 ? bandLeft : bandRight;
+        ctx.fill();
+
+        ctx.strokeStyle = COLOR_OUTLINE;
+        ctx.lineWidth = Math.max(0.7, 0.8 * zoom);
+        ctx.stroke();
       }
-      ctx.stroke();
     }
   }
 
-  // Top octagon cap
+  // Top matte octagon cap
   ctx.beginPath();
   for (let k = 0; k < 8; k += 1) {
     if (k === 0) {
@@ -446,12 +599,17 @@ function drawIsoOctagonTower(
     }
   }
   ctx.closePath();
-  ctx.fillStyle = colors.top;
+  ctx.fillStyle = pal.top;
   ctx.fill();
 
-  ctx.lineWidth = Math.max(0.95, 1.15 * zoom);
-  ctx.strokeStyle = hexWithAlpha(colors.rim, 0.85 * (colors.rimAlphaScale ?? 1));
+  ctx.lineWidth = lineW;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = pal.outline;
   ctx.stroke();
+
+  if (pal.isGhost) {
+    ctx.restore();
+  }
 }
 
 /**
@@ -468,6 +626,7 @@ function drawIsoEllipse(
   lineWidth: number,
   startAngle = 0,
   endAngle = Math.PI * 2,
+  fillStyle?: string,
 ): void {
   const c = gridToScreen(gx, gy, gz, cam.originX, cam.originY, cam.zoom);
   const rx = radiusTiles * TILE_W * 0.5 * cam.zoom;
@@ -477,9 +636,15 @@ function drawIsoEllipse(
   }
   ctx.beginPath();
   ctx.ellipse(c.x, c.y, rx, ry, 0, startAngle, endAngle);
-  ctx.strokeStyle = strokeStyle;
-  ctx.lineWidth = lineWidth;
-  ctx.stroke();
+  if (fillStyle) {
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+  if (strokeStyle && lineWidth > 0) {
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
 }
 
 /**
@@ -516,120 +681,191 @@ function drawIsoDiamond(
   if (strokeStyle) {
     ctx.strokeStyle = strokeStyle;
     ctx.lineWidth = lineWidth;
+    ctx.lineJoin = 'round';
     ctx.stroke();
   }
 }
 
 /**
- * Draws etched LED strata bars on both visible front faces of a prism from bottom to top.
+ * Draws only the two front-facing horizontal seam edges (W -> S -> E) of an isometric prism
+ * so tier dividers wrap cleanly around opaque solid hulls without back-face X-ray bleed.
  */
-function drawFrontLedStrata(
+function drawIsoFrontSeam(
   ctx: CanvasRenderingContext2D,
   gx: number,
   gy: number,
   hx: number,
   hy: number,
-  zBottom: number,
-  zTop: number,
-  bars: number,
-  fillRatio: number,
-  activeColor: string,
+  gz: number,
   cam: CameraTransform,
-  isDown: boolean,
+  strokeStyle: string,
+  lineWidth: number,
 ): void {
   const { originX: ox, originY: oy, zoom } = cam;
-  const clampedFill = Math.max(0, Math.min(1, fillRatio));
-  const litBars = isDown ? 0 : Math.max(clampedFill > 0.02 ? 1 : 0, Math.round(clampedFill * bars));
-  const inset = 0.06;
+  const pW = gridToScreen(gx - hx, gy + hy, gz, ox, oy, zoom);
+  const pS = gridToScreen(gx + hx, gy + hy, gz, ox, oy, zoom);
+  const pE = gridToScreen(gx + hx, gy - hy, gz, ox, oy, zoom);
+  ctx.beginPath();
+  ctx.moveTo(pW.x, pW.y);
+  ctx.lineTo(pS.x, pS.y);
+  ctx.lineTo(pE.x, pE.y);
+  ctx.strokeStyle = strokeStyle;
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
 
-  for (let i = 0; i < bars; i += 1) {
-    const frac = (i + 0.5) / bars;
-    const z = zBottom + frac * (zTop - zBottom);
-    const isLit = i < litBars;
+/**
+ * Draws a crisp painted chevron arrow pointing along +gx on a flat horizontal roof plane.
+ */
+function drawIsoChevronOnRoof(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  gz: number,
+  scale: number,
+  cam: CameraTransform,
+  fillColor: string,
+  outlineColor = COLOR_OUTLINE,
+): void {
+  const pts: Array<[number, number, number]> = [
+    [gx - 0.55 * scale, gy - 0.65 * scale, gz],
+    [gx - 0.05 * scale, gy - 0.65 * scale, gz],
+    [gx + 0.62 * scale, gy, gz],
+    [gx - 0.05 * scale, gy + 0.65 * scale, gz],
+    [gx - 0.55 * scale, gy + 0.65 * scale, gz],
+    [gx + 0.08 * scale, gy, gz],
+  ];
+  drawIsoPoly3D(ctx, pts, cam, fillColor, outlineColor, Math.max(0.85, 1.0 * cam.zoom));
+}
 
-    // Color transitions up the strata (lower cool, top hot when near capacity)
-    const barColor = !isLit
-      ? 'rgba(148, 163, 184, 0.14)'
-      : frac > 0.8 && clampedFill > 0.85
-        ? COLOR_CRIMSON
-        : frac > 0.65 && clampedFill > 0.72
-          ? COLOR_AMBER
-          : activeColor;
-
-    // Left-front face bar (along +gx at gy + hy)
-    const lA = gridToScreen(gx - hx + inset, gy + hy + 0.004, z, ox, oy, zoom);
-    const lB = gridToScreen(gx + hx - inset, gy + hy + 0.004, z, ox, oy, zoom);
-
-    // Right-front face bar (along -gy at gx + hx)
-    const rA = gridToScreen(gx + hx + 0.004, gy + hy - inset, z, ox, oy, zoom);
-    const rB = gridToScreen(gx + hx + 0.004, gy - hy + inset, z, ox, oy, zoom);
-
-    ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.3, 2.0 * zoom);
-    ctx.strokeStyle = isLit ? hexWithAlpha(barColor, 0.92) : barColor;
-    ctx.beginPath();
-    ctx.moveTo(lA.x, lA.y);
-    ctx.lineTo(lB.x, lB.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = isLit ? hexWithAlpha(barColor, 0.62) : 'rgba(148, 163, 184, 0.09)';
-    ctx.beginPath();
-    ctx.moveTo(rA.x, rA.y);
-    ctx.lineTo(rB.x, rB.y);
-    ctx.stroke();
+/**
+ * Estimates footprint and height for hard ground cast shadow projection.
+ */
+function getBuildingShadowSpec(kind: NodeKind, tier: 1 | 2 | 3): { hx: number; hy: number; h: number } {
+  const tierBoost = (tier - 1) * 0.36;
+  switch (kind) {
+    case 'internet':
+    case 'celebrity_source':
+      return { hx: 0.44, hy: 0.44, h: 0.35 };
+    case 'dns':
+      return { hx: 0.38, hy: 0.38, h: 1.35 + tierBoost };
+    case 'cdn':
+      return { hx: 0.44, hy: 0.44, h: 0.48 + tierBoost * 0.5 };
+    case 'gateway':
+      return { hx: 0.43, hy: 0.43, h: 1.3 + tierBoost };
+    case 'load_balancer':
+      return { hx: 0.42, hy: 0.42, h: 0.58 + tierBoost * 0.6 };
+    case 'app_server':
+      return { hx: 0.35, hy: 0.35, h: 1.55 + (tier - 1) * 0.52 };
+    case 'ws_gateway':
+      return { hx: 0.36, hy: 0.36, h: 1.25 + tierBoost };
+    case 'chunker':
+      return { hx: 0.44, hy: 0.42, h: 0.92 + tierBoost * 0.7 };
+    case 'transcoder':
+      return { hx: 0.42, hy: 0.42, h: 1.38 + tierBoost };
+    case 'fanout_worker':
+      return { hx: 0.4, hy: 0.4, h: 0.95 + tierBoost * 0.8 };
+    case 'queue':
+      return { hx: 0.45, hy: 0.32, h: 0.68 + tierBoost * 0.6 };
+    case 'cache':
+      return { hx: 0.42, hy: 0.42, h: 0.68 + tierBoost * 0.65 };
+    case 'sql_db':
+      return { hx: 0.39, hy: 0.39, h: 1.58 + tierBoost };
+    case 'read_replica':
+      return { hx: 0.35, hy: 0.35, h: 1.28 + tierBoost * 0.85 };
+    case 'sharded_db':
+      return { hx: 0.44, hy: 0.44, h: 1.32 + tierBoost * 0.9 };
+    case 'object_storage':
+      return { hx: 0.42, hy: 0.42, h: 1.18 + (tier - 1) * 0.3 };
+    case 'monitor':
+      return { hx: 0.38, hy: 0.38, h: 1.15 + tierBoost * 0.7 };
   }
 }
 
 /**
- * Draws procedural jagged crimson-white electric sparks crackling on a crashed/degraded node.
+ * Draws a crisp solid hard isometric cast shadow on the board deck plane (gz = 0.004).
+ * Light comes from upper-left; shadow casts cleanly toward screen-right (+gx, -gy).
  */
-function drawOutageSparks(
+function drawIsoCastShadow(
+  ctx: CanvasRenderingContext2D,
+  gx: number,
+  gy: number,
+  hx: number,
+  hy: number,
+  heightZ: number,
+  cam: CameraTransform,
+): void {
+  const { originX: ox, originY: oy, zoom } = cam;
+  const sdx = Math.min(0.46, 0.13 + heightZ * 0.145);
+  const sdy = -Math.min(0.16, 0.03 + heightZ * 0.045);
+
+  const pW = gridToScreen(gx - hx, gy + hy, 0.004, ox, oy, zoom);
+  const pN = gridToScreen(gx - hx, gy - hy, 0.004, ox, oy, zoom);
+  const pN2 = gridToScreen(gx - hx + sdx, gy - hy + sdy, 0.004, ox, oy, zoom);
+  const pE2 = gridToScreen(gx + hx + sdx, gy - hy + sdy, 0.004, ox, oy, zoom);
+  const pS2 = gridToScreen(gx + hx + sdx, gy + hy + sdy, 0.004, ox, oy, zoom);
+  const pS = gridToScreen(gx + hx, gy + hy, 0.004, ox, oy, zoom);
+
+  ctx.beginPath();
+  ctx.moveTo(pW.x, pW.y);
+  ctx.lineTo(pN.x, pN.y);
+  ctx.lineTo(pN2.x, pN2.y);
+  ctx.lineTo(pE2.x, pE2.y);
+  ctx.lineTo(pS2.x, pS2.y);
+  ctx.lineTo(pS.x, pS.y);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(10, 11, 15, 0.56)';
+  ctx.fill();
+
+  // Tight grounded contact skirt right beneath footprint
+  drawIsoDiamond(ctx, gx, gy, 0.005, Math.max(hx, hy) + 0.02, cam, 'rgba(9, 10, 14, 0.72)');
+}
+
+/**
+ * Draws a crisp painted yellow/red hazard X overlay across a downed/degraded building.
+ */
+function drawDownedHazardX(
   ctx: CanvasRenderingContext2D,
   gx: number,
   gy: number,
   heightZ: number,
   cam: CameraTransform,
   timeSec: number,
-  seed: number,
 ): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const top = gridToScreen(gx, gy, heightZ * 0.78, ox, oy, zoom);
-  const flicker = Math.floor(timeSec * 14 + seed * 31);
+  const center = gridToScreen(gx, gy, heightZ * 0.62, cam.originX, cam.originY, cam.zoom);
+  const arm = Math.max(8, 12.5 * cam.zoom);
+  const blink = Math.floor(timeSec * 3.5) % 2 === 0;
 
-  drawGlow(ctx, top.x, top.y, 26 * zoom, COLOR_CRIMSON, 0.35 + 0.2 * Math.sin(timeSec * 18 + seed * 9));
+  ctx.save();
+  ctx.lineCap = 'square';
 
-  for (let bolt = 0; bolt < 2; bolt += 1) {
-    const phase = (flicker + bolt * 7) % 5;
-    if (phase === 0) {
-      continue;
-    }
-    const baseAngle = ((flicker * 1.7 + bolt * 2.9 + seed * 12) % (Math.PI * 2));
-    let px = top.x + Math.cos(baseAngle) * 4 * zoom;
-    let py = top.y + Math.sin(baseAngle) * 3 * zoom;
+  // Crisp dark backing stroke for contrast
+  ctx.beginPath();
+  ctx.moveTo(center.x - arm, center.y - arm * 0.78);
+  ctx.lineTo(center.x + arm, center.y + arm * 0.78);
+  ctx.moveTo(center.x + arm, center.y - arm * 0.78);
+  ctx.lineTo(center.x - arm, center.y + arm * 0.78);
+  ctx.strokeStyle = COLOR_OUTLINE;
+  ctx.lineWidth = Math.max(5.5, 7.2 * cam.zoom);
+  ctx.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    for (let seg = 1; seg <= 4; seg += 1) {
-      const jitter = Math.sin(flicker * 9.3 + seg * 4.7 + bolt * 3.1) * 7 * zoom;
-      const step = seg * 5.2 * zoom;
-      px = top.x + Math.cos(baseAngle) * step + jitter;
-      py = top.y + Math.sin(baseAngle) * step * 0.7 - seg * 2.5 * zoom + jitter * 0.4;
-      ctx.lineTo(px, py);
-    }
-    ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.9)';
-    ctx.stroke();
+  // Bold vermilion red hazard stroke
+  ctx.strokeStyle = COLOR_RED;
+  ctx.lineWidth = Math.max(3.6, 4.8 * cam.zoom);
+  ctx.stroke();
 
-    ctx.lineWidth = Math.max(0.7, 0.95 * zoom);
-    ctx.strokeStyle = 'rgba(255, 241, 242, 0.95)';
-    ctx.stroke();
-  }
+  // Crisp safety-gold inner stripe core
+  ctx.strokeStyle = blink ? COLOR_GOLD : '#E8B84B';
+  ctx.lineWidth = Math.max(1.5, 2.0 * cam.zoom);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
- * Draws sweeping cyan/emerald laser repair arcs wrapping an actively repairing building.
+ * Draws a crisp solid Field Green repair progress ring and clean geometric laser sweep line.
  */
-function drawRepairLasers(
+function drawRepairOverlay(
   ctx: CanvasRenderingContext2D,
   gx: number,
   gy: number,
@@ -638,54 +874,61 @@ function drawRepairLasers(
   cam: CameraTransform,
   timeSec: number,
 ): void {
-  const sweepFrac = 0.5 + 0.5 * Math.sin(timeSec * 5.5);
-  const scanZ = 0.15 + sweepFrac * Math.max(0.8, heightZ);
-  const scanCenter = gridToScreen(gx, gy, scanZ, cam.originX, cam.originY, cam.zoom);
+  const { originX: ox, originY: oy, zoom } = cam;
 
-  drawIsoEllipse(
-    ctx,
-    gx,
-    gy,
-    scanZ,
-    0.5,
-    cam,
-    hexWithAlpha(COLOR_CYAN, 0.85),
-    Math.max(1.4, 2.0 * cam.zoom),
-  );
-  drawIsoEllipse(
-    ctx,
-    gx,
-    gy,
-    Math.max(0.08, scanZ - 0.12),
-    0.52,
-    cam,
-    hexWithAlpha(COLOR_EMERALD, 0.5),
-    Math.max(1.0, 1.3 * cam.zoom),
-  );
-  drawIsoFloorGlow(ctx, scanCenter.x, scanCenter.y, 26 * cam.zoom, 13 * cam.zoom, COLOR_EMERALD, 0.45);
-
-  // Floor circular progress ring
-  const floorC = gridToScreen(gx, gy, 0.05, cam.originX, cam.originY, cam.zoom);
-  const rx = 0.56 * TILE_W * 0.5 * cam.zoom;
-  const ry = 0.56 * TILE_H * 0.5 * cam.zoom;
+  // Floor solid Field Green progress ring
+  const floorC = gridToScreen(gx, gy, 0.04, ox, oy, zoom);
+  const rx = 0.56 * TILE_W * 0.5 * zoom;
+  const ry = 0.56 * TILE_H * 0.5 * zoom;
 
   ctx.beginPath();
   ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-  ctx.lineWidth = Math.max(1.8, 2.6 * cam.zoom);
+  ctx.strokeStyle = COLOR_OUTLINE;
+  ctx.lineWidth = Math.max(3.4, 4.6 * zoom);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#2E323D';
+  ctx.lineWidth = Math.max(2.0, 2.6 * zoom);
   ctx.stroke();
 
   const clamped = Math.max(0.05, Math.min(1, repairProgress));
   ctx.beginPath();
   ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * clamped);
-  ctx.strokeStyle = COLOR_EMERALD;
-  ctx.lineWidth = Math.max(2.2, 3.0 * cam.zoom);
+  ctx.strokeStyle = COLOR_GREEN;
+  ctx.lineWidth = Math.max(2.4, 3.2 * zoom);
+  ctx.stroke();
+
+  // Simple crisp geometric laser sweep line rising & falling across the hull
+  const sweepFrac = 0.5 + 0.5 * Math.sin(timeSec * 4.6);
+  const scanZ = 0.14 + sweepFrac * Math.max(0.75, heightZ - 0.1);
+  const pW = gridToScreen(gx - 0.44, gy + 0.44, scanZ, ox, oy, zoom);
+  const pS = gridToScreen(gx + 0.44, gy + 0.44, scanZ, ox, oy, zoom);
+  const pE = gridToScreen(gx + 0.44, gy - 0.44, scanZ, ox, oy, zoom);
+
+  ctx.beginPath();
+  ctx.moveTo(pW.x, pW.y);
+  ctx.lineTo(pS.x, pS.y);
+  ctx.lineTo(pE.x, pE.y);
+  ctx.strokeStyle = COLOR_OUTLINE;
+  ctx.lineWidth = Math.max(2.8, 3.8 * zoom);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(pW.x, pW.y);
+  ctx.lineTo(pS.x, pS.y);
+  ctx.lineTo(pE.x, pE.y);
+  ctx.strokeStyle = COLOR_GREEN;
+  ctx.lineWidth = Math.max(1.5, 2.1 * zoom);
+  ctx.lineJoin = 'round';
   ctx.stroke();
 }
 
 /**
- * Renders one of the 18 distinct 2.5D architectural silhouettes (real node or ghost preview).
- * Returns the approximate visual roof height in Z-units for hitboxes, sparks, and badges.
+ * Renders one of the 18 chunky, solid opaque matte 2.5D hardware silhouettes (real or ghost preview).
+ * Returns the visual roof height in Z-units for hitboxes, hazard X, and repair pills.
  */
 function renderArchitecture(
   ctx: CanvasRenderingContext2D,
@@ -698,7 +941,7 @@ function renderArchitecture(
   cacheHitRatio: number,
   blockedCount: number,
   status: CityNode['status'],
-  pulseIntensity: number,
+  _pulseIntensity: number,
   cam: CameraTransform,
   timeSec: number,
   isGhost: boolean,
@@ -706,721 +949,867 @@ function renderArchitecture(
 ): number {
   const { originX: ox, originY: oy, zoom } = cam;
   const catalog = NODE_CATALOG[kind];
-  const baseAccent = ghostColorOverride ?? catalog.accentColor;
+  const ghostStroke = ghostColorOverride ?? COLOR_CREAM_TEXT;
   const isDown = status === 'down' || status === 'degraded';
-  const tierBoost = (tier - 1) * 0.4;
-  const palette = makeBuildingPalette(baseAccent, isDown, isGhost);
-  const glowScale = isGhost ? 0.35 : isDown ? 0.12 : 1;
-  const activeColor = isDown ? COLOR_CRIMSON : baseAccent;
-  const pulseAdd = isGhost || isDown ? 0 : Math.min(0.4, pulseIntensity * 0.35);
+  const tierBoost = (tier - 1) * 0.36;
+
+  const creamHull: MattePalette = isGhost
+    ? makeGhostPalette(ghostStroke)
+    : isDown
+      ? PALETTE_SCORCHED
+      : PALETTE_CREAM;
+
+  const tanHull: MattePalette = isGhost
+    ? makeGhostPalette(ghostStroke)
+    : isDown
+      ? PALETTE_SCORCHED
+      : PALETTE_TAN;
+
+  const charcoalHull: MattePalette = isGhost
+    ? makeGhostPalette(ghostStroke)
+    : isDown
+      ? PALETTE_SCORCHED
+      : PALETTE_CHARCOAL;
+
+  const accentHex = catalog.accentColor;
+  const accentPal = makePaintedPalette(accentHex, isDown, isGhost, ghostStroke);
 
   let topHeightZ = catalog.heightUnits + tierBoost;
 
   switch (kind) {
     case 'internet': {
-      topHeightZ = 1.45;
-      // Sleek octagonal orbital ingress pad
-      drawIsoOctagonTower(ctx, gx, gy, 0.44, 0, 0.24, cam, palette, [0.12], COLOR_CYAN, 0.8 * glowScale);
-
-      // Animated concentric chevron / orbital rings
-      if (!isDown) {
-        const wave1 = (timeSec * 0.7) % 1;
-        const wave2 = (timeSec * 0.7 + 0.5) % 1;
-        drawIsoEllipse(ctx, gx, gy, 0.28 + wave1 * 0.42, 0.22 + wave1 * 0.26, cam, hexWithAlpha(COLOR_CYAN, (1 - wave1) * 0.85 * glowScale), Math.max(1.1, 1.5 * zoom));
-        drawIsoEllipse(ctx, gx, gy, 0.28 + wave2 * 0.42, 0.22 + wave2 * 0.26, cam, hexWithAlpha(COLOR_CYAN, (1 - wave2) * 0.85 * glowScale), Math.max(1.1, 1.5 * zoom));
+      topHeightZ = 0.56;
+      // Solid flat industrial charcoal helipad plate
+      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.2, cam, charcoalHull);
+      // Matte cream inset ingress deck
+      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0.2, 0.27, cam, creamHull);
+      // Bold painted Signal Teal accent trim edge on front-left side
+      if (!isGhost) {
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.44, gy + 0.44, 0.14],
+            [gx + 0.44, gy + 0.44, 0.14],
+            [gx + 0.44, gy + 0.44, 0.06],
+            [gx - 0.44, gy + 0.44, 0.06],
+          ],
+          cam,
+          isDown ? shadeHex(COLOR_TEAL, 0.35) : COLOR_TEAL,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
+        // Bold painted Signal Teal center chevron
+        drawIsoChevronOnRoof(ctx, gx, gy, 0.275, 0.34, cam, isDown ? '#4A5060' : COLOR_TEAL);
+        // Subtle crisp secondary stepping bar when active
+        if (!isDown) {
+          const stepOffset = ((timeSec * 0.9) % 1) * 0.12 - 0.06;
+          drawIsoChevronOnRoof(
+            ctx,
+            gx - 0.2 + stepOffset,
+            gy,
+            0.278,
+            0.16,
+            cam,
+            COLOR_CHARCOAL_TOP,
+            COLOR_OUTLINE,
+          );
+        }
       }
-
-      // Hovering holographic portal crystal core
-      const bob = Math.sin(timeSec * 2.8) * 0.08;
-      const coreC = gridToScreen(gx, gy, 0.96 + bob, ox, oy, zoom);
-      const rCore = 9.5 * zoom;
-      ctx.beginPath();
-      ctx.moveTo(coreC.x, coreC.y - rCore * 1.25);
-      ctx.lineTo(coreC.x + rCore, coreC.y);
-      ctx.lineTo(coreC.x, coreC.y + rCore * 1.1);
-      ctx.lineTo(coreC.x - rCore, coreC.y);
-      ctx.closePath();
-      ctx.fillStyle = hexWithAlpha(COLOR_CYAN, isGhost ? 0.3 : 0.34);
-      ctx.fill();
-      ctx.strokeStyle = hexWithAlpha('#E0F2FE', 0.9 * glowScale);
-      ctx.lineWidth = Math.max(1, 1.25 * zoom);
-      ctx.stroke();
-
-      drawGlow(ctx, coreC.x, coreC.y, 28 * zoom, COLOR_CYAN, (0.52 + pulseAdd) * glowScale);
       break;
     }
 
     case 'celebrity_source': {
-      topHeightZ = 1.75;
-      drawIsoOctagonTower(ctx, gx, gy, 0.45, 0, 0.3, cam, palette, [0.15], COLOR_MAGENTA, 0.9 * glowScale);
+      topHeightZ = 0.72;
+      // Solid flat charcoal VIP ingress helipad
+      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.22, cam, charcoalHull);
+      // Inset matte cream deck
+      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0.22, 0.29, cam, creamHull);
+      // Twin chunky Signal Rose corner bollards at back edge
+      const rosePal = makePaintedPalette(COLOR_ROSE, isDown, isGhost, ghostStroke);
+      drawIsoPrism(ctx, gx - 0.3, gy - 0.3, 0.07, 0.07, 0.29, 0.56, cam, rosePal);
+      drawIsoPrism(ctx, gx + 0.3, gy - 0.3, 0.07, 0.07, 0.29, 0.56, cam, rosePal);
 
-      // Pulsing magenta star waves
-      const pulse = (timeSec * 1.05) % 1;
-      drawIsoDiamond(
-        ctx,
-        gx,
-        gy,
-        0.34 + pulse * 0.32,
-        0.22 + pulse * 0.3,
-        cam,
-        undefined,
-        hexWithAlpha(COLOR_MAGENTA, (1 - pulse) * 0.9 * glowScale),
-        Math.max(1.2, 1.7 * zoom),
-      );
-
-      // Floating luminous 4-point star beacon
-      const bob = Math.sin(timeSec * 3.8) * 0.1;
-      const starC = gridToScreen(gx, gy, 1.18 + bob, ox, oy, zoom);
-      const outerR = 13 * zoom;
-      const innerR = 4.6 * zoom;
-      ctx.beginPath();
-      for (let i = 0; i < 8; i += 1) {
-        const ang = (i * Math.PI) / 4 + timeSec * 0.9;
-        const rad = i % 2 === 0 ? outerR : innerR;
-        const px = starC.x + Math.cos(ang) * rad;
-        const py = starC.y + Math.sin(ang) * rad;
-        if (i === 0) {
-          ctx.moveTo(px, py);
-        } else {
-          ctx.lineTo(px, py);
-        }
+      if (!isGhost) {
+        // Painted Signal Rose front bevel bar
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.44, gy + 0.44, 0.16],
+            [gx + 0.44, gy + 0.44, 0.16],
+            [gx + 0.44, gy + 0.44, 0.07],
+            [gx - 0.44, gy + 0.44, 0.07],
+          ],
+          cam,
+          isDown ? shadeHex(COLOR_ROSE, 0.35) : COLOR_ROSE,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
+        // Bold painted Signal Rose center chevron
+        drawIsoChevronOnRoof(ctx, gx + 0.03, gy, 0.295, 0.36, cam, isDown ? '#4A5060' : COLOR_ROSE);
       }
-      ctx.closePath();
-      ctx.fillStyle = hexWithAlpha(COLOR_MAGENTA, isGhost ? 0.35 : 0.85);
-      ctx.fill();
-      ctx.strokeStyle = '#FDF2F8';
-      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
-      ctx.stroke();
-
-      drawGlow(ctx, starC.x, starC.y, 34 * zoom, COLOR_MAGENTA, (0.65 + pulseAdd) * glowScale);
       break;
     }
 
     case 'dns': {
-      topHeightZ = 2.1 + tierBoost;
-      // Octagonal base
-      drawIsoOctagonTower(ctx, gx, gy, 0.38, 0, 0.42, cam, palette, [0.22], activeColor, 0.85 * glowScale);
-      // Floating orbital emitter ring
-      drawIsoEllipse(ctx, gx, gy, 0.62, 0.28, cam, hexWithAlpha(activeColor, 0.6 * glowScale), Math.max(1, 1.3 * zoom));
+      const pedH = 0.52 + tierBoost * 0.22;
+      const mastTop = pedH + 1.02 + tierBoost * 0.4;
+      topHeightZ = mastTop + 0.2;
 
-      // Levitating faceted diamond spire
-      const bob = Math.sin(timeSec * 2.4 + gx) * 0.09;
-      const zBot = 0.86 + bob;
-      const zMid = 1.45 + tierBoost * 0.6 + bob;
-      const zTip = 2.08 + tierBoost + bob;
-
-      const tip = gridToScreen(gx, gy, zTip, ox, oy, zoom);
-      const bot = gridToScreen(gx, gy, zBot, ox, oy, zoom);
-      const mE = gridToScreen(gx + 0.19, gy - 0.19, zMid, ox, oy, zoom);
-      const mS = gridToScreen(gx + 0.19, gy + 0.19, zMid, ox, oy, zoom);
-      const mW = gridToScreen(gx - 0.19, gy + 0.19, zMid, ox, oy, zoom);
-
-      // Vertical projection beam from base
-      if (!isDown) {
-        const baseTop = gridToScreen(gx, gy, 0.42, ox, oy, zoom);
-        ctx.beginPath();
-        ctx.moveTo(baseTop.x, baseTop.y);
-        ctx.lineTo(bot.x, bot.y);
-        ctx.strokeStyle = hexWithAlpha(activeColor, 0.55 * glowScale);
-        ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
-        ctx.stroke();
-      }
-
-      // Left upper & lower facets
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.lineTo(mW.x, mW.y);
-      ctx.closePath();
-      ctx.fillStyle = palette.top;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(bot.x, bot.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.lineTo(mW.x, mW.y);
-      ctx.closePath();
-      ctx.fillStyle = palette.left;
-      ctx.fill();
-
-      // Right upper & lower facets
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(mE.x, mE.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.closePath();
-      ctx.fillStyle = palette.left;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(bot.x, bot.y);
-      ctx.lineTo(mE.x, mE.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.closePath();
-      ctx.fillStyle = palette.right;
-      ctx.fill();
-
-      // Neon wireframe ridges
-      ctx.strokeStyle = hexWithAlpha(activeColor, 0.9 * glowScale);
-      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(mW.x, mW.y);
-      ctx.lineTo(bot.x, bot.y);
-      ctx.lineTo(mE.x, mE.y);
-      ctx.closePath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.lineTo(bot.x, bot.y);
-      ctx.moveTo(mW.x, mW.y);
-      ctx.lineTo(mS.x, mS.y);
-      ctx.lineTo(mE.x, mE.y);
-      ctx.stroke();
-
-      drawGlow(ctx, tip.x, tip.y, 24 * zoom, activeColor, (0.55 + pulseAdd) * glowScale);
+      // Thin charcoal base footing
+      drawIsoPrism(ctx, gx, gy, 0.4, 0.4, 0, 0.1, cam, charcoalHull);
+      // Solid cream square pedestal
+      drawIsoPrism(ctx, gx, gy, 0.37, 0.37, 0.1, pedH, cam, creamHull);
+      // Bold painted collar band around pedestal waist
+      drawIsoPrism(ctx, gx, gy, 0.385, 0.385, pedH - 0.16, pedH - 0.04, cam, accentPal);
+      // Dark mounting hub on pedestal roof
+      drawIsoPrism(ctx, gx, gy, 0.16, 0.16, pedH, pedH + 0.14, cam, charcoalHull);
+      // Chunky painted teal antenna mast
+      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
+      drawIsoPrism(ctx, gx, gy, 0.065, 0.065, pedH + 0.14, mastTop, cam, tealPal);
+      // Simple solid transceiver top cap
+      drawIsoPrism(ctx, gx, gy, 0.17, 0.17, mastTop, mastTop + 0.16, cam, creamHull);
+      drawIsoPrism(ctx, gx, gy, 0.11, 0.11, mastTop + 0.16, mastTop + 0.22, cam, tealPal);
       break;
     }
 
     case 'cdn': {
-      topHeightZ = 0.72 + tierBoost * 0.5;
-      // Wide sleek edge wafer prism
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, 0.48 + tierBoost * 0.35, cam, palette, 0.9);
-      // Inner elevated glass cap
-      drawIsoPrism(ctx, gx, gy, 0.25, 0.25, 0.48 + tierBoost * 0.35, 0.64 + tierBoost * 0.45, cam, palette, 0.95);
+      const padH = 0.4 + tierBoost * 0.2;
+      topHeightZ = padH + 0.14;
 
-      // Glowing emerald/cyan perimeter halo hovering around eaves
-      const haloZ = 0.34 + tierBoost * 0.2;
-      drawIsoDiamond(
-        ctx,
-        gx,
-        gy,
-        haloZ,
-        0.49,
-        cam,
-        undefined,
-        hexWithAlpha(isDown ? COLOR_CRIMSON : COLOR_EMERALD, (0.6 + 0.22 * Math.sin(timeSec * 3.2)) * glowScale),
-        Math.max(1.2, 1.7 * zoom),
-      );
-
-      // Edge node telemetry dots on roof
-      if (!isDown && !isGhost) {
-        const roofZ = 0.66 + tierBoost * 0.45;
-        const cTop = gridToScreen(gx, gy, roofZ, ox, oy, zoom);
-        drawIsoFloorGlow(ctx, cTop.x, cTop.y, 26 * zoom, 13 * zoom, COLOR_CYAN, 0.42 + pulseAdd);
+      // Grounded charcoal base plinth
+      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.1, cam, charcoalHull);
+      // Wide flat matte cream edge pad
+      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0.1, padH, cam, creamHull);
+      // Crisp solid Field Green top ring (raised solid green frame + clean cream center plate)
+      const greenPal = makePaintedPalette(COLOR_GREEN, isDown, isGhost, ghostStroke);
+      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, padH, padH + 0.08, cam, greenPal);
+      if (!isGhost) {
+        drawIsoDiamond(
+          ctx,
+          gx,
+          gy,
+          padH + 0.085,
+          0.22,
+          cam,
+          isDown ? COLOR_SCORCH_TOP : COLOR_CREAM_TOP,
+          COLOR_OUTLINE,
+          Math.max(0.85, 1.0 * zoom),
+        );
+        // Subtle painted catalog accent tab on front-left skirt
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.24, gy + 0.432, 0.28],
+            [gx + 0.24, gy + 0.432, 0.28],
+            [gx + 0.24, gy + 0.432, 0.18],
+            [gx - 0.24, gy + 0.432, 0.18],
+          ],
+          cam,
+          isDown ? shadeHex(accentHex, 0.35) : accentHex,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
       }
       break;
     }
 
     case 'gateway': {
-      topHeightZ = 1.65 + tierBoost * 0.65;
-      const pylonZ = 1.48 + tierBoost * 0.55;
-      // Base plinth plate
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, 0.18, cam, palette, 0.75);
+      const pylonZ = 1.18 + tierBoost * 0.35;
+      topHeightZ = pylonZ + 0.24;
 
-      // Twin armored pylons across the diagonal (NW-ish and SE-ish so energy barrier is wide and unmistakable!)
-      drawIsoPrism(ctx, gx - 0.24, gy - 0.22, 0.13, 0.13, 0.18, pylonZ, cam, palette, 0.9);
-      drawIsoPrism(ctx, gx + 0.24, gy + 0.22, 0.13, 0.13, 0.18, pylonZ, cam, palette, 0.9);
+      // Heavy charcoal security base deck
+      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0, 0.14, cam, charcoalHull);
+      // Back-left gate pier aligned cleanly under crossbar left end
+      drawIsoPrism(ctx, gx - 0.27, gy, 0.12, 0.15, 0.14, pylonZ, cam, charcoalHull);
+      // Solid mechanical barrier arm spanning between the piers
+      if (!isGhost) {
+        const armPal = makePaintedPalette(
+          blockedCount > 0 ? COLOR_RED : COLOR_GOLD,
+          isDown,
+          false,
+        );
+        drawIsoPrism(ctx, gx, gy, 0.16, 0.04, 0.44, 0.54, cam, armPal);
+      }
+      // Front-right gate pier aligned cleanly under crossbar right end
+      drawIsoPrism(ctx, gx + 0.27, gy, 0.12, 0.15, 0.14, pylonZ, cam, charcoalHull);
 
-      // Translucent shimmering energy barrier field between the two pylons
-      if (!isDown) {
-        const bL1 = gridToScreen(gx - 0.16, gy - 0.14, 0.24, ox, oy, zoom);
-        const bR1 = gridToScreen(gx + 0.16, gy + 0.14, 0.24, ox, oy, zoom);
-        const bR2 = gridToScreen(gx + 0.16, gy + 0.14, pylonZ - 0.14, ox, oy, zoom);
-        const bL2 = gridToScreen(gx - 0.16, gy - 0.14, pylonZ - 0.14, ox, oy, zoom);
+      // Heavy overhead security crossbar beam resting flush on both piers
+      const barZ0 = pylonZ - 0.2;
+      const barZ1 = pylonZ + 0.12;
+      drawIsoPrism(ctx, gx, gy, 0.41, 0.16, barZ0, barZ1, cam, charcoalHull);
 
-        const shieldColor = blockedCount > 0 && Math.sin(timeSec * 9) > 0.3 ? COLOR_CYAN : '#38BDF8';
-        ctx.beginPath();
-        ctx.moveTo(bL1.x, bL1.y);
-        ctx.lineTo(bR1.x, bR1.y);
-        ctx.lineTo(bR2.x, bR2.y);
-        ctx.lineTo(bL2.x, bL2.y);
-        ctx.closePath();
-        ctx.fillStyle = hexWithAlpha(shieldColor, (0.22 + 0.1 * Math.sin(timeSec * 5)) * glowScale);
-        ctx.fill();
-
-        // Horizontal laser barrier bars
-        for (let b = 0; b < 3; b += 1) {
-          const bz = 0.45 + b * ((pylonZ - 0.65) / 2);
-          const pA = gridToScreen(gx - 0.16, gy - 0.14, bz, ox, oy, zoom);
-          const pB = gridToScreen(gx + 0.16, gy + 0.14, bz, ox, oy, zoom);
-          ctx.beginPath();
-          ctx.moveTo(pA.x, pA.y);
-          ctx.lineTo(pB.x, pB.y);
-          ctx.strokeStyle = hexWithAlpha('#7DD3FC', 0.85 * glowScale);
-          ctx.lineWidth = Math.max(1.1, 1.5 * zoom);
-          ctx.stroke();
+      // Bold safety-gold & black hazard stripes cleanly painted on the front crossbar face!
+      if (!isGhost) {
+        const stripeCount = 6;
+        const xStart = gx - 0.4;
+        const xSpan = 0.8;
+        const yFront = gy + 0.162;
+        const step = xSpan / stripeCount;
+        const slant = step * 0.36;
+        for (let s = 0; s < stripeCount; s += 1) {
+          const sx0 = xStart + s * step;
+          const sx1 = Math.min(gx + 0.4, sx0 + step);
+          const bx0 = Math.max(xStart, sx0 - slant);
+          const bx1 = Math.min(gx + 0.4, sx1 - slant);
+          const isGold = s % 2 === 0;
+          drawIsoPoly3D(
+            ctx,
+            [
+              [sx0, yFront, barZ1 - 0.03],
+              [sx1, yFront, barZ1 - 0.03],
+              [bx1, yFront, barZ0 + 0.03],
+              [bx0, yFront, barZ0 + 0.03],
+            ],
+            cam,
+            isGold ? (isDown ? '#54431E' : COLOR_GOLD) : '#14161B',
+            COLOR_OUTLINE,
+            Math.max(0.65, 0.75 * zoom),
+          );
         }
       }
 
-      // Arch bridge crowning the twin pylons
-      drawIsoPrism(ctx, gx, gy, 0.38, 0.14, pylonZ - 0.14, pylonZ + 0.12, cam, palette, 0.95);
-      const archCenter = gridToScreen(gx, gy, pylonZ + 0.08, ox, oy, zoom);
-      drawGlow(ctx, archCenter.x, archCenter.y, 24 * zoom, activeColor, (0.45 + pulseAdd) * glowScale);
+      // Bold painted accent cap strip crowning the crossbar
+      drawIsoPrism(ctx, gx, gy, 0.35, 0.1, barZ1, barZ1 + 0.08, cam, accentPal);
       break;
     }
 
     case 'load_balancer': {
-      topHeightZ = 0.86 + tierBoost * 0.4;
-      const bodyZ = 0.64 + tierBoost * 0.35;
-      drawIsoPrism(ctx, gx, gy, 0.4, 0.4, 0, bodyZ, cam, palette, 0.92);
+      const bodyZ = 0.56 + tierBoost * 0.24;
+      topHeightZ = bodyZ + 0.14;
 
-      // Animated splitting laser lanes etched across roof (1 ingress -> 3 fanned outlets)
-      const zRoof = bodyZ + 0.03;
-      const inlet = gridToScreen(gx - 0.32, gy, zRoof, ox, oy, zoom);
-      const hub = gridToScreen(gx - 0.04, gy, zRoof, ox, oy, zoom);
-      const outA = gridToScreen(gx + 0.32, gy - 0.25, zRoof, ox, oy, zoom);
-      const outB = gridToScreen(gx + 0.32, gy, zRoof, ox, oy, zoom);
-      const outC = gridToScreen(gx + 0.32, gy + 0.25, zRoof, ox, oy, zoom);
+      // Sleek low matte charcoal splitter block
+      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, bodyZ, cam, charcoalHull);
+      // Painted catalog accent side collar band
+      drawIsoPrism(ctx, gx, gy, 0.432, 0.432, 0.14, 0.24, cam, accentPal);
 
-      if (!isDown) {
-        const laneColor = getLoadColor(loadRatio);
-        ctx.lineWidth = Math.max(1.3, 1.9 * zoom);
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = hexWithAlpha(laneColor, 0.88 * glowScale);
-        ctx.beginPath();
-        ctx.moveTo(inlet.x, inlet.y);
-        ctx.lineTo(hub.x, hub.y);
-        ctx.lineTo(outA.x, outA.y);
-        ctx.moveTo(hub.x, hub.y);
-        ctx.lineTo(outB.x, outB.y);
-        ctx.moveTo(hub.x, hub.y);
-        ctx.lineTo(outC.x, outC.y);
-        ctx.stroke();
+      // 3 crisp painted Signal Teal directional bars on the flat roof!
+      if (!isGhost) {
+        const zRoof = bodyZ + 0.015;
+        const laneOffsets = [-0.22, 0, 0.22];
+        const barFill = isDown ? '#3D424F' : COLOR_TEAL;
+        const pipPhase = (timeSec * 1.4) % 1;
 
-        // Moving photon pulses along splitting lanes
-        const p = (timeSec * 1.9) % 1;
-        const targets = [outA, outB, outC];
-        for (let i = 0; i < targets.length; i += 1) {
-          const tp = (p + i * 0.33) % 1;
-          const sx = hub.x + (targets[i].x - hub.x) * tp;
-          const sy = hub.y + (targets[i].y - hub.y) * tp;
-          drawGlow(ctx, sx, sy, 8 * zoom, laneColor, 0.75 * glowScale);
+        for (let i = 0; i < laneOffsets.length; i += 1) {
+          const ly = gy + laneOffsets[i];
+          drawIsoPoly3D(
+            ctx,
+            [
+              [gx - 0.32, ly - 0.055, zRoof],
+              [gx + 0.26, ly - 0.055, zRoof],
+              [gx + 0.34, ly, zRoof],
+              [gx + 0.26, ly + 0.055, zRoof],
+              [gx - 0.32, ly + 0.055, zRoof],
+            ],
+            cam,
+            barFill,
+            COLOR_OUTLINE,
+            Math.max(0.75, 0.9 * zoom),
+          );
+
+          // Crisp sliding cream signal pip when active
+          if (!isDown) {
+            const p = (pipPhase + i * 0.33) % 1;
+            const px = gx - 0.26 + p * 0.5;
+            drawIsoPoly3D(
+              ctx,
+              [
+                [px - 0.04, ly - 0.03, zRoof + 0.005],
+                [px + 0.04, ly - 0.03, zRoof + 0.005],
+                [px + 0.04, ly + 0.03, zRoof + 0.005],
+                [px - 0.04, ly + 0.03, zRoof + 0.005],
+              ],
+              cam,
+              COLOR_CREAM_TEXT,
+            );
+          }
         }
-        drawGlow(ctx, hub.x, hub.y, 16 * zoom, COLOR_CYAN, (0.55 + pulseAdd) * glowScale);
       }
       break;
     }
 
     case 'app_server': {
-      const h = 1.65 + (tier - 1) * 0.58;
-      topHeightZ = h + 0.2;
-      // Sleek tall server blade monolith (stacks noticeably taller at Tier 2 / Tier 3!)
-      drawIsoPrism(ctx, gx, gy, 0.33, 0.33, 0, h, cam, palette, 0.9);
+      const h = 1.48 + (tier - 1) * 0.54;
+      topHeightZ = h + 0.22;
 
-      // Horizontal stacked LED strata lighting bottom-to-top with loadRatio
-      const strataCount = 5 + (tier - 1) * 2;
-      drawFrontLedStrata(
-        ctx,
-        gx,
-        gy,
-        0.33,
-        0.33,
-        0.18,
-        h - 0.16,
-        strataCount,
-        Math.min(1, loadRatio),
-        isDown ? COLOR_CRIMSON : activeColor,
-        cam,
-        isDown,
-      );
+      // Grounded charcoal foundation plinth
+      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0, 0.14, cam, charcoalHull);
+      // Clean solid matte putty-cream rectangular server tower (taller for Tier 2/3)
+      drawIsoPrism(ctx, gx, gy, 0.34, 0.34, 0.14, h, cam, creamHull);
 
-      // Tier accent crown collars on Tier 2 / 3
-      if (tier >= 2) {
-        drawIsoDiamond(ctx, gx, gy, h * 0.52, 0.36, cam, undefined, hexWithAlpha(activeColor, 0.72 * glowScale), Math.max(1, 1.3 * zoom));
+      // Clean Tier seam grooves on Tier 2 / 3 (front-facing edges only — zero X-ray bleed)
+      if (!isGhost) {
+        if (tier >= 2) {
+          drawIsoFrontSeam(ctx, gx, gy, 0.342, 0.342, h * 0.5, cam, COLOR_OUTLINE, Math.max(1.0, 1.15 * zoom));
+        }
+        if (tier >= 3) {
+          drawIsoFrontSeam(ctx, gx, gy, 0.342, 0.342, h * 0.74, cam, COLOR_OUTLINE, Math.max(1.0, 1.15 * zoom));
+        }
+
+        // Dark horizontal louver vents on the right-front face (SE face: gx + 0.34)
+        const ventCount = 4 + (tier - 1) * 2;
+        const ventZ0 = 0.32;
+        const ventZ1 = h - 0.2;
+        for (let v = 0; v < ventCount; v += 1) {
+          const vz = ventZ0 + ((v + 0.5) / ventCount) * (ventZ1 - ventZ0);
+          const pA = gridToScreen(gx + 0.342, gy - 0.23, vz, ox, oy, zoom);
+          const pB = gridToScreen(gx + 0.342, gy + 0.23, vz, ox, oy, zoom);
+          ctx.beginPath();
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(pB.x, pB.y);
+          ctx.strokeStyle = '#1B1E25';
+          ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
+          ctx.lineCap = 'butt';
+          ctx.stroke();
+        }
+
+        // Single crisp vertical painted load bar recessed on the front-left face (SW face: gy + 0.34)
+        const barZ0 = 0.26;
+        const barZ1 = h - 0.18;
+        const slotX0 = gx - 0.08;
+        const slotX1 = gx + 0.08;
+        const faceY = gy + 0.342;
+
+        // Recessed dark channel
+        drawIsoPoly3D(
+          ctx,
+          [
+            [slotX0, faceY, barZ1],
+            [slotX1, faceY, barZ1],
+            [slotX1, faceY, barZ0],
+            [slotX0, faceY, barZ0],
+          ],
+          cam,
+          '#17191F',
+          COLOR_OUTLINE,
+          Math.max(0.85, 1.0 * zoom),
+        );
+
+        // Filled solid painted load column
+        const clampedLoad = isDown ? 0 : Math.max(0.08, Math.min(1, loadRatio));
+        if (clampedLoad > 0) {
+          const fillTop = barZ0 + 0.03 + (barZ1 - barZ0 - 0.06) * clampedLoad;
+          drawIsoPoly3D(
+            ctx,
+            [
+              [slotX0 + 0.02, faceY + 0.002, fillTop],
+              [slotX1 - 0.02, faceY + 0.002, fillTop],
+              [slotX1 - 0.02, faceY + 0.002, barZ0 + 0.03],
+              [slotX0 + 0.02, faceY + 0.002, barZ0 + 0.03],
+            ],
+            cam,
+            getLoadColor(loadRatio),
+          );
+        }
       }
-      if (tier >= 3) {
-        drawIsoDiamond(ctx, gx, gy, h * 0.78, 0.36, cam, undefined, hexWithAlpha('#C7D2FE', 0.85 * glowScale), Math.max(1.1, 1.4 * zoom));
-      }
 
-      // Roof blade cap + top beacon glow
-      drawIsoPrism(ctx, gx, gy, 0.2, 0.2, h, h + 0.16, cam, palette, 0.95);
-      const topC = gridToScreen(gx, gy, h + 0.16, ox, oy, zoom);
-      drawGlow(ctx, topC.x, topC.y, 22 * zoom, getLoadColor(loadRatio), (0.45 + pulseAdd) * glowScale);
+      // Bold painted roof plate / collar using NODE_CATALOG[node.kind].accentColor
+      drawIsoPrism(ctx, gx, gy, 0.3, 0.3, h, h + 0.14, cam, accentPal);
       break;
     }
 
     case 'ws_gateway': {
-      const baseH = 0.92 + tierBoost * 0.45;
-      const mastTop = baseH + 1.15;
-      topHeightZ = mastTop + 0.15;
+      const baseH = 0.84 + tierBoost * 0.32;
+      const mastTop = baseH + 0.92;
+      topHeightZ = mastTop + 0.14;
 
-      drawIsoPrism(ctx, gx, gy, 0.35, 0.35, 0, baseH, cam, palette, 0.9);
-      drawFrontLedStrata(ctx, gx, gy, 0.35, 0.35, 0.18, baseH - 0.14, 3, Math.min(1, loadRatio), COLOR_TEAL, cam, isDown);
+      // Matte charcoal transceiver block
+      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0, baseH, cam, charcoalHull);
+      // Bold painted collar stripe using catalog accentColor
+      drawIsoPrism(ctx, gx, gy, 0.372, 0.372, 0.16, 0.28, cam, accentPal);
 
-      // Twin slender glowing antennas
-      const antCoords: Array<[number, number]> = [
-        [gx - 0.14, gy - 0.1],
-        [gx + 0.14, gy + 0.1],
-      ];
-      for (let i = 0; i < antCoords.length; i += 1) {
-        const [ax, ay] = antCoords[i];
-        const aBot = gridToScreen(ax, ay, baseH, ox, oy, zoom);
-        const aTop = gridToScreen(ax, ay, mastTop - i * 0.18, ox, oy, zoom);
-        ctx.beginPath();
-        ctx.moveTo(aBot.x, aBot.y);
-        ctx.lineTo(aTop.x, aTop.y);
-        ctx.strokeStyle = hexWithAlpha(COLOR_TEAL, 0.95 * glowScale);
-        ctx.lineWidth = Math.max(1.4, 2.1 * zoom);
-        ctx.stroke();
-
-        if (!isDown) {
-          drawGlow(ctx, aTop.x, aTop.y, 14 * zoom, COLOR_TEAL, (0.65 + pulseAdd) * glowScale);
-          // Oscillating teal signal rings
-          const ringP = (timeSec * 1.15 + i * 0.5) % 1;
-          drawIsoEllipse(
-            ctx,
-            ax,
-            ay,
-            mastTop - i * 0.18 - 0.08,
-            0.09 + ringP * 0.36,
-            cam,
-            hexWithAlpha(COLOR_TEAL, (1 - ringP) * 0.82 * glowScale),
-            Math.max(0.95, 1.3 * zoom),
-          );
-        }
+      // Matte cream equipment access hatch on SW front face
+      if (!isGhost) {
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.22, gy + 0.362, baseH - 0.14],
+            [gx + 0.22, gy + 0.362, baseH - 0.14],
+            [gx + 0.22, gy + 0.362, 0.34],
+            [gx - 0.22, gy + 0.362, 0.34],
+          ],
+          cam,
+          isDown ? COLOR_SCORCH_LEFT : COLOR_CREAM_LEFT,
+          COLOR_OUTLINE,
+          Math.max(0.8, 0.95 * zoom),
+        );
       }
+
+      // Twin solid vertical transceiver antennas (back-left & back-right, drawn before front roof bar)
+      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
+      const antOffsets: Array<[number, number, number]> = [
+        [-0.17, -0.14, mastTop],
+        [0.17, -0.14, mastTop - 0.16],
+      ];
+      for (let i = 0; i < antOffsets.length; i += 1) {
+        const [dx, dy, topZ] = antOffsets[i];
+        drawIsoPrism(ctx, gx + dx, gy + dy, 0.045, 0.045, baseH, topZ - 0.12, cam, charcoalHull);
+        drawIsoPrism(ctx, gx + dx, gy + dy, 0.065, 0.065, topZ - 0.12, topZ, cam, tealPal);
+      }
+
+      // Bright solid Signal Teal top indicator bar along roof front edge
+      drawIsoPrism(ctx, gx, gy + 0.2, 0.31, 0.09, baseH, baseH + 0.11, cam, tealPal);
       break;
     }
 
     case 'chunker': {
-      const bayH = 0.88 + tierBoost * 0.4;
-      topHeightZ = bayH + 0.35;
-      // Signature twin-bay slicer prism separated cleanly by a central laser channel
-      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0, 0.16, cam, palette, 0.8);
-      drawIsoPrism(ctx, gx - 0.21, gy, 0.17, 0.39, 0.16, bayH, cam, palette, 0.9);
-      drawIsoPrism(ctx, gx + 0.21, gy, 0.17, 0.39, 0.16, bayH, cam, palette, 0.9);
+      const bayH = 0.86 + tierBoost * 0.3;
+      topHeightZ = bayH + 0.24;
 
-      // Overhead slicer gantry rails
-      const gantryZ = bayH + 0.14;
-      const gStart = gridToScreen(gx - 0.2, gy - 0.32, gantryZ, ox, oy, zoom);
-      const gEnd = gridToScreen(gx + 0.2, gy - 0.32, gantryZ, ox, oy, zoom);
-      ctx.beginPath();
-      ctx.moveTo(gStart.x, gStart.y);
-      ctx.lineTo(gEnd.x, gEnd.y);
-      ctx.strokeStyle = hexWithAlpha(COLOR_GOLD, 0.75 * glowScale);
-      ctx.lineWidth = Math.max(1.2, 1.8 * zoom);
-      ctx.stroke();
+      // Heavy charcoal splitter deck base
+      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.18, cam, charcoalHull);
 
-      // Bright animated golden laser slicing seam oscillating along the twin-bay center channel!
-      if (!isDown) {
-        const seamStart = gridToScreen(gx, gy - 0.38, bayH + 0.04, ox, oy, zoom);
-        const seamEnd = gridToScreen(gx, gy + 0.38, bayH + 0.04, ox, oy, zoom);
-        const laserSweep = 0.5 + 0.46 * Math.sin(timeSec * 5.2);
-        const emitter = {
-          x: seamStart.x + (seamEnd.x - seamStart.x) * laserSweep,
-          y: seamStart.y + (seamEnd.y - seamStart.y) * laserSweep,
-        };
+      // Twin chunky Safety-Gold & matte cream industrial splitter bays
+      const goldPal = makePaintedPalette(COLOR_GOLD, isDown, isGhost, ghostStroke);
+      const orangePal = makePaintedPalette(COLOR_ORANGE, isDown, isGhost, ghostStroke);
 
-        // Golden slicing beam groove
-        ctx.beginPath();
-        ctx.moveTo(seamStart.x, seamStart.y);
-        ctx.lineTo(seamEnd.x, seamEnd.y);
-        ctx.strokeStyle = hexWithAlpha(COLOR_GOLD, 0.95 * glowScale);
-        ctx.lineWidth = Math.max(2.0, 3.0 * zoom);
-        ctx.stroke();
+      // Left-back bay (-gx)
+      drawIsoPrism(ctx, gx - 0.22, gy, 0.16, 0.38, 0.18, bayH - 0.14, cam, creamHull);
+      drawIsoPrism(ctx, gx - 0.22, gy, 0.17, 0.39, bayH - 0.14, bayH, cam, goldPal);
 
-        // White-hot laser filament core
-        ctx.beginPath();
-        ctx.moveTo(seamStart.x, seamStart.y);
-        ctx.lineTo(seamEnd.x, seamEnd.y);
-        ctx.strokeStyle = hexWithAlpha('#FEF9C3', 0.95 * glowScale);
-        ctx.lineWidth = Math.max(0.9, 1.2 * zoom);
-        ctx.stroke();
-
-        // Moving cutter head spark glow
-        drawGlow(ctx, emitter.x, emitter.y, 24 * zoom, COLOR_GOLD, (0.78 + pulseAdd) * glowScale);
+      // Bold painted Industrial Orange slicer line & shuttle track down the center channel!
+      if (!isGhost) {
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.055, gy - 0.38, 0.2],
+            [gx + 0.055, gy - 0.38, 0.2],
+            [gx + 0.055, gy + 0.38, 0.2],
+            [gx - 0.055, gy + 0.38, 0.2],
+          ],
+          cam,
+          isDown ? '#3D2A20' : COLOR_ORANGE,
+          COLOR_OUTLINE,
+          Math.max(0.8, 0.95 * zoom),
+        );
       }
+
+      // Right-front bay (+gx)
+      drawIsoPrism(ctx, gx + 0.22, gy, 0.16, 0.38, 0.18, bayH - 0.14, cam, creamHull);
+      drawIsoPrism(ctx, gx + 0.22, gy, 0.17, 0.39, bayH - 0.14, bayH, cam, goldPal);
+
+      // Crisp painted orange slicer stripe running across top seam before overhead gantry shuttle
+      if (!isGhost) {
+        const sA = gridToScreen(gx, gy - 0.39, bayH + 0.02, ox, oy, zoom);
+        const sB = gridToScreen(gx, gy + 0.39, bayH + 0.02, ox, oy, zoom);
+        ctx.beginPath();
+        ctx.moveTo(sA.x, sA.y);
+        ctx.lineTo(sB.x, sB.y);
+        ctx.strokeStyle = COLOR_OUTLINE;
+        ctx.lineWidth = Math.max(3.2, 4.4 * zoom);
+        ctx.stroke();
+        ctx.strokeStyle = isDown ? '#5A3420' : COLOR_ORANGE;
+        ctx.lineWidth = Math.max(1.8, 2.5 * zoom);
+        ctx.stroke();
+      }
+
+      // Overhead mechanical gantry bridge + bold Industrial Orange slicing cutter shuttle!
+      const shuttleOffset = isDown ? 0 : Math.sin(timeSec * 3.8) * 0.22;
+      drawIsoPrism(ctx, gx, gy + shuttleOffset, 0.36, 0.06, bayH, bayH + 0.12, cam, charcoalHull);
+      drawIsoPrism(ctx, gx, gy + shuttleOffset, 0.09, 0.1, bayH + 0.02, bayH + 0.17, cam, orangePal);
       break;
     }
 
     case 'transcoder': {
-      const h1 = 0.55;
-      const h2 = 1.05 + tierBoost * 0.35;
-      const h3 = 1.5 + tierBoost * 0.65;
-      topHeightZ = h3 + 0.2;
+      const bodyH = 1.02 + tierBoost * 0.36;
+      const stackH = bodyH + 0.48;
+      topHeightZ = stackH + 0.14;
 
-      // Multi-tier stepped dark factory core
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, h1, cam, palette, 0.85);
-      drawIsoPrism(ctx, gx, gy, 0.32, 0.32, h1, h2, cam, palette, 0.9);
-      drawIsoPrism(ctx, gx, gy, 0.21, 0.21, h2, h3, cam, palette, 0.95);
+      // Heavy matte charcoal industrial factory block
+      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, bodyH, cam, charcoalHull);
 
-      // Animated rotating neon violet processing bands around tiers
-      if (!isDown) {
-        const bandTiers: Array<{ z: number; r: number; dir: number }> = [
-          { z: h1 * 0.65, r: 0.46, dir: 1 },
-          { z: h1 + (h2 - h1) * 0.55, r: 0.36, dir: -1.4 },
-          { z: h2 + (h3 - h2) * 0.55, r: 0.25, dir: 2.0 },
-        ];
-        for (let i = 0; i < bandTiers.length; i += 1) {
-          const b = bandTiers[i];
-          const a0 = timeSec * 1.8 * b.dir + i * 1.4;
-          drawIsoEllipse(
-            ctx,
-            gx,
-            gy,
-            b.z,
-            b.r,
-            cam,
-            hexWithAlpha('#C084FC', 0.9 * glowScale),
-            Math.max(1.5, 2.2 * zoom),
-            a0,
-            a0 + Math.PI * 1.15,
-          );
-        }
-        const topC = gridToScreen(gx, gy, h3 + 0.05, ox, oy, zoom);
-        drawGlow(ctx, topC.x, topC.y, 24 * zoom, '#C084FC', (0.55 + pulseAdd) * glowScale);
+      // Bold Industrial Orange corner stripes wrapping front corner + accent collar
+      if (!isGhost) {
+        const orangeFill = isDown ? shadeHex(COLOR_ORANGE, 0.35) : COLOR_ORANGE;
+        // SW corner vertical orange stripe
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx + 0.24, gy + 0.422, bodyH - 0.08],
+            [gx + 0.42, gy + 0.422, bodyH - 0.08],
+            [gx + 0.42, gy + 0.422, 0.14],
+            [gx + 0.24, gy + 0.422, 0.14],
+          ],
+          cam,
+          orangeFill,
+          COLOR_OUTLINE,
+          Math.max(0.75, 0.9 * zoom),
+        );
+        // SE corner vertical shaded orange stripe
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx + 0.422, gy + 0.42, bodyH - 0.08],
+            [gx + 0.422, gy + 0.24, bodyH - 0.08],
+            [gx + 0.422, gy + 0.24, 0.14],
+            [gx + 0.422, gy + 0.42, 0.14],
+          ],
+          cam,
+          shadeHex(orangeFill, 0.78),
+          COLOR_OUTLINE,
+          Math.max(0.75, 0.9 * zoom),
+        );
+        // Horizontal lower stripe in catalog accentColor
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.42, gy + 0.422, 0.32],
+            [gx + 0.24, gy + 0.422, 0.32],
+            [gx + 0.24, gy + 0.422, 0.18],
+            [gx - 0.42, gy + 0.422, 0.18],
+          ],
+          cam,
+          isDown ? shadeHex(accentHex, 0.35) : accentHex,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
       }
+
+      // Twin chunky matte charcoal roof exhaust stacks with painted Industrial Orange collars
+      const orangePal = makePaintedPalette(COLOR_ORANGE, isDown, isGhost, ghostStroke);
+      const stacks: Array<[number, number]> = [
+        [-0.17, -0.14],
+        [0.17, -0.14],
+      ];
+      for (let i = 0; i < stacks.length; i += 1) {
+        const [sx, sy] = stacks[i];
+        drawIsoPrism(ctx, gx + sx, gy + sy, 0.1, 0.1, bodyH, stackH - 0.1, cam, charcoalHull);
+        drawIsoPrism(ctx, gx + sx, gy + sy, 0.11, 0.11, stackH - 0.1, stackH, cam, orangePal);
+      }
+      // Front matte cream condenser box on roof
+      drawIsoPrism(ctx, gx, gy + 0.16, 0.26, 0.12, bodyH, bodyH + 0.18, cam, creamHull);
       break;
     }
 
     case 'fanout_worker': {
-      const hubH = 1.02 + tierBoost * 0.5;
-      topHeightZ = hubH + 0.25;
-      drawIsoOctagonTower(ctx, gx, gy, 0.41, 0, hubH, cam, palette, [hubH * 0.35, hubH * 0.7], COLOR_MAGENTA, 0.8 * glowScale);
+      const hubH = 0.9 + tierBoost * 0.34;
+      topHeightZ = hubH + 0.18;
 
-      // Radiant geometric magenta fan-out vectors etched onto top deck
-      const zTop = hubH + 0.03;
-      const hubC = gridToScreen(gx, gy, zTop, ox, oy, zoom);
-      if (!isDown) {
-        const rays = 6;
-        const pulseP = (timeSec * 1.7) % 1;
-        for (let i = 0; i < rays; i += 1) {
-          const ang = (i * Math.PI * 2) / rays + Math.PI / 6;
-          const endPt = gridToScreen(gx + Math.cos(ang) * 0.36, gy + Math.sin(ang) * 0.36, zTop, ox, oy, zoom);
-          ctx.beginPath();
-          ctx.moveTo(hubC.x, hubC.y);
-          ctx.lineTo(endPt.x, endPt.y);
-          ctx.strokeStyle = hexWithAlpha(COLOR_MAGENTA, 0.85 * glowScale);
-          ctx.lineWidth = Math.max(1.1, 1.5 * zoom);
-          ctx.stroke();
+      // Solid matte charcoal hub block
+      drawIsoPrism(ctx, gx, gy, 0.4, 0.4, 0, hubH, cam, charcoalHull);
+      // Bold painted Signal Rose / catalog accent collar
+      drawIsoPrism(ctx, gx, gy, 0.412, 0.412, 0.18, 0.3, cam, accentPal);
+      // Flat cream inset top cap deck
+      drawIsoPrism(ctx, gx, gy, 0.33, 0.33, hubH, hubH + 0.08, cam, creamHull);
 
-          const dotX = hubC.x + (endPt.x - hubC.x) * pulseP;
-          const dotY = hubC.y + (endPt.y - hubC.y) * pulseP;
-          ctx.beginPath();
-          ctx.arc(dotX, dotY, Math.max(1.5, 2.2 * zoom), 0, Math.PI * 2);
-          ctx.fillStyle = '#FDF2F8';
-          ctx.fill();
-        }
-        drawGlow(ctx, hubC.x, hubC.y, 24 * zoom, COLOR_MAGENTA, (0.62 + pulseAdd) * glowScale);
+      // Bold painted Signal Rose & cream geometric fan chevron on the flat top cap!
+      if (!isGhost) {
+        const zTop = hubH + 0.085;
+        const roseFill = isDown ? '#4F353C' : COLOR_ROSE;
+        // 3 crisp fanned geometric chevron blades radiating from center-back
+        drawIsoChevronOnRoof(ctx, gx + 0.04, gy, zTop, 0.34, cam, roseFill);
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.24, gy - 0.24, zTop + 0.002],
+            [gx - 0.04, gy - 0.24, zTop + 0.002],
+            [gx - 0.04, gy - 0.08, zTop + 0.002],
+            [gx - 0.24, gy - 0.08, zTop + 0.002],
+          ],
+          cam,
+          COLOR_CHARCOAL_TOP,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
+        drawIsoPoly3D(
+          ctx,
+          [
+            [gx - 0.24, gy + 0.08, zTop + 0.002],
+            [gx - 0.04, gy + 0.08, zTop + 0.002],
+            [gx - 0.04, gy + 0.24, zTop + 0.002],
+            [gx - 0.24, gy + 0.24, zTop + 0.002],
+          ],
+          cam,
+          COLOR_CHARCOAL_TOP,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
+        );
       }
       break;
     }
 
     case 'queue': {
-      const bayH = 0.62 + tierBoost * 0.25;
-      topHeightZ = bayH + 0.25;
-      // Elongated horizontal buffer bay along X axis
-      drawIsoPrism(ctx, gx, gy, 0.45, 0.3, 0, 0.2, cam, palette, 0.85);
-      // Side containment walls (back wall + front low rail)
-      drawIsoPrism(ctx, gx, gy - 0.24, 0.45, 0.06, 0.2, bayH, cam, palette, 0.9);
-      drawIsoPrism(ctx, gx, gy + 0.24, 0.45, 0.05, 0.2, bayH * 0.62, cam, palette, 0.75);
+      const bayH = 0.64 + tierBoost * 0.22;
+      topHeightZ = bayH + 0.2;
 
-      // Tiny stacked violet request blocks filling proportionally to queueDepth!
+      // Elongated matte charcoal buffer trough base
+      drawIsoPrism(ctx, gx, gy, 0.45, 0.32, 0, 0.18, cam, charcoalHull);
+      // Raised solid charcoal back wall + painted catalog accent top rail
+      drawIsoPrism(ctx, gx, gy - 0.25, 0.45, 0.065, 0.18, bayH, cam, charcoalHull);
+      drawIsoPrism(ctx, gx, gy - 0.25, 0.45, 0.065, bayH, bayH + 0.07, cam, accentPal);
+
+      // Opaque solid painted Industrial Orange & Cream stacked cargo blocks matching queueDepth!
       const maxSlots = 6;
-      const effectiveFill = isGhost ? 0.5 : Math.max(queueRatio, loadRatio * 0.55);
-      const visibleBlocks = isDown ? 0 : Math.min(maxSlots, Math.max(effectiveFill > 0.03 ? 1 : 0, Math.ceil(effectiveFill * maxSlots)));
-      const blockColor = effectiveFill > 0.85 ? COLOR_CRIMSON : effectiveFill > 0.65 ? COLOR_AMBER : COLOR_VIOLET;
-      const blockPalette = makeBuildingPalette(blockColor, false, isGhost);
+      const effectiveFill = isGhost ? 0.55 : Math.max(queueRatio, loadRatio * 0.55);
+      const visibleBlocks = isDown
+        ? 0
+        : Math.min(maxSlots, Math.max(effectiveFill > 0.03 ? 1 : 0, Math.ceil(effectiveFill * maxSlots)));
+      const orangeBlockPal = makePaintedPalette(
+        effectiveFill > 0.85 ? COLOR_RED : COLOR_ORANGE,
+        false,
+        isGhost,
+        ghostStroke,
+      );
 
       for (let i = 0; i < visibleBlocks; i += 1) {
-        const bx = gx - 0.34 + i * 0.132;
-        const blockH = 0.24 + 0.08 * Math.sin(timeSec * 4 + i * 0.9);
-        drawIsoPrism(ctx, bx, gy, 0.048, 0.14, 0.21, 0.21 + blockH, cam, blockPalette, 0.95);
+        const bx = gx - 0.35 + i * 0.136;
+        const blockH = 0.28 + (i % 2 === 0 ? 0.06 : 0);
+        const pal = i % 3 === 1 && effectiveFill <= 0.85 ? creamHull : orangeBlockPal;
+        drawIsoPrism(ctx, bx, gy, 0.052, 0.15, 0.19, 0.19 + blockH, cam, pal);
       }
 
-      if (!isDown && visibleBlocks > 0) {
-        const qC = gridToScreen(gx, gy, bayH * 0.85, ox, oy, zoom);
-        drawGlow(ctx, qC.x, qC.y, 24 * zoom, blockColor, (0.38 + pulseAdd) * glowScale);
-      }
+      // Low solid charcoal front retaining lip (drawn in front of cargo!)
+      drawIsoPrism(ctx, gx, gy + 0.26, 0.45, 0.055, 0.18, 0.35, cam, charcoalHull);
       break;
     }
 
     case 'cache': {
-      const slabH = 0.74 + tierBoost * 0.4;
-      topHeightZ = slabH + 0.3;
-      // Wide translucent emerald crystal slab
-      const crystalPalette: IsoColors = isDown || isGhost
-        ? palette
-        : {
-            top: 'rgba(16, 185, 129, 0.32)',
-            left: 'rgba(6, 95, 70, 0.62)',
-            right: 'rgba(4, 47, 46, 0.78)',
-            rim: COLOR_EMERALD,
-            edgeLine: 'rgba(52, 211, 153, 0.45)',
-          };
-      drawIsoPrism(ctx, gx, gy, 0.41, 0.41, 0, slabH, cam, crystalPalette, 0.95);
-      // Inner crystalline core cube
-      drawIsoPrism(ctx, gx, gy, 0.2, 0.2, 0.14, slabH - 0.1, cam, makeBuildingPalette(COLOR_EMERALD, isDown, isGhost), 0.9);
+      const slabH = 0.64 + tierBoost * 0.28;
+      topHeightZ = slabH + 0.16;
 
-      // Spinning orbital hit-rate arc on roof!
-      if (!isDown) {
-        const arcZ = slabH + 0.09;
-        const hitSpan = Math.max(0.28, Math.min(0.95, cacheHitRatio > 0 ? cacheHitRatio : 0.78));
-        const rot = timeSec * 1.9;
-        // Background track ring
-        drawIsoEllipse(ctx, gx, gy, arcZ, 0.34, cam, 'rgba(52, 211, 153, 0.22)', Math.max(1.2, 1.8 * zoom));
-        // Active spinning hit-rate arc
+      // Grounded charcoal plinth
+      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, 0.1, cam, charcoalHull);
+      // Low wide solid matte putty-cream cartridge deck (100% opaque ceramic!)
+      drawIsoPrism(ctx, gx, gy, 0.41, 0.41, 0.1, slabH, cam, creamHull);
+      // Crisp Field Green solid accent band around waist
+      const greenPal = makePaintedPalette(COLOR_GREEN, isDown, isGhost, ghostStroke);
+      drawIsoPrism(ctx, gx, gy, 0.422, 0.422, 0.24, 0.38, cam, greenPal);
+
+      // Clean recessed dark gauge plate + tiny crisp solid Field Green load / hit-rate arc on roof
+      if (!isGhost) {
+        const zRoof = slabH + 0.012;
         drawIsoEllipse(
           ctx,
           gx,
           gy,
-          arcZ,
-          0.34,
+          zRoof,
+          0.31,
           cam,
-          hexWithAlpha('#6EE7B7', 0.95 * glowScale),
-          Math.max(1.8, 2.6 * zoom),
-          rot,
-          rot + Math.PI * 2 * hitSpan,
+          COLOR_OUTLINE,
+          Math.max(1.0, 1.2 * zoom),
+          0,
+          Math.PI * 2,
+          '#181A20',
         );
-        const topC = gridToScreen(gx, gy, arcZ, ox, oy, zoom);
-        drawGlow(ctx, topC.x, topC.y, 26 * zoom, COLOR_EMERALD, (0.48 + pulseAdd) * glowScale);
+        // Track ring
+        drawIsoEllipse(ctx, gx, gy, zRoof + 0.005, 0.23, cam, '#323642', Math.max(1.8, 2.4 * zoom));
+        if (!isDown) {
+          const hitSpan = Math.max(0.25, Math.min(0.96, cacheHitRatio > 0 ? cacheHitRatio : 0.78));
+          const startAng = -Math.PI * 0.5 + timeSec * 0.6;
+          drawIsoEllipse(
+            ctx,
+            gx,
+            gy,
+            zRoof + 0.008,
+            0.23,
+            cam,
+            COLOR_GREEN,
+            Math.max(2.0, 2.8 * zoom),
+            startAng,
+            startAng + Math.PI * 2 * hitSpan,
+          );
+        }
       }
       break;
     }
 
     case 'sql_db': {
-      const vaultH = 1.62 + tierBoost * 0.55;
+      const vaultH = 1.48 + tierBoost * 0.44;
       topHeightZ = vaultH + 0.22;
-      // Heavy armored octagonal vault tower with stacked glowing blue database platter rings
-      const rings = [vaultH * 0.24, vaultH * 0.5, vaultH * 0.76];
-      drawIsoOctagonTower(ctx, gx, gy, 0.4, 0, vaultH, cam, palette, rings, isDown ? COLOR_CRIMSON : '#60A5FA', 0.92 * glowScale);
-      // Heavy armored top cap disk
-      drawIsoOctagonTower(ctx, gx, gy, 0.28, vaultH, vaultH + 0.16, cam, palette, [], '#93C5FD', 0);
 
-      if (!isDown) {
-        const capC = gridToScreen(gx, gy, vaultH + 0.16, ox, oy, zoom);
-        drawGlow(ctx, capC.x, capC.y, 26 * zoom, '#60A5FA', (0.5 + pulseAdd) * glowScale);
-      }
+      // Solid matte charcoal industrial vault cylinder/octagon with painted Analog Cobalt steel bands
+      const bands: OctagonSteelBand[] = [
+        { z0: vaultH * 0.18, z1: vaultH * 0.29, color: COLOR_COBALT },
+        { z0: vaultH * 0.45, z1: vaultH * 0.56, color: COLOR_COBALT },
+        { z0: vaultH * 0.72, z1: vaultH * 0.83, color: COLOR_COBALT },
+      ];
+      drawIsoOctagonTower(ctx, gx, gy, 0.4, 0, vaultH, cam, charcoalHull, bands, isDown);
+
+      // Armored cobalt-rimmed vault cap
+      const cobaltPal = makePaintedPalette(COLOR_COBALT, isDown, isGhost, ghostStroke);
+      drawIsoOctagonTower(ctx, gx, gy, 0.3, vaultH, vaultH + 0.1, cam, cobaltPal, [], isDown);
+      drawIsoOctagonTower(ctx, gx, gy, 0.21, vaultH + 0.1, vaultH + 0.17, cam, charcoalHull, [], isDown);
       break;
     }
 
     case 'read_replica': {
-      const vaultH = 1.32 + tierBoost * 0.48;
-      topHeightZ = vaultH + 0.25;
-      // Sleeker cyan-tinted octagonal replica vault tower
-      const rings = [vaultH * 0.28, vaultH * 0.62];
-      drawIsoOctagonTower(ctx, gx, gy, 0.35, 0, vaultH, cam, palette, rings, isDown ? COLOR_CRIMSON : COLOR_CYAN, 0.9 * glowScale);
+      const vaultH = 1.22 + tierBoost * 0.38;
+      topHeightZ = vaultH + 0.2;
 
-      // Rotating replication sync ring on roof
-      if (!isDown) {
-        const rot = -timeSec * 2.1;
-        drawIsoEllipse(ctx, gx, gy, vaultH + 0.08, 0.26, cam, hexWithAlpha('#38BDF8', 0.9 * glowScale), Math.max(1.5, 2.0 * zoom), rot, rot + Math.PI * 1.2);
-        const capC = gridToScreen(gx, gy, vaultH + 0.1, ox, oy, zoom);
-        drawGlow(ctx, capC.x, capC.y, 22 * zoom, '#38BDF8', (0.45 + pulseAdd) * glowScale);
+      // Solid matte charcoal replica vault octagon with painted Signal Teal steel bands
+      const bands: OctagonSteelBand[] = [
+        { z0: vaultH * 0.24, z1: vaultH * 0.37, color: COLOR_TEAL },
+        { z0: vaultH * 0.58, z1: vaultH * 0.71, color: COLOR_TEAL },
+      ];
+      drawIsoOctagonTower(ctx, gx, gy, 0.35, 0, vaultH, cam, charcoalHull, bands, isDown);
+
+      // Flat teal-accented cap plate
+      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
+      drawIsoOctagonTower(ctx, gx, gy, 0.25, vaultH, vaultH + 0.1, cam, tealPal, [], isDown);
+      if (!isGhost && !isDown) {
+        const rot = -timeSec * 1.4;
+        drawIsoEllipse(
+          ctx,
+          gx,
+          gy,
+          vaultH + 0.11,
+          0.18,
+          cam,
+          COLOR_CREAM_TEXT,
+          Math.max(1.5, 2.0 * zoom),
+          rot,
+          rot + Math.PI * 1.15,
+        );
       }
       break;
     }
 
     case 'sharded_db': {
-      const shardH = 1.38 + tierBoost * 0.5;
+      const shardH = 1.22 + tierBoost * 0.42;
       topHeightZ = shardH + 0.22;
-      // Pad base with fiber-optic cross bus
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.16, cam, palette, 0.85);
-      if (!isDown) {
-        const pA = gridToScreen(gx - 0.22, gy - 0.22, 0.18, ox, oy, zoom);
-        const pB = gridToScreen(gx + 0.22, gy + 0.22, 0.18, ox, oy, zoom);
-        const pC = gridToScreen(gx + 0.22, gy - 0.22, 0.18, ox, oy, zoom);
-        const pD = gridToScreen(gx - 0.22, gy + 0.22, 0.18, ox, oy, zoom);
-        ctx.strokeStyle = hexWithAlpha('#60A5FA', 0.7 * glowScale);
-        ctx.lineWidth = Math.max(1, 1.4 * zoom);
-        ctx.beginPath();
-        ctx.moveTo(pA.x, pA.y);
-        ctx.lineTo(pB.x, pB.y);
-        ctx.moveTo(pC.x, pC.y);
-        ctx.lineTo(pD.x, pD.y);
-        ctx.stroke();
-      }
 
-      // Cluster of 4 synchronized mini-vault pillars painted back-to-front!
-      const offsets: Array<[number, number, number]> = [
-        [-0.21, -0.21, 0],
-        [0.21, -0.21, 1],
-        [-0.21, 0.21, 2],
-        [0.21, 0.21, 3],
-      ];
-      for (let i = 0; i < offsets.length; i += 1) {
-        const [dx, dy, idx] = offsets[i];
-        const pulseZ = 0.06 * Math.sin(timeSec * 3.2 + idx * 1.3);
-        const ph = shardH + pulseZ;
-        drawIsoOctagonTower(
+      // Solid matte charcoal platform base with catalog accent front stripe
+      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.18, cam, charcoalHull);
+      if (!isGhost) {
+        drawIsoPoly3D(
           ctx,
-          gx + dx,
-          gy + dy,
-          0.16,
-          0.16,
-          ph,
+          [
+            [gx - 0.38, gy + 0.442, 0.14],
+            [gx + 0.38, gy + 0.442, 0.14],
+            [gx + 0.38, gy + 0.442, 0.05],
+            [gx - 0.38, gy + 0.442, 0.05],
+          ],
           cam,
-          palette,
-          [0.45, ph * 0.72],
-          isDown ? COLOR_CRIMSON : '#3B82F6',
-          0.92 * glowScale,
+          isDown ? shadeHex(accentHex, 0.35) : accentHex,
+          COLOR_OUTLINE,
+          Math.max(0.7, 0.85 * zoom),
         );
       }
 
-      if (!isDown) {
-        const topC = gridToScreen(gx, gy, shardH + 0.1, ox, oy, zoom);
-        drawGlow(ctx, topC.x, topC.y, 28 * zoom, '#3B82F6', (0.48 + pulseAdd) * glowScale);
+      // Clean 2x2 cluster of 4 chunky solid matte charcoal mini-silos with painted ochre-gold caps!
+      const capPal = makePaintedPalette(COLOR_OCHRE_CAP, isDown, isGhost, ghostStroke);
+      const offsets: Array<[number, number]> = [
+        [-0.21, -0.21],
+        [0.21, -0.21],
+        [-0.21, 0.21],
+        [0.21, 0.21],
+      ];
+      for (let i = 0; i < offsets.length; i += 1) {
+        const [dx, dy] = offsets[i];
+        drawIsoOctagonTower(ctx, gx + dx, gy + dy, 0.16, 0.18, shardH, cam, charcoalHull, [], isDown);
+        drawIsoOctagonTower(ctx, gx + dx, gy + dy, 0.168, shardH, shardH + 0.12, cam, capPal, [], isDown);
       }
       break;
     }
 
     case 'object_storage': {
-      const layers = 4 + (tier - 1);
-      const layerStep = 0.3;
-      topHeightZ = layers * layerStep + 0.2;
-      // Sleek cantilevered flat-stack archive monolith with golden trim seams
+      const layers = 3 + (tier - 1);
+      const step = 0.33;
+      topHeightZ = 0.12 + layers * step + 0.14;
+
+      // Heavy charcoal warehouse pad
+      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0, 0.12, cam, charcoalHull);
+
+      // Clean stacked matte cream & tan shipping containers
       for (let i = 0; i < layers; i += 1) {
-        const z0 = i * layerStep;
-        const z1 = z0 + 0.22;
-        const inset = i % 2 === 0 ? 0.4 : 0.37;
-        drawIsoPrism(ctx, gx, gy, inset, inset, z0, z1, cam, palette, 0.9);
-        if (i < layers - 1 && !isDown) {
-          drawIsoDiamond(ctx, gx, gy, z1 + 0.03, 0.34, cam, undefined, hexWithAlpha(COLOR_GOLD, 0.72 * glowScale), Math.max(1.1, 1.5 * zoom));
+        const z0 = 0.12 + i * step;
+        const z1 = z0 + step - 0.02;
+        const containerPal = i % 2 === 0 ? creamHull : tanHull;
+        drawIsoPrism(ctx, gx, gy, 0.4, 0.36, z0, z1, cam, containerPal);
+
+        // Crisp vertical corrugated container rib lines on SW face
+        if (!isGhost) {
+          for (let r = -2; r <= 2; r += 1) {
+            const rx = gx + r * 0.13;
+            const pTop = gridToScreen(rx, gy + 0.362, z1 - 0.04, ox, oy, zoom);
+            const pBot = gridToScreen(rx, gy + 0.362, z0 + 0.04, ox, oy, zoom);
+            ctx.beginPath();
+            ctx.moveTo(pTop.x, pTop.y);
+            ctx.lineTo(pBot.x, pBot.y);
+            ctx.strokeStyle = 'rgba(17, 18, 22, 0.35)';
+            ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+            ctx.stroke();
+          }
         }
       }
-      if (!isDown) {
-        const topC = gridToScreen(gx, gy, layers * layerStep, ox, oy, zoom);
-        drawGlow(ctx, topC.x, topC.y, 24 * zoom, COLOR_GOLD, (0.44 + pulseAdd) * glowScale);
-      }
+
+      // Bold painted roof accent stripe plate
+      const topZ = 0.12 + layers * step - 0.02;
+      drawIsoPrism(ctx, gx, gy, 0.34, 0.14, topZ, topZ + 0.09, cam, accentPal);
       break;
     }
 
     case 'monitor': {
-      const spireH = 1.48 + tierBoost * 0.4;
-      topHeightZ = spireH + 0.55;
-      // Base + slender sensor tower
-      drawIsoOctagonTower(ctx, gx, gy, 0.36, 0, 0.42, cam, palette, [0.22], COLOR_EMERALD, 0.85 * glowScale);
-      drawIsoPrism(ctx, gx, gy, 0.16, 0.16, 0.42, spireH, cam, palette, 0.92);
+      const cabinH = 0.96 + tierBoost * 0.26;
+      const dishZ = cabinH + 0.12;
+      topHeightZ = dishZ + 0.3;
 
-      // Holographic emerald radar emitter dish + sweeping beam
-      const dishC = gridToScreen(gx, gy, spireH + 0.18, ox, oy, zoom);
-      if (!isDown) {
-        // Wide translucent floor healing sweep ring
-        const sweepP = (timeSec * 0.55) % 1;
-        drawIsoEllipse(
+      // Sturdy charcoal base pedestal
+      drawIsoPrism(ctx, gx, gy, 0.38, 0.38, 0, 0.3, cam, charcoalHull);
+      // Solid matte cream radar outpost cabin
+      drawIsoPrism(ctx, gx, gy, 0.31, 0.31, 0.3, cabinH, cam, creamHull);
+      // Painted olive-green waist collar band
+      const olivePal = makePaintedPalette(COLOR_OLIVE, isDown, isGhost, ghostStroke);
+      drawIsoPrism(ctx, gx, gy, 0.322, 0.322, 0.46, 0.6, cam, olivePal);
+
+      // Dark charcoal observation slit on SW face
+      if (!isGhost) {
+        drawIsoPoly3D(
           ctx,
-          gx,
-          gy,
-          0.07,
-          0.5 + sweepP * 1.9,
+          [
+            [gx - 0.2, gy + 0.312, cabinH - 0.1],
+            [gx + 0.2, gy + 0.312, cabinH - 0.1],
+            [gx + 0.2, gy + 0.312, cabinH - 0.22],
+            [gx - 0.2, gy + 0.312, cabinH - 0.22],
+          ],
           cam,
-          hexWithAlpha(COLOR_EMERALD, (1 - sweepP) * 0.45 * glowScale),
-          Math.max(1.2, 1.8 * zoom),
+          '#181A20',
+          COLOR_OUTLINE,
+          Math.max(0.75, 0.9 * zoom),
         );
+      }
 
-        // Rotating radar wedge on elevated holographic plane
-        const sweepAng = timeSec * 2.2;
-        const wedgeRx = 0.55 * TILE_W * 0.5 * zoom;
-        const wedgeRy = 0.55 * TILE_H * 0.5 * zoom;
+      // Solid matte dark-olive radar deck + crisp rotating olive-green sweep line (zero fuzzy glow!)
+      drawIsoOctagonTower(ctx, gx, gy, 0.34, cabinH, dishZ, cam, olivePal, [], isDown);
+      if (!isGhost) {
+        const dishC = gridToScreen(gx, gy, dishZ + 0.015, ox, oy, zoom);
+        const rx = 0.3 * TILE_W * 0.5 * zoom;
+        const ry = 0.3 * TILE_H * 0.5 * zoom;
+
+        // Solid dark olive radar face
         ctx.beginPath();
-        ctx.moveTo(dishC.x, dishC.y);
-        ctx.ellipse(dishC.x, dishC.y, wedgeRx, wedgeRy, 0, sweepAng, sweepAng + 0.85);
-        ctx.closePath();
-        ctx.fillStyle = hexWithAlpha(COLOR_EMERALD, 0.24 * glowScale);
+        ctx.ellipse(dishC.x, dishC.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = isDown ? '#1A1C1A' : '#1E2920';
         ctx.fill();
+        ctx.strokeStyle = COLOR_OUTLINE;
+        ctx.lineWidth = Math.max(0.9, 1.1 * zoom);
+        ctx.stroke();
 
-        drawIsoEllipse(ctx, gx, gy, spireH + 0.18, 0.55, cam, hexWithAlpha(COLOR_EMERALD, 0.65 * glowScale), Math.max(1, 1.35 * zoom));
-        drawGlow(ctx, dishC.x, dishC.y, 24 * zoom, COLOR_EMERALD, (0.62 + pulseAdd) * glowScale);
+        // Crisp concentric range ring
+        ctx.beginPath();
+        ctx.ellipse(dishC.x, dishC.y, rx * 0.55, ry * 0.55, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = isDown ? '#2F332F' : '#3C5941';
+        ctx.lineWidth = Math.max(0.75, 0.9 * zoom);
+        ctx.stroke();
+
+        // Crisp rotating solid olive-green radar sweep line
+        if (!isDown) {
+          const ang = timeSec * 2.1;
+          const tipX = dishC.x + Math.cos(ang) * rx * 0.92;
+          const tipY = dishC.y + Math.sin(ang) * ry * 0.92;
+          ctx.beginPath();
+          ctx.moveTo(dishC.x, dishC.y);
+          ctx.lineTo(tipX, tipY);
+          ctx.strokeStyle = COLOR_GREEN;
+          ctx.lineWidth = Math.max(1.6, 2.2 * zoom);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Solid center pivot pin
+          ctx.beginPath();
+          ctx.arc(dishC.x, dishC.y, Math.max(1.5, 2.0 * zoom), 0, Math.PI * 2);
+          ctx.fillStyle = COLOR_CREAM_TEXT;
+          ctx.fill();
+        }
       }
       break;
     }
@@ -1430,7 +1819,8 @@ function renderArchitecture(
 }
 
 /**
- * Draws a single traffic packet entity along its conduit with directional alignment.
+ * Draws a single opaque, crisp geometric traffic packet along its conduit with 1px dark outlines.
+ * ZERO neon halos or additive glows.
  */
 function renderPacket(
   ctx: CanvasRenderingContext2D,
@@ -1455,219 +1845,264 @@ function renderPacket(
 
   const pos = gridToScreen(gx, gy, 0.22, ox, oy, zoom);
   const seed = hashString(packet.id);
+  const outlineW = Math.max(0.95, 1.15 * zoom);
 
   switch (packet.kind) {
     case 'read': {
+      // Solid crisp Signal Teal square (#1FBAC4)
       const sz = 4.2 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 12 * zoom, COLOR_CYAN, 0.65);
-      ctx.fillStyle = COLOR_CYAN;
-      ctx.strokeStyle = '#E0F2FE';
-      ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+      ctx.fillStyle = COLOR_TEAL;
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
       ctx.fillRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
       ctx.strokeRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
-      ctx.fillStyle = '#ECFEFF';
-      ctx.fillRect(pos.x - sz * 0.42, pos.y - sz * 0.42, sz * 0.84, sz * 0.84);
       break;
     }
 
     case 'write': {
-      const sz = 4.4 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 12 * zoom, COLOR_VIOLET, 0.68);
-      ctx.fillStyle = COLOR_VIOLET;
-      ctx.strokeStyle = '#EDE9FE';
-      ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+      // Solid crisp Industrial Orange square (#E86A24)
+      const sz = 4.3 * zoom;
+      ctx.fillStyle = COLOR_ORANGE;
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
       ctx.fillRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
       ctx.strokeRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
-      ctx.fillStyle = '#F5F3FF';
-      ctx.fillRect(pos.x - sz * 0.4, pos.y - sz * 0.4, sz * 0.8, sz * 0.8);
       break;
     }
 
     case 'static': {
+      // Solid crisp Field Green diamond (#4FB26B)
       const r = 5.4 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 12 * zoom, COLOR_EMERALD, 0.65);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y - r);
       ctx.lineTo(pos.x + r, pos.y);
       ctx.lineTo(pos.x, pos.y + r);
       ctx.lineTo(pos.x - r, pos.y);
       ctx.closePath();
-      ctx.fillStyle = COLOR_EMERALD;
+      ctx.fillStyle = COLOR_GREEN;
       ctx.fill();
-      ctx.strokeStyle = '#D1FAE5';
-      ctx.lineWidth = Math.max(0.85, 1.05 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
+      ctx.lineJoin = 'round';
       ctx.stroke();
       break;
     }
 
     case 'freight_truck': {
-      // Unmistakable Heavy Articulated Amber Freight Truck:
-      // Forward tractor cab + 3 to 4 stacked glowing cargo crates linked by bright hitches!
-      const crateCount = Math.max(3, Math.min(4, packet.cargoBlocks || 4));
-      const crateSpacing = 7.8 * zoom;
-      const halfW = 3.8 * zoom;
-      const halfL = 3.1 * zoom;
-      const elevH = 4.0 * zoom;
+      // Chunky opaque industrial Freight Truck:
+      // Matte cream/gold tractor cab pulling 3 crisp solid Industrial Orange & Safety-Gold shipping containers!
+      const crateCount = 3;
+      const crateSpacing = 8.4 * zoom;
+      const halfW = 3.9 * zoom;
+      const halfL = 3.2 * zoom;
+      const elevH = 4.2 * zoom;
 
-      // Ground glow under convoy
-      const midX = pos.x - dirX * (crateSpacing * crateCount * 0.45);
-      const midY = pos.y - dirY * (crateSpacing * crateCount * 0.45);
-      drawGlow(ctx, midX, midY, 24 * zoom, COLOR_AMBER, 0.55);
-
-      // Draw bright glowing hitch couplers from rear crate to tractor
-      const rearX = pos.x - dirX * (crateSpacing * crateCount);
-      const rearY = pos.y - dirY * (crateSpacing * crateCount);
+      // Ground shadow strip directly under convoy
+      const rearX = pos.x - dirX * (crateSpacing * crateCount + halfL);
+      const rearY = pos.y - dirY * (crateSpacing * crateCount + halfL);
       ctx.beginPath();
-      ctx.moveTo(rearX, rearY);
-      ctx.lineTo(pos.x + dirX * 3 * zoom, pos.y + dirY * 3 * zoom);
-      ctx.strokeStyle = '#FEF3C7';
-      ctx.lineWidth = Math.max(1.5, 2.1 * zoom);
+      ctx.moveTo(rearX + 1.5 * zoom, rearY + 2.2 * zoom);
+      ctx.lineTo(pos.x + dirX * 5 * zoom + 1.5 * zoom, pos.y + dirY * 5 * zoom + 2.2 * zoom);
+      ctx.strokeStyle = 'rgba(10, 11, 15, 0.65)';
+      ctx.lineWidth = Math.max(5.5, 8.2 * zoom);
+      ctx.lineCap = 'butt';
       ctx.stroke();
 
-      // Draw crates back-to-front along convoy direction
+      // Solid dark charcoal hitch coupler bar linking containers to tractor
+      ctx.beginPath();
+      ctx.moveTo(pos.x - dirX * (crateSpacing * crateCount), pos.y - dirY * (crateSpacing * crateCount));
+      ctx.lineTo(pos.x + dirX * 2 * zoom, pos.y + dirY * 2 * zoom);
+      ctx.strokeStyle = '#181A20';
+      ctx.lineWidth = Math.max(2.2, 3.0 * zoom);
+      ctx.stroke();
+      ctx.strokeStyle = '#6E7382';
+      ctx.lineWidth = Math.max(0.85, 1.1 * zoom);
+      ctx.stroke();
+
+      // 3 crisp solid shipping containers back-to-front (Industrial Orange & Safety-Gold)
       for (let i = crateCount; i >= 1; i -= 1) {
         const cx = pos.x - dirX * (crateSpacing * i);
         const cy = pos.y - dirY * (crateSpacing * i);
 
-        // Oriented 2.5D cargo crate footprint
-        const fL = { x: cx + dirX * halfL + perpX * halfW, y: cy + dirY * halfL + perpY * halfW };
-        const fR = { x: cx + dirX * halfL - perpX * halfW, y: cy + dirY * halfL - perpY * halfW };
-        const bR = { x: cx - dirX * halfL - perpX * halfW, y: cy - dirY * halfL - perpY * halfW };
-        const bL = { x: cx - dirX * halfL + perpX * halfW, y: cy - dirY * halfL + perpY * halfW };
+        const quad = [
+          { x: cx + dirX * halfL + perpX * halfW, y: cy + dirY * halfL + perpY * halfW },
+          { x: cx + dirX * halfL - perpX * halfW, y: cy + dirY * halfL - perpY * halfW },
+          { x: cx - dirX * halfL - perpX * halfW, y: cy - dirY * halfL - perpY * halfW },
+          { x: cx - dirX * halfL + perpX * halfW, y: cy - dirY * halfL + perpY * halfW },
+        ];
 
-        // Shaded chassis side
-        ctx.beginPath();
-        ctx.moveTo(fL.x, fL.y);
-        ctx.lineTo(fR.x, fR.y);
-        ctx.lineTo(bR.x, bR.y);
-        ctx.lineTo(bL.x, bL.y);
-        ctx.closePath();
-        ctx.fillStyle = '#B45309';
-        ctx.fill();
+        const topFill = i === 2 ? COLOR_GOLD : COLOR_ORANGE;
+        const leftWallFill = shadeHex(topFill, 0.78);
+        const rightWallFill = shadeHex(topFill, 0.58);
 
-        // Extruded vertical body volume
-        ctx.beginPath();
-        ctx.moveTo(fL.x, fL.y - elevH);
-        ctx.lineTo(fR.x, fR.y - elevH);
-        ctx.lineTo(fR.x, fR.y);
-        ctx.lineTo(fL.x, fL.y);
-        ctx.closePath();
-        ctx.fillStyle = '#D97706';
-        ctx.fill();
+        // Draw all forward/lower vertical container side walls cleanly from any compass heading
+        for (let e = 0; e < 4; e += 1) {
+          const a = quad[e];
+          const b = quad[(e + 1) % 4];
+          const midY = (a.y + b.y) * 0.5;
+          if (midY < cy - 0.05) {
+            continue;
+          }
+          const midX = (a.x + b.x) * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y - elevH);
+          ctx.lineTo(b.x, b.y - elevH);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(a.x, a.y);
+          ctx.closePath();
+          ctx.fillStyle = midX < cx ? leftWallFill : rightWallFill;
+          ctx.fill();
+          ctx.strokeStyle = COLOR_OUTLINE;
+          ctx.lineWidth = outlineW;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
 
-        // Bright glowing top deck of cargo crate
+        // Solid opaque container roof
         ctx.beginPath();
-        ctx.moveTo(fL.x, fL.y - elevH);
-        ctx.lineTo(fR.x, fR.y - elevH);
-        ctx.lineTo(bR.x, bR.y - elevH);
-        ctx.lineTo(bL.x, bL.y - elevH);
+        ctx.moveTo(quad[0].x, quad[0].y - elevH);
+        ctx.lineTo(quad[1].x, quad[1].y - elevH);
+        ctx.lineTo(quad[2].x, quad[2].y - elevH);
+        ctx.lineTo(quad[3].x, quad[3].y - elevH);
         ctx.closePath();
-        ctx.fillStyle = i % 2 === 0 ? COLOR_AMBER : '#FB923C';
+        ctx.fillStyle = topFill;
         ctx.fill();
-        ctx.strokeStyle = '#FEF3C7';
-        ctx.lineWidth = Math.max(0.75, 0.95 * zoom);
+        ctx.strokeStyle = COLOR_OUTLINE;
+        ctx.lineWidth = outlineW;
+        ctx.lineJoin = 'round';
         ctx.stroke();
 
-        // Subtle crate center rib highlight
+        // Crisp matte container rib line across top
         ctx.beginPath();
-        ctx.moveTo(cx + perpX * (halfW * 0.7), cy + perpY * (halfW * 0.7) - elevH);
-        ctx.lineTo(cx - perpX * (halfW * 0.7), cy - perpY * (halfW * 0.7) - elevH);
-        ctx.strokeStyle = 'rgba(255, 251, 235, 0.65)';
-        ctx.lineWidth = Math.max(0.65, 0.85 * zoom);
+        ctx.moveTo(cx + perpX * (halfW * 0.78), cy + perpY * (halfW * 0.78) - elevH);
+        ctx.lineTo(cx - perpX * (halfW * 0.78), cy - perpY * (halfW * 0.78) - elevH);
+        ctx.strokeStyle = 'rgba(17, 18, 22, 0.35)';
+        ctx.lineWidth = Math.max(0.7, 0.9 * zoom);
         ctx.stroke();
       }
 
-      // Forward sleek armored tractor cab at (pos.x, pos.y)
+      // Chunky matte cream & safety-gold tractor cab at (pos.x, pos.y)
       const cabLen = 4.6 * zoom;
-      const cabW = 4.3 * zoom;
+      const cabW = 4.4 * zoom;
       const cabH = 4.8 * zoom;
-      const noseX = pos.x + dirX * (cabLen * 1.25);
-      const noseY = pos.y + dirY * (cabLen * 1.25);
-      const cFL = { x: pos.x + dirX * (cabLen * 0.5) + perpX * cabW, y: pos.y + dirY * (cabLen * 0.5) + perpY * cabW };
-      const cFR = { x: pos.x + dirX * (cabLen * 0.5) - perpX * cabW, y: pos.y + dirY * (cabLen * 0.5) - perpY * cabW };
+      const nose = { x: pos.x + dirX * (cabLen * 1.18), y: pos.y + dirY * (cabLen * 1.18) };
+      const cFL = { x: pos.x + dirX * (cabLen * 0.45) + perpX * cabW, y: pos.y + dirY * (cabLen * 0.45) + perpY * cabW };
+      const cFR = { x: pos.x + dirX * (cabLen * 0.45) - perpX * cabW, y: pos.y + dirY * (cabLen * 0.45) - perpY * cabW };
       const cBR = { x: pos.x - dirX * (cabLen * 0.75) - perpX * cabW, y: pos.y - dirY * (cabLen * 0.75) - perpY * cabW };
       const cBL = { x: pos.x - dirX * (cabLen * 0.75) + perpX * cabW, y: pos.y - dirY * (cabLen * 0.75) + perpY * cabW };
+      const cabBase = [nose, cFR, cBR, cBL, cFL];
+      const cabTop = [
+        { x: nose.x, y: nose.y - cabH * 0.65 },
+        { x: cFR.x, y: cFR.y - cabH },
+        { x: cBR.x, y: cBR.y - cabH },
+        { x: cBL.x, y: cBL.y - cabH },
+        { x: cFL.x, y: cFL.y - cabH },
+      ];
 
-      // Cab lower body
-      ctx.beginPath();
-      ctx.moveTo(noseX, noseY);
-      ctx.lineTo(cFR.x, cFR.y);
-      ctx.lineTo(cBR.x, cBR.y);
-      ctx.lineTo(cBL.x, cBL.y);
-      ctx.lineTo(cFL.x, cFL.y);
-      ctx.closePath();
-      ctx.fillStyle = '#92400E';
-      ctx.fill();
+      // Draw forward/lower vertical walls of tractor cab
+      for (let e = 0; e < cabBase.length; e += 1) {
+        const next = (e + 1) % cabBase.length;
+        const midY = (cabBase[e].y + cabBase[next].y) * 0.5;
+        if (midY < pos.y - 0.5) {
+          continue;
+        }
+        const midX = (cabBase[e].x + cabBase[next].x) * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(cabTop[e].x, cabTop[e].y);
+        ctx.lineTo(cabTop[next].x, cabTop[next].y);
+        ctx.lineTo(cabBase[next].x, cabBase[next].y);
+        ctx.lineTo(cabBase[e].x, cabBase[e].y);
+        ctx.closePath();
+        ctx.fillStyle = midX < pos.x ? COLOR_CREAM_LEFT : COLOR_CHARCOAL_LEFT;
+        ctx.fill();
+        ctx.strokeStyle = COLOR_OUTLINE;
+        ctx.lineWidth = outlineW;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
 
-      // Cab top glowing canopy
+      // Matte cream upper tractor cab roof
       ctx.beginPath();
-      ctx.moveTo(noseX, noseY - cabH * 0.65);
-      ctx.lineTo(cFR.x, cFR.y - cabH);
-      ctx.lineTo(cBR.x, cBR.y - cabH);
-      ctx.lineTo(cBL.x, cBL.y - cabH);
-      ctx.lineTo(cFL.x, cFL.y - cabH);
+      ctx.moveTo(cabTop[0].x, cabTop[0].y);
+      for (let k = 1; k < cabTop.length; k += 1) {
+        ctx.lineTo(cabTop[k].x, cabTop[k].y);
+      }
       ctx.closePath();
-      ctx.fillStyle = COLOR_GOLD;
+      ctx.fillStyle = COLOR_CREAM_TOP;
       ctx.fill();
-      ctx.strokeStyle = '#FFFBEB';
-      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
+      ctx.lineJoin = 'round';
       ctx.stroke();
 
-      // Bright headlight beam flare at tractor nose
-      drawGlow(ctx, noseX, noseY - cabH * 0.35, 13 * zoom, '#FEF3C7', 0.85);
+      // Crisp safety-gold cab roof stripe + dark windshield slit
+      ctx.beginPath();
+      ctx.moveTo(cFL.x * 0.55 + cBL.x * 0.45, cFL.y * 0.55 + cBL.y * 0.45 - cabH);
+      ctx.lineTo(cFR.x * 0.55 + cBR.x * 0.45, cFR.y * 0.55 + cBR.y * 0.45 - cabH);
+      ctx.strokeStyle = COLOR_GOLD;
+      ctx.lineWidth = Math.max(1.8, 2.3 * zoom);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(cFL.x * 0.8 + nose.x * 0.2, cFL.y * 0.8 + nose.y * 0.2 - cabH * 0.82);
+      ctx.lineTo(cFR.x * 0.8 + nose.x * 0.2, cFR.y * 0.8 + nose.y * 0.2 - cabH * 0.82);
+      ctx.strokeStyle = '#14161B';
+      ctx.lineWidth = Math.max(1.2, 1.6 * zoom);
+      ctx.stroke();
       break;
     }
 
     case 'chunk': {
-      // Nimble golden mini-squares darting in parallel micro-lanes out of the chunker
+      // Crisp solid Safety-Gold mini cargo squares (#F1AA1C) breaking off in micro-lanes
       const laneOffset = (seed - 0.5) * 11 * zoom;
       const cx = pos.x + perpX * laneOffset;
       const cy = pos.y + perpY * laneOffset;
-      const sz = 2.8 * zoom;
+      const sz = 3.0 * zoom;
 
-      drawGlow(ctx, cx, cy, 9 * zoom, COLOR_GOLD, 0.65);
       ctx.fillStyle = COLOR_GOLD;
-      ctx.strokeStyle = '#FEF9C3';
-      ctx.lineWidth = Math.max(0.7, 0.9 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
       ctx.fillRect(cx - sz, cy - sz, sz * 2, sz * 2);
       ctx.strokeRect(cx - sz, cy - sz, sz * 2, sz * 2);
       break;
     }
 
     case 'realtime': {
-      // Pulsing electric-teal twin micro-squares oscillating side-by-side
-      const spread = (3.4 + 1.0 * Math.sin(timeSec * 12 + seed * 10)) * zoom;
-      const sz = 2.6 * zoom;
+      // Solid Signal Teal + Cream twin squares
+      const spread = (3.6 + 0.7 * Math.sin(timeSec * 10 + seed * 10)) * zoom;
+      const sz = 2.8 * zoom;
       const aX = pos.x + perpX * spread;
       const aY = pos.y + perpY * spread;
       const bX = pos.x - perpX * spread;
       const bY = pos.y - perpY * spread;
 
-      drawGlow(ctx, pos.x, pos.y, 13 * zoom, COLOR_TEAL, 0.62);
       ctx.beginPath();
       ctx.moveTo(aX, aY);
       ctx.lineTo(bX, bY);
-      ctx.strokeStyle = 'rgba(153, 246, 228, 0.8)';
-      ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = Math.max(1.4, 1.8 * zoom);
       ctx.stroke();
 
+      ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+
       ctx.fillStyle = COLOR_TEAL;
-      ctx.strokeStyle = '#CCFBF1';
       ctx.fillRect(aX - sz, aY - sz, sz * 2, sz * 2);
       ctx.strokeRect(aX - sz, aY - sz, sz * 2, sz * 2);
+
+      ctx.fillStyle = COLOR_CREAM_TOP;
       ctx.fillRect(bX - sz, bY - sz, sz * 2, sz * 2);
       ctx.strokeRect(bX - sz, bY - sz, sz * 2, sz * 2);
       break;
     }
 
     case 'celebrity': {
-      // Luminous magenta diamond-star square with glow sprite
-      const outer = 6.8 * zoom;
-      const inner = 2.7 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 18 * zoom, COLOR_MAGENTA, 0.85);
+      // Solid Signal Rose star-square (#D95574)
+      const outer = 6.6 * zoom;
+      const inner = 3.0 * zoom;
       ctx.beginPath();
       for (let i = 0; i < 8; i += 1) {
-        const ang = (i * Math.PI) / 4 + timeSec * 4;
+        const ang = (i * Math.PI) / 4 + Math.PI / 8;
         const rad = i % 2 === 0 ? outer : inner;
         const px = pos.x + Math.cos(ang) * rad;
         const py = pos.y + Math.sin(ang) * rad;
@@ -1678,54 +2113,52 @@ function renderPacket(
         }
       }
       ctx.closePath();
-      ctx.fillStyle = COLOR_MAGENTA;
+      ctx.fillStyle = COLOR_ROSE;
       ctx.fill();
-      ctx.strokeStyle = '#FDF2F8';
-      ctx.lineWidth = Math.max(0.85, 1.05 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
+      ctx.lineJoin = 'round';
       ctx.stroke();
+
+      // Tiny crisp cream center square
+      const cSz = 1.6 * zoom;
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fillRect(pos.x - cSz, pos.y - cSz, cSz * 2, cSz * 2);
       break;
     }
 
     case 'payment': {
-      // Crisp gold-white precision square inside a thin ACID diamond guard
-      const sz = 4.3 * zoom;
-      const guard = 7.0 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 15 * zoom, COLOR_PAYMENT, 0.78);
+      // Solid Cream square (#ECE2D0) with thick Safety-Gold border (#F1AA1C) + dark 1px outline
+      const outer = 5.4 * zoom;
+      const inner = 3.2 * zoom;
 
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - guard);
-      ctx.lineTo(pos.x + guard, pos.y);
-      ctx.lineTo(pos.x, pos.y + guard);
-      ctx.lineTo(pos.x - guard, pos.y);
-      ctx.closePath();
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
-      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
-      ctx.stroke();
+      ctx.fillStyle = COLOR_GOLD;
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
+      ctx.fillRect(pos.x - outer, pos.y - outer, outer * 2, outer * 2);
+      ctx.strokeRect(pos.x - outer, pos.y - outer, outer * 2, outer * 2);
 
-      ctx.fillStyle = COLOR_PAYMENT;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.fillRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
-      ctx.strokeRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fillRect(pos.x - inner, pos.y - inner, inner * 2, inner * 2);
       break;
     }
 
     case 'attack': {
-      // Jagged crimson diamond-spike oriented forward along conduit
+      // Sharp solid Vermilion red triangle (#DC3C32) oriented forward along conduit
       const tip = 7.4 * zoom;
-      const wing = 4.8 * zoom;
-      const notch = 2.0 * zoom;
-      drawGlow(ctx, pos.x, pos.y, 16 * zoom, COLOR_CRIMSON, 0.82);
+      const back = 4.6 * zoom;
+      const wing = 5.0 * zoom;
 
       ctx.beginPath();
       ctx.moveTo(pos.x + dirX * tip, pos.y + dirY * tip);
-      ctx.lineTo(pos.x - dirX * (wing * 0.75) + perpX * wing, pos.y - dirY * (wing * 0.75) + perpY * wing);
-      ctx.lineTo(pos.x - dirX * notch, pos.y - dirY * notch);
-      ctx.lineTo(pos.x - dirX * (wing * 0.75) - perpX * wing, pos.y - dirY * (wing * 0.75) - perpY * wing);
+      ctx.lineTo(pos.x - dirX * back + perpX * wing, pos.y - dirY * back + perpY * wing);
+      ctx.lineTo(pos.x - dirX * back - perpX * wing, pos.y - dirY * back - perpY * wing);
       ctx.closePath();
-      ctx.fillStyle = COLOR_CRIMSON;
+      ctx.fillStyle = COLOR_RED;
       ctx.fill();
-      ctx.strokeStyle = '#FFE4E6';
-      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = outlineW;
+      ctx.lineJoin = 'round';
       ctx.stroke();
       break;
     }
@@ -2383,36 +2816,25 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const dpr = canvas.width / width;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1. DEEP OBSIDIAN BACKDROP & ATMOSPHERIC HORIZON VIGNETTE
-      ctx.fillStyle = '#050811';
+      // 1. SOLID MATTE WARM DARK SLATE BACKDROP + SUBTLE WARM VIGNETTE (NO SCI-FI GLOW)
+      ctx.fillStyle = COLOR_BG;
       ctx.fillRect(0, 0, width, height);
 
-      const horizonGrad = ctx.createRadialGradient(
+      const vignette = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.44,
-        24,
+        height * 0.48,
+        Math.min(width, height) * 0.24,
         width * 0.5,
         height * 0.5,
-        Math.max(width, height) * 0.72,
+        Math.max(width, height) * 0.78,
       );
-      if (!curState.running) {
-        horizonGrad.addColorStop(0, 'rgba(14, 42, 74, 0.48)');
-        horizonGrad.addColorStop(0.52, 'rgba(8, 17, 36, 0.32)');
-        horizonGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
-      } else if (curState.activeChaos.length > 0) {
-        const chaosPulse = 0.08 + 0.04 * Math.sin(wallTime * 5);
-        horizonGrad.addColorStop(0, 'rgba(18, 28, 56, 0.42)');
-        horizonGrad.addColorStop(0.55, `rgba(60, 14, 34, ${chaosPulse.toFixed(3)})`);
-        horizonGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
-      } else {
-        horizonGrad.addColorStop(0, 'rgba(14, 28, 56, 0.44)');
-        horizonGrad.addColorStop(0.54, 'rgba(7, 13, 28, 0.24)');
-        horizonGrad.addColorStop(1, 'rgba(5, 8, 17, 0)');
-      }
-      ctx.fillStyle = horizonGrad;
+      vignette.addColorStop(0, 'rgba(22, 23, 28, 0.18)');
+      vignette.addColorStop(0.7, 'rgba(15, 16, 20, 0.42)');
+      vignette.addColorStop(1, COLOR_BG_VIGNETTE);
+      ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. FLOATING ISOMETRIC PLATFORM PLINTH
+      // 2. GROUNDED MATTE TACTICAL BOARD SLAB (SIMON STÅLENHAG × EMBARK SPERANZA TABLE)
       const cols = curMission.gridCols;
       const rows = curMission.gridRows;
       const pN = gridToScreen(-0.5, -0.5, 0, cam.originX, cam.originY, cam.zoom);
@@ -2421,95 +2843,133 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const pW = gridToScreen(-0.5, rows - 0.5, 0, cam.originX, cam.originY, cam.zoom);
 
       const slabPx = SLAB_THICKNESS_Z * UNIT_Z * cam.zoom;
-      const shadowOffsetY = slabPx + 18 * cam.zoom;
-
-      // Ambient shadow beneath floating slab
-      ctx.beginPath();
-      ctx.moveTo(pN.x, pN.y + shadowOffsetY);
-      ctx.lineTo(pE.x, pE.y + shadowOffsetY);
-      ctx.lineTo(pS.x, pS.y + shadowOffsetY);
-      ctx.lineTo(pW.x, pW.y + shadowOffsetY);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-      ctx.fill();
-
-      // Subtle under-plinth photonic glow
       const boardCenter = gridToScreen((cols - 1) * 0.5, (rows - 1) * 0.5, 0, cam.originX, cam.originY, cam.zoom);
-      drawIsoFloorGlow(
+
+      // Soft dark ambient occlusion shadow beneath the chunky table slab
+      drawMatteShadow(
         ctx,
-        boardCenter.x,
-        boardCenter.y + slabPx * 0.9,
-        (cols + rows) * TILE_W * 0.24 * cam.zoom,
-        (cols + rows) * TILE_H * 0.24 * cam.zoom,
-        !curState.running ? COLOR_CYAN : '#0EA5E9',
-        !curState.running ? 0.16 : 0.1,
+        boardCenter.x + 8 * cam.zoom,
+        boardCenter.y + slabPx + 14 * cam.zoom,
+        (cols + rows) * TILE_W * 0.28 * cam.zoom,
+        (cols + rows) * TILE_H * 0.28 * cam.zoom,
+        0.55,
       );
 
-      // Plinth Left-Front Bevel (West -> South)
-      const leftGrad = ctx.createLinearGradient(pW.x, pW.y, pW.x, pS.y + slabPx);
-      leftGrad.addColorStop(0, '#0d1629');
-      leftGrad.addColorStop(1, '#050914');
+      // Crisp dropped slab shadow footprint
+      const dropX = 6 * cam.zoom;
+      const dropY = slabPx + 12 * cam.zoom;
+      ctx.beginPath();
+      ctx.moveTo(pN.x + dropX, pN.y + dropY);
+      ctx.lineTo(pE.x + dropX, pE.y + dropY);
+      ctx.lineTo(pS.x + dropX, pS.y + dropY);
+      ctx.lineTo(pW.x + dropX, pW.y + dropY);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(7, 8, 11, 0.58)';
+      ctx.fill();
+
+      // Solid Chunky Matte Left-Front Slab Bevel (West -> South)
       ctx.beginPath();
       ctx.moveTo(pW.x, pW.y);
       ctx.lineTo(pS.x, pS.y);
       ctx.lineTo(pS.x, pS.y + slabPx);
       ctx.lineTo(pW.x, pW.y + slabPx);
       ctx.closePath();
-      ctx.fillStyle = leftGrad;
+      ctx.fillStyle = COLOR_DECK_LEFT;
       ctx.fill();
 
-      // Plinth Right-Front Bevel (South -> East)
-      const rightGrad = ctx.createLinearGradient(pS.x, pS.y, pE.x, pE.y + slabPx);
-      rightGrad.addColorStop(0, '#080e1c');
-      rightGrad.addColorStop(1, '#03060d');
+      // Solid Chunky Matte Right-Front Slab Bevel (South -> East)
       ctx.beginPath();
       ctx.moveTo(pS.x, pS.y);
       ctx.lineTo(pE.x, pE.y);
       ctx.lineTo(pE.x, pE.y + slabPx);
       ctx.lineTo(pS.x, pS.y + slabPx);
       ctx.closePath();
-      ctx.fillStyle = rightGrad;
+      ctx.fillStyle = COLOR_DECK_RIGHT;
       ctx.fill();
 
-      // Recessed neon trim strip along plinth bevel
-      const trimY = slabPx * 0.52;
+      // Recessed dark machined bevel panel seam line
+      const seamY = slabPx * 0.56;
       ctx.beginPath();
-      ctx.moveTo(pW.x, pW.y + trimY);
-      ctx.lineTo(pS.x, pS.y + trimY);
-      ctx.strokeStyle = !curState.running ? 'rgba(34, 211, 238, 0.55)' : 'rgba(56, 189, 248, 0.34)';
-      ctx.lineWidth = Math.max(1, 1.3 * cam.zoom);
+      ctx.moveTo(pW.x, pW.y + seamY);
+      ctx.lineTo(pS.x, pS.y + seamY);
+      ctx.lineTo(pE.x, pE.y + seamY);
+      ctx.strokeStyle = '#0D0E12';
+      ctx.lineWidth = Math.max(1.0, 1.2 * cam.zoom);
       ctx.stroke();
 
-      ctx.beginPath();
-      ctx.moveTo(pS.x, pS.y + trimY);
-      ctx.lineTo(pE.x, pE.y + trimY);
-      ctx.strokeStyle = !curState.running ? 'rgba(34, 211, 238, 0.35)' : 'rgba(56, 189, 248, 0.2)';
-      ctx.lineWidth = Math.max(1, 1.3 * cam.zoom);
-      ctx.stroke();
+      // Iconic tiny painted 4-color ARC Raiders signal stripe tab inlaid on the front-left bevel edge!
+      {
+        const tabT0 = 0.74;
+        const tabT1 = 0.91;
+        const tabPadTop = slabPx * 0.16;
+        const tabPadBot = slabPx * 0.84;
 
-      // Plinth Top Deck Surface
-      const deckGrad = ctx.createLinearGradient(pN.x, pN.y, pS.x, pS.y);
-      if (!curState.running) {
-        deckGrad.addColorStop(0, '#0c1a31');
-        deckGrad.addColorStop(1, '#071226');
-      } else {
-        deckGrad.addColorStop(0, '#0b1324');
-        deckGrad.addColorStop(1, '#070d1b');
+        const lerpWS = (t: number, yOff: number): ScreenPoint => ({
+          x: pW.x + (pS.x - pW.x) * t,
+          y: pW.y + (pS.y - pW.y) * t + yOff,
+        });
+
+        // Recessed dark badge housing on the bevel
+        const h0 = lerpWS(tabT0 - 0.012, tabPadTop - 1.2 * cam.zoom);
+        const h1 = lerpWS(tabT1 + 0.012, tabPadTop - 1.2 * cam.zoom);
+        const h2 = lerpWS(tabT1 + 0.012, tabPadBot + 1.2 * cam.zoom);
+        const h3 = lerpWS(tabT0 - 0.012, tabPadBot + 1.2 * cam.zoom);
+        ctx.beginPath();
+        ctx.moveTo(h0.x, h0.y);
+        ctx.lineTo(h1.x, h1.y);
+        ctx.lineTo(h2.x, h2.y);
+        ctx.lineTo(h3.x, h3.y);
+        ctx.closePath();
+        ctx.fillStyle = '#0E1014';
+        ctx.fill();
+
+        // 4 crisp painted signal stripe bands side-by-side
+        const stripeSpan = (tabT1 - tabT0) / ARC_SIGNAL_STRIPES.length;
+        for (let s = 0; s < ARC_SIGNAL_STRIPES.length; s += 1) {
+          const st0 = tabT0 + s * stripeSpan;
+          const st1 = st0 + stripeSpan;
+          const a = lerpWS(st0, tabPadTop);
+          const b = lerpWS(st1, tabPadTop);
+          const c = lerpWS(st1, tabPadBot);
+          const d = lerpWS(st0, tabPadBot);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.lineTo(d.x, d.y);
+          ctx.closePath();
+          ctx.fillStyle = ARC_SIGNAL_STRIPES[s];
+          ctx.fill();
+        }
       }
+
+      // Crisp dark outer bevel outlines & vertical corner seams
+      ctx.beginPath();
+      ctx.moveTo(pW.x, pW.y);
+      ctx.lineTo(pW.x, pW.y + slabPx);
+      ctx.lineTo(pS.x, pS.y + slabPx);
+      ctx.lineTo(pE.x, pE.y + slabPx);
+      ctx.lineTo(pE.x, pE.y);
+      ctx.moveTo(pS.x, pS.y);
+      ctx.lineTo(pS.x, pS.y + slabPx);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = Math.max(1.0, 1.25 * cam.zoom);
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      // Solid Chunky Matte Industrial Concrete/Slate Top Deck (#21232A)
       ctx.beginPath();
       ctx.moveTo(pN.x, pN.y);
       ctx.lineTo(pE.x, pE.y);
       ctx.lineTo(pS.x, pS.y);
       ctx.lineTo(pW.x, pW.y);
       ctx.closePath();
-      ctx.fillStyle = deckGrad;
+      ctx.fillStyle = COLOR_DECK_TOP;
       ctx.fill();
 
-      // Crisp Hairline Isometric Tile Grid
-      ctx.lineWidth = Math.max(0.7, 0.85 * cam.zoom);
-      ctx.strokeStyle = !curState.running
-        ? 'rgba(34, 211, 238, 0.14)'
-        : 'rgba(56, 189, 248, 0.08)';
+      // Clean Subtle Solid Hairline Isometric Grid (#2A2D37)
+      ctx.lineWidth = Math.max(0.8, 1.0 * cam.zoom);
+      ctx.strokeStyle = COLOR_GRID_LINE;
       ctx.beginPath();
       for (let c = 0; c <= cols; c += 1) {
         const a = gridToScreen(c - 0.5, -0.5, 0, cam.originX, cam.originY, cam.zoom);
@@ -2525,25 +2985,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
       ctx.stroke();
 
-      // Subtle micro-crosshair ticks at inner tile corners
-      if (cam.zoom >= 0.65) {
-        ctx.fillStyle = !curState.running
-          ? 'rgba(34, 211, 238, 0.28)'
-          : 'rgba(56, 189, 248, 0.16)';
-        const dotSize = Math.max(1.2, 1.5 * cam.zoom);
-        for (let c = 1; c < cols; c += 1) {
-          for (let r = 1; r < rows; r += 1) {
-            const pt = gridToScreen(c - 0.5, r - 0.5, 0, cam.originX, cam.originY, cam.zoom);
-            ctx.fillRect(pt.x - dotSize * 0.5, pt.y - dotSize * 0.5, dotSize, dotSize);
-          }
-        }
-      }
-
-      // Precision Cyan Perimeter Rim & Corner Coordinate Beacons
-      ctx.lineWidth = Math.max(1.0, 1.35 * cam.zoom);
-      ctx.strokeStyle = !curState.running
-        ? 'rgba(34, 211, 238, 0.52)'
-        : 'rgba(56, 189, 248, 0.34)';
+      // Crisp 1.5px Top Rim (#343844 normal; Safety Gold #F1AA1C when paused — no glow!)
+      ctx.lineWidth = Math.max(1.5, (!curState.running ? 2.0 : 1.5) * cam.zoom);
+      ctx.strokeStyle = !curState.running ? COLOR_GOLD : COLOR_DECK_RIM;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(pN.x, pN.y);
       ctx.lineTo(pE.x, pE.y);
@@ -2552,23 +2997,22 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       ctx.closePath();
       ctx.stroke();
 
-      const beacons: Array<{ pt: ScreenPoint; label: string; dx: number; dy: number }> = [
-        { pt: pN, label: '0,0', dx: 0, dy: -10 },
-        { pt: pE, label: `${cols - 1},0`, dx: 14, dy: 0 },
+      // Simple Crisp Corner Coordinates in muted stone (#6F6B63)
+      const cornerCoords: Array<{ pt: ScreenPoint; label: string; dx: number; dy: number }> = [
+        { pt: pN, label: '0,0', dx: 0, dy: -11 },
+        { pt: pE, label: `${cols - 1},0`, dx: 16, dy: 0 },
         { pt: pS, label: `${cols - 1},${rows - 1}`, dx: 0, dy: slabPx + 14 },
-        { pt: pW, label: `0,${rows - 1}`, dx: -14, dy: 0 },
+        { pt: pW, label: `0,${rows - 1}`, dx: -16, dy: 0 },
       ];
-      for (let i = 0; i < beacons.length; i += 1) {
-        const b = beacons[i];
-        drawGlow(ctx, b.pt.x, b.pt.y, 10 * cam.zoom, COLOR_CYAN, 0.45);
-        ctx.fillStyle = '#7DD3FC';
-        ctx.beginPath();
-        ctx.arc(b.pt.x, b.pt.y, Math.max(1.6, 2.2 * cam.zoom), 0, Math.PI * 2);
-        ctx.fill();
+      for (let i = 0; i < cornerCoords.length; i += 1) {
+        const b = cornerCoords[i];
+        const pinSz = Math.max(2.2, 2.8 * cam.zoom);
+        ctx.fillStyle = !curState.running ? COLOR_GOLD : '#4A4F5E';
+        ctx.fillRect(b.pt.x - pinSz * 0.5, b.pt.y - pinSz * 0.5, pinSz, pinSz);
 
-        if (cam.zoom >= 0.72) {
-          ctx.font = `600 ${Math.round(9 * Math.min(1.15, cam.zoom))}px "JetBrains Mono", monospace`;
-          ctx.fillStyle = 'rgba(148, 163, 184, 0.42)';
+        if (cam.zoom >= 0.7) {
+          ctx.font = `600 ${Math.round(9 * Math.min(1.12, cam.zoom))}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = !curState.running ? COLOR_GOLD : COLOR_STONE_MUTED;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(b.label, b.pt.x + b.dx, b.pt.y + b.dy);
@@ -2582,7 +3026,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         nodeMap.set(n.id, n);
       }
 
-      // 3. GHOST BLUEPRINT OVERLAY (when showGhostBlueprint is true)
+      // 3. GHOST BLUEPRINT OVERLAY (Crisp dashed warm-cream footprint outlines — NO neon blur)
       if (curShowGhost && curMission.referenceBlueprint) {
         const bpNodes = curMission.referenceBlueprint.nodes;
         const bpEdges = curMission.referenceBlueprint.edges;
@@ -2592,11 +3036,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         }
 
         ctx.save();
-        // Blueprint dashed isometric connector paths on floor
-        ctx.setLineDash([6 * cam.zoom, 5 * cam.zoom]);
-        ctx.lineDashOffset = -wallTime * 14 * cam.zoom;
-        ctx.lineWidth = Math.max(1.1, 1.5 * cam.zoom);
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.3)';
+        // Blueprint dashed warm-cream connector paths on floor
+        ctx.setLineDash([5 * cam.zoom, 4 * cam.zoom]);
+        ctx.lineWidth = Math.max(1.1, 1.4 * cam.zoom);
+        ctx.strokeStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.34);
         for (let i = 0; i < bpEdges.length; i += 1) {
           const be = bpEdges[i];
           const f = bpMap.get(be.from);
@@ -2604,41 +3047,40 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           if (!f || !t) {
             continue;
           }
-          const a = gridToScreen(f.gridX, f.gridY, 0.04, cam.originX, cam.originY, cam.zoom);
-          const b = gridToScreen(t.gridX, t.gridY, 0.04, cam.originX, cam.originY, cam.zoom);
+          const a = gridToScreen(f.gridX, f.gridY, 0.03, cam.originX, cam.originY, cam.zoom);
+          const b = gridToScreen(t.gridX, t.gridY, 0.03, cam.originX, cam.originY, cam.zoom);
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
           ctx.lineTo(b.x, b.y);
           ctx.stroke();
         }
 
-        // Blueprint dashed cyan wireframe outlines for reference buildings
+        // Blueprint dashed warm-cream isometric footprint outlines
         for (let i = 0; i < bpNodes.length; i += 1) {
           const bn = bpNodes[i];
           const existing = curState.nodes.find(
             (n) => n.gridX === bn.gridX && n.gridY === bn.gridY,
           );
           const matched = existing?.kind === bn.kind;
-          const wireColor = matched ? COLOR_EMERALD : COLOR_CYAN;
-          const wireAlpha = matched ? 0.22 : 0.48;
-          const hZ = Math.min(1.1, NODE_CATALOG[bn.kind].heightUnits * 0.5);
+          const wireHex = matched ? COLOR_GREEN : COLOR_CREAM_TEXT;
+          const wireAlpha = matched ? 0.35 : 0.45;
+          const hZ = Math.min(1.0, NODE_CATALOG[bn.kind].heightUnits * 0.46);
 
           ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
-          ctx.lineDashOffset = 0;
           drawIsoDiamond(
             ctx,
             bn.gridX,
             bn.gridY,
-            0.03,
+            0.025,
             0.42,
             cam,
-            hexWithAlpha(wireColor, matched ? 0.05 : 0.09),
-            hexWithAlpha(wireColor, wireAlpha),
-            Math.max(1.0, 1.2 * cam.zoom),
+            hexWithAlpha(wireHex, matched ? 0.06 : 0.05),
+            hexWithAlpha(wireHex, wireAlpha),
+            Math.max(1.0, 1.25 * cam.zoom),
           );
 
           if (!existing) {
-            // Wireframe elevated roof outline + vertical corner posts
+            // Simple clean dashed warm-cream roof guide + corner uprights
             drawIsoDiamond(
               ctx,
               bn.gridX,
@@ -2646,8 +3088,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
               hZ,
               0.34,
               cam,
-              hexWithAlpha(COLOR_CYAN, 0.06),
-              hexWithAlpha(COLOR_CYAN, 0.46),
+              undefined,
+              hexWithAlpha(COLOR_CREAM_TEXT, 0.45),
               Math.max(0.9, 1.1 * cam.zoom),
             );
             const corners: Array<[number, number]> = [
@@ -2655,11 +3097,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
               [0.34, 0.34],
               [0.34, -0.34],
             ];
-            ctx.strokeStyle = hexWithAlpha(COLOR_CYAN, 0.35);
+            ctx.strokeStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.32);
             ctx.beginPath();
             for (let c = 0; c < corners.length; c += 1) {
               const [dx, dy] = corners[c];
-              const p0 = gridToScreen(bn.gridX + dx, bn.gridY + dy, 0.03, cam.originX, cam.originY, cam.zoom);
+              const p0 = gridToScreen(bn.gridX + dx, bn.gridY + dy, 0.025, cam.originX, cam.originY, cam.zoom);
               const p1 = gridToScreen(bn.gridX + dx, bn.gridY + dy, hZ, cam.originX, cam.originY, cam.zoom);
               ctx.moveTo(p0.x, p0.y);
               ctx.lineTo(p1.x, p1.y);
@@ -2671,7 +3113,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             const ghostMeta = getNodeDisplayMeta(bn.kind, curState.cloudProvider);
             ctx.setLineDash([]);
             ctx.font = `600 ${Math.round(9.5 * Math.min(1.15, Math.max(0.85, cam.zoom)))}px "JetBrains Mono", monospace`;
-            ctx.fillStyle = 'rgba(103, 232, 249, 0.78)';
+            ctx.fillStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.76);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(ghostMeta.shortLabel, tagPos.x, tagPos.y);
@@ -2687,17 +3129,20 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         );
         if (curTool.mode === 'place') {
           const valid = !occupant;
+          ctx.save();
+          ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
           drawIsoDiamond(
             ctx,
             hover.tile.gx,
             hover.tile.gy,
-            0.03,
-            0.47,
+            0.025,
+            0.46,
             cam,
-            valid ? 'rgba(34, 211, 238, 0.18)' : 'rgba(244, 63, 94, 0.22)',
-            valid ? 'rgba(34, 211, 238, 0.85)' : 'rgba(244, 63, 94, 0.9)',
-            Math.max(1.3, 1.8 * cam.zoom),
+            valid ? hexWithAlpha(COLOR_CREAM_TEXT, 0.1) : hexWithAlpha(COLOR_RED, 0.18),
+            valid ? hexWithAlpha(COLOR_CREAM_TEXT, 0.65) : COLOR_RED,
+            Math.max(1.3, 1.7 * cam.zoom),
           );
+          ctx.restore();
         } else if (curTool.mode === 'select' && !occupant) {
           drawIsoDiamond(
             ctx,
@@ -2706,14 +3151,30 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             0.02,
             0.46,
             cam,
-            'rgba(56, 189, 248, 0.05)',
-            'rgba(56, 189, 248, 0.24)',
-            Math.max(0.9, 1.1 * cam.zoom),
+            'rgba(236, 226, 208, 0.04)',
+            '#3C414E',
+            Math.max(0.95, 1.1 * cam.zoom),
           );
         }
       }
 
-      // 5. DATA CONDUITS (EDGES)
+      // 4.5. DEDICATED HARD ISOMETRIC CAST SHADOW PASS ON DECK (clipped strictly to slab top)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pN.x, pN.y);
+      ctx.lineTo(pE.x, pE.y);
+      ctx.lineTo(pS.x, pS.y);
+      ctx.lineTo(pW.x, pW.y);
+      ctx.closePath();
+      ctx.clip();
+      for (let i = 0; i < curState.nodes.length; i += 1) {
+        const n = curState.nodes[i];
+        const spec = getBuildingShadowSpec(n.kind, n.tier);
+        drawIsoCastShadow(ctx, n.gridX, n.gridY, spec.hx, spec.hy, spec.h, cam);
+      }
+      ctx.restore();
+
+      // 5. SIMPLE SOLID MATTE DATA CONDUITS (EDGES)
       const nextEdgeHits: EdgeHitSegment[] = [];
       for (let i = 0; i < curState.edges.length; i += 1) {
         const edge = curState.edges[i];
@@ -2723,20 +3184,21 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           continue;
         }
 
-        const pA = gridToScreen(fromNode.gridX, fromNode.gridY, 0.08, cam.originX, cam.originY, cam.zoom);
-        const pB = gridToScreen(toNode.gridX, toNode.gridY, 0.08, cam.originX, cam.originY, cam.zoom);
+        const pA = gridToScreen(fromNode.gridX, fromNode.gridY, 0.06, cam.originX, cam.originY, cam.zoom);
+        const pB = gridToScreen(toNode.gridX, toNode.gridY, 0.06, cam.originX, cam.originY, cam.zoom);
         const dx = pB.x - pA.x;
         const dy = pB.y - pA.y;
         const len = Math.max(1, Math.hypot(dx, dy));
         const ux = dx / len;
         const uy = dy / len;
 
-        // Trim endpoints slightly so conduits cleanly connect to plinth bases
+        // Trim endpoints slightly so conduits cleanly connect to building bases
         const trim = Math.min(len * 0.22, 16 * cam.zoom);
         const ax = pA.x + ux * trim;
         const ay = pA.y + uy * trim;
         const bx = pB.x - ux * trim;
         const by = pB.y - uy * trim;
+        const segLen = Math.max(1, Math.hypot(bx - ax, by - ay));
 
         nextEdgeHits.push({ edgeId: edge.id, ax, ay, bx, by });
 
@@ -2744,104 +3206,107 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const isConnectedToSelected =
           curSelectedId !== null && (edge.from === curSelectedId || edge.to === curSelectedId);
 
+        // Recessed flat matte roadbed curb (#2B2F3B outer lip + #17191F flat roadbed, ~8px width)
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.strokeStyle = isConnectedToSelected ? '#3D4250' : '#2A2E38';
+        ctx.lineWidth = Math.max(6.8, 9.6 * cam.zoom);
+        ctx.lineCap = 'butt';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.strokeStyle = COLOR_ROADBED;
+        ctx.lineWidth = Math.max(5.5, 8.0 * cam.zoom);
+        ctx.lineCap = 'butt';
+        ctx.stroke();
+
         if (edge.severed) {
-          // Severed conduit: jagged flickering crimson dashed arc
-          const flicker = 0.65 + 0.35 * Math.sin(wallTime * 22 + i * 3);
-          const midX = (ax + bx) * 0.5;
-          const midY = (ay + by) * 0.5;
-
+          // Severed conduit: crisp dashed Vermilion Red (#DC3C32) hazard line
           ctx.save();
-          ctx.setLineDash([5 * cam.zoom, 5 * cam.zoom]);
-          ctx.strokeStyle = hexWithAlpha(COLOR_CRIMSON, flicker);
-          ctx.lineWidth = Math.max(1.6, 2.2 * cam.zoom);
-
-          const steps = 6;
+          ctx.setLineDash([6 * cam.zoom, 5 * cam.zoom]);
           ctx.beginPath();
           ctx.moveTo(ax, ay);
-          for (let s = 1; s < steps; s += 1) {
-            const frac = s / steps;
-            const jag = Math.sin(wallTime * 26 + s * 5 + i) * 4.5 * cam.zoom;
-            ctx.lineTo(ax + (bx - ax) * frac - uy * jag, ay + (by - ay) * frac + ux * jag);
-          }
           ctx.lineTo(bx, by);
+          ctx.strokeStyle = COLOR_RED;
+          ctx.lineWidth = Math.max(2.0, 2.6 * cam.zoom);
           ctx.stroke();
           ctx.restore();
 
-          drawGlow(ctx, midX, midY, 16 * cam.zoom, COLOR_CRIMSON, 0.55 * flicker);
+          // Crisp solid hazard severance mark at midpoint
+          const midX = (ax + bx) * 0.5;
+          const midY = (ay + by) * 0.5;
+          const mR = Math.max(5.5, 7 * cam.zoom);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
+          ctx.strokeStyle = COLOR_RED;
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(midX - mR, midY - mR, mR * 2, mR * 2);
+          ctx.strokeRect(midX - mR, midY - mR, mR * 2, mR * 2);
+
+          const xArm = mR * 0.52;
+          ctx.beginPath();
+          ctx.moveTo(midX - xArm, midY - xArm);
+          ctx.lineTo(midX + xArm, midY + xArm);
+          ctx.moveTo(midX + xArm, midY - xArm);
+          ctx.lineTo(midX - xArm, midY + xArm);
+          ctx.strokeStyle = COLOR_RED;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
           continue;
         }
 
-        const edgeColor = isHoveredDelete
-          ? COLOR_CRIMSON
-          : getUtilizationColor(edge.utilization);
+        const signalColor = isHoveredDelete
+          ? COLOR_RED
+          : getConduitSignalColor(edge.utilization, edge.activePackets);
 
-        // Recessed obsidian lane groove
+        // Crisp painted 2.5px solid signal centerline
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx, by);
-        ctx.strokeStyle = 'rgba(2, 6, 23, 0.88)';
-        ctx.lineWidth = Math.max(4.0, 5.8 * cam.zoom);
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = signalColor;
+        ctx.lineWidth = Math.max(2.0, 2.5 * cam.zoom);
+        ctx.lineCap = 'butt';
         ctx.stroke();
 
-        // Outer neon rail aura
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = hexWithAlpha(edgeColor, isHoveredDelete ? 0.52 : isConnectedToSelected ? 0.36 : 0.22);
-        ctx.lineWidth = Math.max(3.0, 4.2 * cam.zoom);
-        ctx.stroke();
+        // Simple moving warm cream chevron ticks gliding from -> to along the lane
+        const spacing = Math.max(22, 30 * cam.zoom);
+        const tickCount = Math.max(1, Math.floor(segLen / spacing));
+        const flowRate = 0.55 + edge.utilization * 1.15;
+        const phase = (simVisualTime * flowRate) % 1;
+        const chevSize = Math.max(2.8, 3.6 * cam.zoom);
 
-        // Crisp core conduit line
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = hexWithAlpha(edgeColor, isHoveredDelete ? 0.98 : isConnectedToSelected ? 0.92 : 0.68);
-        ctx.lineWidth = Math.max(1.25, 1.65 * cam.zoom);
-        ctx.stroke();
+        ctx.strokeStyle = isHoveredDelete ? '#ECE2D0' : COLOR_CREAM_TEXT;
+        ctx.lineWidth = Math.max(1.25, 1.55 * cam.zoom);
+        ctx.lineCap = 'square';
+        ctx.lineJoin = 'miter';
 
-        // Animated directional light dashes flowing from -> to
-        const flowSpeed = 24 + edge.utilization * 48;
-        ctx.save();
-        ctx.setLineDash([7 * cam.zoom, 11 * cam.zoom]);
-        ctx.lineDashOffset = -(simVisualTime * flowSpeed) * cam.zoom;
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = isHoveredDelete ? '#FFE4E6' : hexWithAlpha('#E0F2FE', 0.82);
-        ctx.lineWidth = Math.max(1.0, 1.35 * cam.zoom);
-        ctx.stroke();
-        ctx.restore();
-
-        // Crisp directional chevron(s) along conduit
-        const chevPositions = len > 115 * cam.zoom ? [0.36, 0.64] : [0.5];
-        const chevSize = 4.2 * cam.zoom;
-        ctx.strokeStyle = isHoveredDelete ? '#FFE4E6' : edgeColor;
-        ctx.lineWidth = Math.max(1.2, 1.55 * cam.zoom);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (let c = 0; c < chevPositions.length; c += 1) {
-          const t = chevPositions[c];
+        for (let c = 0; c < tickCount; c += 1) {
+          const t = (c + phase) / tickCount;
+          if (t < 0.08 || t > 0.92) {
+            continue;
+          }
           const cx = ax + (bx - ax) * t;
           const cy = ay + (by - ay) * t;
           ctx.beginPath();
           ctx.moveTo(cx - ux * chevSize - uy * chevSize * 0.72, cy - uy * chevSize + ux * chevSize * 0.72);
-          ctx.lineTo(cx + ux * chevSize * 0.55, cy + uy * chevSize * 0.55);
+          ctx.lineTo(cx + ux * chevSize * 0.45, cy + uy * chevSize * 0.45);
           ctx.lineTo(cx - ux * chevSize + uy * chevSize * 0.72, cy - uy * chevSize - ux * chevSize * 0.72);
           ctx.stroke();
         }
 
-        // Delete-edge visual badge on hover
+        // Delete-edge solid matte badge on hover
         if (isHoveredDelete) {
           const midX = (ax + bx) * 0.5;
           const midY = (ay + by) * 0.5;
-          drawGlow(ctx, midX, midY, 16 * cam.zoom, COLOR_CRIMSON, 0.7);
+          const badgeR = Math.max(7.5, 8.5 * cam.zoom);
           ctx.beginPath();
-          ctx.arc(midX, midY, 8 * cam.zoom, 0, Math.PI * 2);
-          ctx.fillStyle = '#4C0519';
+          ctx.arc(midX, midY, badgeR, 0, Math.PI * 2);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = COLOR_CRIMSON;
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = COLOR_RED;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
 
           ctx.beginPath();
@@ -2850,14 +3315,14 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.lineTo(midX + xR, midY + xR);
           ctx.moveTo(midX + xR, midY - xR);
           ctx.lineTo(midX - xR, midY + xR);
-          ctx.strokeStyle = '#FFE4E6';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = COLOR_CREAM_TEXT;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
         }
       }
       edgeHitsRef.current = nextEdgeHits;
 
-      // 6. CONNECT MODE / QUICK-WIRE LIVE RUBBER-BAND CONDUIT
+      // 6. CONNECT MODE / QUICK-WIRE LIVE RUBBER-BAND CONDUIT (CRISP SOLID DASHED, NO GLOW)
       const liveWireFromId =
         drag.active && drag.mode === 'wire'
           ? drag.wireFromId
@@ -2875,29 +3340,42 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             ? gridToScreen(hoveredTarget.gridX, hoveredTarget.gridY, 0.35, cam.originX, cam.originY, cam.zoom)
             : { x: hover.mouseX, y: hover.mouseY };
 
-          const wireColor = hoveredTarget ? COLOR_EMERALD : COLOR_CYAN;
+          const wireColor = hoveredTarget ? COLOR_GREEN : COLOR_GOLD;
           ctx.save();
-          ctx.setLineDash([7 * cam.zoom, 6 * cam.zoom]);
-          ctx.lineDashOffset = -wallTime * 36 * cam.zoom;
+          ctx.setLineDash([7 * cam.zoom, 5 * cam.zoom]);
+          ctx.lineDashOffset = -wallTime * 30 * cam.zoom;
           ctx.beginPath();
           ctx.moveTo(srcPt.x, srcPt.y);
           ctx.lineTo(dstPt.x, dstPt.y);
-          ctx.strokeStyle = hexWithAlpha(wireColor, 0.92);
-          ctx.lineWidth = Math.max(2.0, 2.6 * cam.zoom);
+          ctx.strokeStyle = COLOR_OUTLINE;
+          ctx.lineWidth = Math.max(3.6, 4.4 * cam.zoom);
+          ctx.stroke();
+
+          ctx.strokeStyle = wireColor;
+          ctx.lineWidth = Math.max(2.0, 2.5 * cam.zoom);
           ctx.stroke();
           ctx.restore();
 
-          drawGlow(ctx, dstPt.x, dstPt.y, 18 * cam.zoom, wireColor, 0.72);
+          // Crisp solid target dot
+          ctx.beginPath();
+          ctx.arc(dstPt.x, dstPt.y, Math.max(3.5, 4.5 * cam.zoom), 0, Math.PI * 2);
+          ctx.fillStyle = wireColor;
+          ctx.fill();
+          ctx.strokeStyle = COLOR_OUTLINE;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
           if (hoveredTarget) {
-            drawIsoEllipse(
+            drawIsoDiamond(
               ctx,
               hoveredTarget.gridX,
               hoveredTarget.gridY,
-              0.08,
-              0.56,
+              0.04,
+              0.52,
               cam,
-              COLOR_EMERALD,
-              Math.max(1.8, 2.4 * cam.zoom),
+              undefined,
+              COLOR_GREEN,
+              Math.max(1.8, 2.3 * cam.zoom),
             );
           }
         }
@@ -2997,7 +3475,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             cam,
             wallTime,
             true,
-            item.valid ? COLOR_CYAN : COLOR_CRIMSON,
+            item.valid ? COLOR_CREAM_TEXT : COLOR_RED,
           );
           continue;
         }
@@ -3012,36 +3490,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
         const baseScreen = gridToScreen(node.gridX, node.gridY, 0, cam.originX, cam.originY, cam.zoom);
 
-        // Soft floor contact shadow
-        drawIsoDiamond(ctx, node.gridX, node.gridY, 0.01, 0.46, cam, 'rgba(2, 6, 23, 0.55)');
-
-        // Bottleneck Heat Rings on floor
+        // Clean Matte Floor Load Warning Ring (Solid/Dashed, NO neon bloom!)
         if (!isDown && node.loadRatio > 0.95) {
-          const radarP = (wallTime * 1.9) % 1;
-          drawIsoFloorGlow(ctx, baseScreen.x, baseScreen.y, 44 * cam.zoom, 22 * cam.zoom, COLOR_CRIMSON, 0.42);
-          drawIsoEllipse(
-            ctx,
-            node.gridX,
-            node.gridY,
-            0.03,
-            0.5 + radarP * 0.48,
-            cam,
-            hexWithAlpha(COLOR_CRIMSON, (1 - radarP) * 0.95),
-            Math.max(1.6, 2.2 * cam.zoom),
-          );
-          drawIsoEllipse(
-            ctx,
-            node.gridX,
-            node.gridY,
-            0.03,
-            0.52,
-            cam,
-            hexWithAlpha(COLOR_CRIMSON, 0.65 + 0.3 * Math.sin(wallTime * 10)),
-            Math.max(1.5, 2.0 * cam.zoom),
-          );
-        } else if (!isDown && node.loadRatio > 0.75) {
-          const pulseA = 0.52 + 0.32 * Math.sin(wallTime * 5.2);
-          drawIsoFloorGlow(ctx, baseScreen.x, baseScreen.y, 38 * cam.zoom, 19 * cam.zoom, COLOR_AMBER, 0.28);
           drawIsoEllipse(
             ctx,
             node.gridX,
@@ -3049,36 +3499,73 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             0.03,
             0.53,
             cam,
-            hexWithAlpha(COLOR_AMBER, pulseA),
-            Math.max(1.4, 1.9 * cam.zoom),
+            COLOR_RED,
+            Math.max(1.8, 2.4 * cam.zoom),
           );
-        }
-
-        // Selection / Hover / Connect-source / Delete CAD reticle on deck
-        if (isSelected || isHovered || isConnectSource) {
-          const ringColor = isDeleteHover
-            ? node.locked
-              ? COLOR_AMBER
-              : COLOR_CRIMSON
-            : isConnectSource
-              ? COLOR_CYAN
-              : isSelected
-                ? '#38BDF8'
-                : catalog.accentColor;
-          drawIsoDiamond(
+          const radarP = (wallTime * 1.5) % 1;
+          drawIsoEllipse(
             ctx,
             node.gridX,
             node.gridY,
             0.03,
+            0.53 + radarP * 0.34,
+            cam,
+            hexWithAlpha(COLOR_RED, (1 - radarP) * 0.85),
+            Math.max(1.2, 1.5 * cam.zoom),
+          );
+        } else if (!isDown && node.loadRatio > 0.75) {
+          ctx.save();
+          ctx.setLineDash([5 * cam.zoom, 4 * cam.zoom]);
+          drawIsoEllipse(
+            ctx,
+            node.gridX,
+            node.gridY,
+            0.03,
+            0.53,
+            cam,
+            COLOR_GOLD,
+            Math.max(1.6, 2.1 * cam.zoom),
+          );
+          ctx.restore();
+        } else if (isDown) {
+          ctx.save();
+          ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
+          drawIsoDiamond(
+            ctx,
+            node.gridX,
+            node.gridY,
+            0.025,
+            0.49,
+            cam,
+            undefined,
+            COLOR_RED,
+            Math.max(1.5, 1.9 * cam.zoom),
+          );
+          ctx.restore();
+        }
+
+        // Crisp Selection / Hover / Connect-source / Delete Floor Reticle (NO glow!)
+        if (isSelected || isHovered || isConnectSource) {
+          const ringColor = isDeleteHover
+            ? node.locked
+              ? COLOR_GOLD
+              : COLOR_RED
+            : isConnectSource
+              ? COLOR_TEAL
+              : isSelected
+                ? COLOR_GOLD
+                : COLOR_CREAM_TEXT;
+          drawIsoDiamond(
+            ctx,
+            node.gridX,
+            node.gridY,
+            0.032,
             0.5,
             cam,
-            hexWithAlpha(ringColor, isSelected ? 0.14 : 0.08),
-            hexWithAlpha(ringColor, isSelected || isConnectSource || isDeleteHover ? 0.95 : 0.78),
-            Math.max(1.3, (isSelected || isConnectSource ? 2.0 : 1.35) * cam.zoom),
+            hexWithAlpha(ringColor, isSelected ? 0.1 : 0.05),
+            ringColor,
+            Math.max(1.4, (isSelected || isConnectSource || isDeleteHover ? 2.1 : 1.4) * cam.zoom),
           );
-          if (isSelected || isConnectSource) {
-            drawIsoFloorGlow(ctx, baseScreen.x, baseScreen.y, 38 * cam.zoom, 19 * cam.zoom, ringColor, 0.34);
-          }
         }
 
         const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
@@ -3102,11 +3589,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           false,
         );
 
-        // Outage electric sparks or Active Repair lasers
+        // Downed painted yellow/red hazard X OR Active Repair solid green ring + sweep line
         if (isDown) {
-          drawOutageSparks(ctx, node.gridX, node.gridY, roofZ, cam, wallTime, hashString(node.id));
+          drawDownedHazardX(ctx, node.gridX, node.gridY, roofZ, cam, wallTime);
         } else if (node.status === 'repairing') {
-          drawRepairLasers(ctx, node.gridX, node.gridY, roofZ, node.repairProgress, cam, wallTime);
+          drawRepairOverlay(ctx, node.gridX, node.gridY, roofZ, node.repairProgress, cam, wallTime);
         }
 
         const topScreen = gridToScreen(node.gridX, node.gridY, roofZ, cam.originX, cam.originY, cam.zoom);
@@ -3165,7 +3652,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
       nodeHitsRef.current = nextNodeHits;
 
-      // 8. VISUAL BURSTS (Expanding rings + rising floating micro-tags)
+      // 8. VISUAL BURSTS (Crisp expanding geometric rings + solid matte floating micro-tags)
       for (let i = 0; i < curState.bursts.length; i += 1) {
         const burst = curState.bursts[i];
         const maxAge = Math.max(0.1, burst.maxAge);
@@ -3176,24 +3663,21 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           continue;
         }
 
-        const ringRadius = 0.25 + easeOut * (burst.kind === 'fault' || burst.kind === 'repair' ? 1.15 : 0.78);
+        const ringRadius = 0.25 + easeOut * (burst.kind === 'fault' || burst.kind === 'repair' ? 1.05 : 0.72);
         drawIsoEllipse(
           ctx,
           burst.gridX,
           burst.gridY,
-          0.16,
+          0.12,
           ringRadius,
           cam,
-          hexWithAlpha(burst.color, fade * 0.92),
-          Math.max(1.2, (2.5 - progress * 1.4) * cam.zoom),
+          hexWithAlpha(burst.color, fade * 0.9),
+          Math.max(1.2, (2.2 - progress * 1.1) * cam.zoom),
         );
-
-        const burstFloor = gridToScreen(burst.gridX, burst.gridY, 0.25, cam.originX, cam.originY, cam.zoom);
-        drawGlow(ctx, burstFloor.x, burstFloor.y, (18 + easeOut * 16) * cam.zoom, burst.color, fade * 0.55);
 
         const tagText = burst.label ?? getDefaultBurstLabel(burst.kind);
         if (tagText) {
-          const riseZ = 1.65 + easeOut * 1.25;
+          const riseZ = 1.6 + easeOut * 1.15;
           const tagPt = gridToScreen(burst.gridX, burst.gridY, riseZ, cam.originX, cam.originY, cam.zoom);
           const fontSize = Math.max(9.5, Math.round(10.5 * Math.min(1.18, cam.zoom)));
           ctx.save();
@@ -3203,11 +3687,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           const pw = textW + 12;
           const ph = fontSize + 7;
 
-          drawRoundedRectPath(ctx, tagPt.x - pw * 0.5, tagPt.y - ph * 0.5, pw, ph, 5);
-          ctx.fillStyle = 'rgba(5, 8, 17, 0.86)';
+          drawRoundedRectPath(ctx, tagPt.x - pw * 0.5, tagPt.y - ph * 0.5, pw, ph, 3);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = hexWithAlpha(burst.color, 0.85);
-          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = burst.color;
+          ctx.lineWidth = 1.2;
           ctx.stroke();
 
           ctx.fillStyle = burst.color;
@@ -3218,7 +3702,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         }
       }
 
-      // 9. DIEGETIC MICRO-LABELS, QUICK-WIRE HANDLE & CLICKABLE REPAIR PILLS
+      // 9. SOLID MATTE BUILDING PLAQUES, QUICK-WIRE HANDLE & OPAQUE SAFETY-GOLD REPAIR BADGES
       for (let i = 0; i < floatingOverlays.length; i += 1) {
         const ov = floatingOverlays[i];
         const { node, baseScreen, isSelected, isHovered, repairPill } = ov;
@@ -3226,7 +3710,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const meta = getNodeDisplayMeta(node.kind, curState.cloudProvider);
         const isDown = node.status === 'down' || node.status === 'degraded';
 
-        // Compact floating tag beneath node (expanded only when hovered/selected!)
+        // Crisp 100% opaque dark charcoal plaque (#14161B + #323642 1px border + #ECE2D0 JetBrains Mono text)
         const tagY = baseScreen.y + TILE_H * 0.52 * cam.zoom + 8;
         if (isHovered || isSelected) {
           const displayTitle = node.label ?? meta.serviceName;
@@ -3239,101 +3723,108 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           const tierSuffix = node.tier > 1 ? ` T${node.tier}` : '';
           const fullText = `${displayTitle}${tierSuffix} · ${statusSuffix}`;
 
-          ctx.font = '600 10.5px "Space Grotesk", "Inter", sans-serif';
+          ctx.font = '600 10px "JetBrains Mono", monospace';
           const tw = ctx.measureText(fullText).width;
           const pw = tw + 18;
           const ph = 20;
+          const px = baseScreen.x - pw * 0.5;
+          const py = tagY - ph * 0.5;
 
-          drawRoundedRectPath(ctx, baseScreen.x - pw * 0.5, tagY - ph * 0.5, pw, ph, 6);
-          ctx.fillStyle = 'rgba(7, 13, 29, 0.94)';
+          drawRoundedRectPath(ctx, px, py, pw, ph, 3);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = hexWithAlpha(isDown ? COLOR_CRIMSON : catalog.accentColor, 0.72);
-          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = isDown ? COLOR_RED : isSelected ? COLOR_GOLD : COLOR_PLAQUE_BORDER;
+          ctx.lineWidth = 1.25;
           ctx.stroke();
 
-          // Accent status dot
-          ctx.beginPath();
-          ctx.arc(baseScreen.x - pw * 0.5 + 8, tagY, 2.6, 0, Math.PI * 2);
-          ctx.fillStyle = isDown ? COLOR_CRIMSON : getLoadColor(node.loadRatio);
-          ctx.fill();
+          // Crisp vertical status bar inside plaque
+          ctx.fillStyle = isDown ? COLOR_RED : getLoadColor(node.loadRatio);
+          ctx.fillRect(px + 5, py + 4, 3, ph - 8);
 
-          ctx.fillStyle = '#F1F5F9';
+          ctx.fillStyle = COLOR_CREAM_TEXT;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fullText, baseScreen.x - pw * 0.5 + 14, tagY + 0.5);
+          ctx.fillText(fullText, px + 12, tagY + 0.5);
 
           if (curTool.mode === 'delete' && isHovered && node.locked) {
             ctx.font = '700 9px "JetBrains Mono", monospace';
-            ctx.fillStyle = COLOR_AMBER;
+            ctx.fillStyle = COLOR_GOLD;
             ctx.textAlign = 'center';
             ctx.fillText('LOCKED SOURCE', baseScreen.x, tagY + 17);
           }
-        } else if (cam.zoom >= 0.62) {
-          // Restrained ultra-clean short badge so the city reads instantly without clutter
+        } else if (cam.zoom >= 0.6) {
           const shortText = node.tier > 1 ? `${meta.shortLabel}·T${node.tier}` : meta.shortLabel;
           ctx.font = '600 9.5px "JetBrains Mono", monospace';
           const tw = ctx.measureText(shortText).width;
-          const pw = tw + 12;
-          const ph = 15;
+          const pw = tw + 14;
+          const ph = 16;
+          const px = baseScreen.x - pw * 0.5;
+          const py = tagY - ph * 0.5;
 
-          drawRoundedRectPath(ctx, baseScreen.x - pw * 0.5, tagY - ph * 0.5, pw, ph, 4);
-          ctx.fillStyle = 'rgba(5, 10, 22, 0.76)';
+          drawRoundedRectPath(ctx, px, py, pw, ph, 2.5);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = hexWithAlpha(isDown ? COLOR_CRIMSON : catalog.accentColor, 0.32);
-          ctx.lineWidth = 0.85;
+          ctx.strokeStyle = isDown ? COLOR_RED : COLOR_PLAQUE_BORDER;
+          ctx.lineWidth = 1;
           ctx.stroke();
 
-          ctx.fillStyle = isDown ? '#FDA4AF' : 'rgba(226, 232, 240, 0.84)';
+          // Crisp 2.5px painted unit color swatch tab on left edge of plaque
+          ctx.fillStyle = isDown ? COLOR_RED : catalog.accentColor;
+          ctx.fillRect(px + 3, py + 3, 2.5, ph - 6);
+
+          ctx.fillStyle = isDown ? '#F2A39E' : COLOR_CREAM_TEXT;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(shortText, baseScreen.x, tagY + 0.5);
+          ctx.fillText(shortText, baseScreen.x + 2, tagY + 0.5);
         }
 
-        // Quick-wire handle on selected node
+        // Crisp matte quick-wire handle on selected node (NO glow)
         const hitInfo = nextNodeHits[i];
         if (hitInfo?.wireHandle) {
           const { x: hx, y: hy, r: hr } = hitInfo.wireHandle;
           const handleHover = hover.wireHandleNodeId === node.id;
-          drawGlow(ctx, hx, hy, hr * 2.1, COLOR_CYAN, handleHover ? 0.9 : 0.52);
           ctx.beginPath();
           ctx.arc(hx, hy, hr, 0, Math.PI * 2);
-          ctx.fillStyle = handleHover ? '#0E7490' : '#082F49';
+          ctx.fillStyle = handleHover ? COLOR_TEAL : COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = COLOR_CYAN;
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = handleHover ? COLOR_OUTLINE : COLOR_TEAL;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
 
-          const plus = hr * 0.45;
+          const plus = hr * 0.46;
           ctx.beginPath();
           ctx.moveTo(hx - plus, hy);
           ctx.lineTo(hx + plus, hy);
           ctx.moveTo(hx, hy - plus);
           ctx.lineTo(hx, hy + plus);
-          ctx.strokeStyle = '#ECFEFF';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = handleHover ? COLOR_OUTLINE : COLOR_CREAM_TEXT;
+          ctx.lineWidth = 1.6;
           ctx.stroke();
         }
 
-        // Pulsing clickable REPAIR pill above crashed/degraded nodes
+        // Opaque Safety-Gold REPAIR button badge above crashed/degraded nodes (NO glow)
         if (repairPill) {
           const pillHover = hover.repairPillNodeId === node.id;
-          const pulse = 0.72 + 0.28 * Math.sin(wallTime * 7);
           const cx = repairPill.x + repairPill.w * 0.5;
           const cy = repairPill.y + repairPill.h * 0.5;
 
-          drawGlow(ctx, cx, cy, repairPill.w * 0.55, COLOR_CRIMSON, 0.45 * pulse);
-          drawRoundedRectPath(ctx, repairPill.x, repairPill.y, repairPill.w, repairPill.h, 999);
-          ctx.fillStyle = pillHover ? 'rgba(225, 29, 72, 0.96)' : 'rgba(136, 19, 55, 0.92)';
+          // Hard drop shadow under tactile button badge
+          drawRoundedRectPath(ctx, repairPill.x + 1.5, repairPill.y + 2, repairPill.w, repairPill.h, 3);
+          ctx.fillStyle = COLOR_OUTLINE;
           ctx.fill();
-          ctx.strokeStyle = pillHover ? '#FFE4E6' : hexWithAlpha('#FDA4AF', pulse);
-          ctx.lineWidth = pillHover ? 1.6 : 1.25;
+
+          drawRoundedRectPath(ctx, repairPill.x, repairPill.y, repairPill.w, repairPill.h, 3);
+          ctx.fillStyle = pillHover ? '#FBC348' : COLOR_GOLD;
+          ctx.fill();
+          ctx.strokeStyle = pillHover ? COLOR_CREAM_TEXT : COLOR_OUTLINE;
+          ctx.lineWidth = 1.5;
           ctx.stroke();
 
-          ctx.font = '700 9.5px "JetBrains Mono", monospace';
-          ctx.fillStyle = '#FFF1F2';
+          ctx.font = '800 9.5px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#121317';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('⚡ REPAIR', cx, cy + 0.5);
+          ctx.fillText('REPAIR', cx, cy + 0.5);
         }
       }
     };
@@ -3373,7 +3864,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden select-none bg-[#050811]"
+      className="relative h-full w-full overflow-hidden select-none bg-[#121317]"
     >
       <canvas
         ref={canvasRef}
@@ -3387,30 +3878,30 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         style={{ cursor: cursorStyle }}
       />
 
-      {/* Top-Center Contextual Status Pill (clear of TrafficLegend top-left & Staff Debrief/Zoom top-right) */}
-      <div className="pointer-events-none absolute top-3 left-1/2 z-20 flex max-w-[min(336px,calc(100%-34rem))] -translate-x-1/2 items-center gap-1.5">
+      {/* Top-Center Contextual Status Pill (100% Solid Matte, ZERO backdrop-blur) */}
+      <div className="pointer-events-none absolute top-3 left-1/2 z-20 flex max-w-[min(360px,calc(100%-34rem))] -translate-x-1/2 items-center gap-1.5">
         {!state.running && (
-          <div className="flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-400/40 bg-[#071429]/88 px-2.5 py-1 backdrop-blur-md shadow-[0_0_18px_rgba(34,211,238,0.18)]">
-            <Pause className="h-3 w-3 shrink-0 text-cyan-300" />
-            <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-200 whitespace-nowrap">
-              Paused
+          <div className="flex shrink-0 items-center gap-1.5 rounded border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1">
+            <Pause className="h-3 w-3 shrink-0 text-[#F1AA1C]" />
+            <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F1AA1C] whitespace-nowrap">
+              PAUSED · BLUEPRINT
             </span>
           </div>
         )}
 
         {tool.mode === 'place' && placeMeta && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-cyan-400/50 bg-[#071226]/90 px-2.5 py-1 backdrop-blur-md">
-            <Layers className="h-3 w-3 shrink-0 text-cyan-300" />
-            <span className="truncate font-mono-tech text-[10px] font-medium text-cyan-100">
-              Place <strong className="text-cyan-300">{placeMeta.shortLabel}</strong> · Click tile · Esc cancels
+          <div className="flex min-w-0 items-center gap-1.5 rounded border border-[#2D313B] bg-[#17191F] px-2.5 py-1">
+            <Layers className="h-3 w-3 shrink-0 text-[#1FBAC4]" />
+            <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
+              Place <strong className="text-[#F1AA1C]">{placeMeta.shortLabel}</strong> · Click tile · Esc cancels
             </span>
           </div>
         )}
 
         {tool.mode === 'connect' && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-emerald-400/50 bg-[#071a1f]/90 px-2.5 py-1 backdrop-blur-md">
-            <Unplug className="h-3 w-3 shrink-0 text-emerald-300" />
-            <span className="truncate font-mono-tech text-[10px] font-medium text-emerald-100">
+          <div className="flex min-w-0 items-center gap-1.5 rounded border border-[#2D313B] bg-[#17191F] px-2.5 py-1">
+            <Unplug className="h-3 w-3 shrink-0 text-[#4FB26B]" />
+            <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
               {activeConnectName
                 ? `${activeConnectName} → Click target node`
                 : 'Wire · Click source, then target'}
@@ -3419,28 +3910,28 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         )}
 
         {tool.mode === 'delete' && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-full border border-rose-500/50 bg-[#1f0a14]/90 px-2.5 py-1 backdrop-blur-md">
-            <Trash2 className="h-3 w-3 shrink-0 text-rose-400" />
-            <span className="truncate font-mono-tech text-[10px] font-medium text-rose-100">
+          <div className="flex min-w-0 items-center gap-1.5 rounded border border-[#DC3C32] bg-[#17191F] px-2.5 py-1">
+            <Trash2 className="h-3 w-3 shrink-0 text-[#DC3C32]" />
+            <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
               Delete · Click node or conduit · Esc
             </span>
           </div>
         )}
       </div>
 
-      {/* Minimal Floating Zoom / Reset Camera Controls (top-right, clear of ChaosDeck & dock) */}
-      <div className="pointer-events-auto absolute top-3 right-3 z-20 flex items-center gap-1 rounded-xl border border-slate-700/65 bg-[#070d1d]/86 p-1 backdrop-blur-md shadow-[0_10px_28px_rgba(0,0,0,0.55)]">
+      {/* Minimal Floating Solid Matte Zoom / Reset Camera Controls (ZERO backdrop-blur) */}
+      <div className="pointer-events-auto absolute top-3 right-3 z-20 flex items-center gap-1 rounded border border-[#2D313B] bg-[#17191F] p-1">
         <button
           type="button"
           onClick={handleZoomOut}
           aria-label="Zoom out"
           title="Zoom out"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800/80 hover:text-cyan-300 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-sm text-[#ECE2D0] transition hover:bg-[#252832] hover:text-[#F1AA1C] cursor-pointer"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
 
-        <span className="min-w-[40px] text-center font-mono-tech text-[10px] font-semibold text-slate-300 tabular-nums">
+        <span className="min-w-[40px] text-center font-mono-tech text-[10px] font-semibold text-[#ECE2D0] tabular-nums">
           {zoomPercent}%
         </span>
 
@@ -3449,19 +3940,19 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           onClick={handleZoomIn}
           aria-label="Zoom in"
           title="Zoom in"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800/80 hover:text-cyan-300 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-sm text-[#ECE2D0] transition hover:bg-[#252832] hover:text-[#F1AA1C] cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
 
-        <div className="mx-0.5 h-4 w-px bg-slate-700/70" />
+        <div className="mx-0.5 h-4 w-px bg-[#2D313B]" />
 
         <button
           type="button"
           onClick={handleResetView}
           aria-label="Reset camera view"
           title="Fit city to viewport"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800/80 hover:text-cyan-300 cursor-pointer"
+          className="flex h-7 w-7 items-center justify-center rounded-sm text-[#ECE2D0] transition hover:bg-[#252832] hover:text-[#F1AA1C] cursor-pointer"
         >
           <Maximize2 className="h-3.5 w-3.5" />
         </button>

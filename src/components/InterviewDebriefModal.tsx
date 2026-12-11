@@ -55,51 +55,44 @@ interface GradeBadgeStyle {
   bg: string;
   border: string;
   text: string;
-  glow: string;
   verdict: string;
 }
 
 const GRADE_STYLES: Readonly<Record<Grade, GradeBadgeStyle>> = {
   S: {
-    bg: 'bg-cyan-500/18',
-    border: 'border-cyan-400/55',
-    text: 'text-cyan-200',
-    glow: 'shadow-[0_0_24px_rgba(34,211,238,0.3)]',
+    bg: 'bg-[#1F222B]',
+    border: 'border-[#F1AA1C]',
+    text: 'text-[#F1AA1C]',
     verdict: 'Staff+ Bar Exceeded',
   },
   A: {
-    bg: 'bg-emerald-500/18',
-    border: 'border-emerald-400/50',
-    text: 'text-emerald-200',
-    glow: 'shadow-[0_0_22px_rgba(52,211,153,0.28)]',
+    bg: 'bg-[#1F222B]',
+    border: 'border-[#4FB26B]',
+    text: 'text-[#4FB26B]',
     verdict: 'Strong Hire (Senior/Staff)',
   },
   B: {
-    bg: 'bg-sky-500/18',
-    border: 'border-sky-400/45',
-    text: 'text-sky-200',
-    glow: 'shadow-[0_0_20px_rgba(56,189,248,0.24)]',
+    bg: 'bg-[#1F222B]',
+    border: 'border-[#1FBAC4]',
+    text: 'text-[#1FBAC4]',
     verdict: 'Solid Production Design',
   },
   C: {
-    bg: 'bg-amber-500/18',
-    border: 'border-amber-400/45',
-    text: 'text-amber-200',
-    glow: 'shadow-[0_0_18px_rgba(251,191,36,0.22)]',
+    bg: 'bg-[#1F222B]',
+    border: 'border-[#E86A24]',
+    text: 'text-[#E86A24]',
     verdict: 'Leaning — Tighten Bottlenecks',
   },
   D: {
-    bg: 'bg-orange-500/18',
-    border: 'border-orange-400/50',
-    text: 'text-orange-200',
-    glow: 'shadow-[0_0_18px_rgba(251,146,60,0.22)]',
+    bg: 'bg-[#1F222B]',
+    border: 'border-[#E86A24]',
+    text: 'text-[#E86A24]',
     verdict: 'Under-Provisioned / Fragile',
   },
   F: {
-    bg: 'bg-rose-500/18',
-    border: 'border-rose-500/55',
-    text: 'text-rose-200',
-    glow: 'shadow-[0_0_22px_rgba(244,63,94,0.28)]',
+    bg: 'bg-[#261618]',
+    border: 'border-[#DC3C32]',
+    text: 'text-[#EE7A72]',
     verdict: 'SLA Breach — Redesign Needed',
   },
 };
@@ -135,28 +128,28 @@ const POSTURE_MAP: Readonly<Record<ConsistencyPosture, PostureDetails>> = {
   'CP (Strong ACID)': {
     pacelcTag: 'PC / EC',
     capSummary: 'Partition -> Consistency · Else -> Consistency',
-    badgeClass: 'border-sky-400/45 bg-sky-500/15 text-sky-200',
+    badgeClass: 'border-[#1FBAC4] bg-[#13151A] text-[#1FBAC4]',
     interviewCue:
       'Strong transactional integrity via primary relational ACID commits. Ideal for ledgers and payments; watch write-primary saturation under global read skew.',
   },
   'AP (Eventual)': {
     pacelcTag: 'PA / EL',
     capSummary: 'Partition -> Availability · Else -> Low Latency',
-    badgeClass: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200',
+    badgeClass: 'border-[#4FB26B] bg-[#13151A] text-[#4FB26B]',
     interviewCue:
       'High availability and low tail latency via caches, replicas, or async queues. Explicitly defend read-your-writes guarantees and replication lag bounds.',
   },
   'Hybrid (ACID + Edge)': {
     pacelcTag: 'PC/EC (Core) · PA/EL (Edge)',
     capSummary: 'Scoped ACID for writes + Eventual low-latency reads',
-    badgeClass: 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200',
+    badgeClass: 'border-[#F1AA1C] bg-[#13151A] text-[#F1AA1C]',
     interviewCue:
       'Staff-level dual-path posture: strict ACID durability on critical mutations while CDN, caches, and replicas absorb read amplification at sub-10ms latency.',
   },
   Degraded: {
     pacelcTag: 'SLA BREACH / P-DEGRADED',
     capSummary: 'Active faults or saturation undermining C & A guarantees',
-    badgeClass: 'border-rose-500/55 bg-rose-500/15 text-rose-200',
+    badgeClass: 'border-[#DC3C32] bg-[#261618] text-[#EE7A72]',
     interviewCue:
       'Topology is dropping packets or running unmitigated faults. Prioritize backpressure (WAF/queues), horizontal redundancy, and self-healing observability.',
   },
@@ -326,32 +319,32 @@ function scoreTone(score: number): {
 } {
   if (score >= 88) {
     return {
-      text: 'text-emerald-300',
-      bar: 'from-emerald-400 via-teal-400 to-cyan-300',
-      badge: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
+      text: 'text-[#4FB26B]',
+      bar: 'bg-[#4FB26B]',
+      badge: 'border-[#4FB26B] bg-[#13151A] text-[#4FB26B]',
       label: 'STAFF',
     };
   }
   if (score >= 74) {
     return {
-      text: 'text-cyan-300',
-      bar: 'from-cyan-400 to-sky-400',
-      badge: 'border-cyan-400/35 bg-cyan-500/15 text-cyan-200',
+      text: 'text-[#1FBAC4]',
+      bar: 'bg-[#1FBAC4]',
+      badge: 'border-[#1FBAC4] bg-[#13151A] text-[#1FBAC4]',
       label: 'SOLID',
     };
   }
   if (score >= 55) {
     return {
-      text: 'text-amber-300',
-      bar: 'from-amber-400 to-orange-400',
-      badge: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+      text: 'text-[#F1AA1C]',
+      bar: 'bg-[#F1AA1C]',
+      badge: 'border-[#F1AA1C] bg-[#13151A] text-[#F1AA1C]',
       label: 'WATCH',
     };
   }
   return {
-    text: 'text-rose-300',
-    bar: 'from-rose-500 to-orange-400',
-    badge: 'border-rose-500/45 bg-rose-500/15 text-rose-200',
+    text: 'text-[#DC3C32]',
+    bar: 'bg-[#DC3C32]',
+    badge: 'border-[#DC3C32] bg-[#261618] text-[#EE7A72]',
     label: 'RISK',
   };
 }
@@ -397,15 +390,15 @@ function isPaaSBoundaryService(serviceName: string): boolean {
 function statusPillClasses(status: CityNode['status']): string {
   switch (status) {
     case 'healthy':
-      return 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300';
+      return 'border-[#4FB26B] bg-[#13151A] text-[#4FB26B]';
     case 'stressed':
-      return 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+      return 'border-[#F1AA1C] bg-[#13151A] text-[#F1AA1C]';
     case 'degraded':
-      return 'border-orange-500/45 bg-orange-500/15 text-orange-200';
+      return 'border-[#E86A24] bg-[#13151A] text-[#E86A24]';
     case 'down':
-      return 'border-rose-500/55 bg-rose-500/20 text-rose-200';
+      return 'border-[#DC3C32] bg-[#261618] text-[#EE7A72]';
     case 'repairing':
-      return 'border-cyan-500/45 bg-cyan-500/15 text-cyan-200';
+      return 'border-[#1FBAC4] bg-[#13151A] text-[#1FBAC4]';
   }
 }
 
@@ -685,8 +678,8 @@ export function InterviewDebriefModal({
         bottleneckLabel,
         status: 'idle',
         badgeLabel: trafficNodes.length === 0 ? 'NO FLEET' : 'AWAITING TRAFFIC',
-        badgeClass: 'border-slate-600/60 bg-slate-800/70 text-slate-300',
-        barClass: 'from-slate-500 to-slate-400',
+        badgeClass: 'border-[#323643] bg-[#13151A] text-[#9BA1B2]',
+        barClass: 'bg-[#555B6B]',
         verdictText:
           trafficNodes.length === 0
             ? 'Deploy edge, compute, and data nodes to benchmark 3× viral spike headroom.'
@@ -701,8 +694,8 @@ export function InterviewDebriefModal({
         bottleneckLabel,
         status: 'overload',
         badgeLabel: 'DEGRADED AT 1×',
-        badgeClass: 'border-rose-500/55 bg-rose-500/18 text-rose-200',
-        barClass: 'from-rose-500 to-orange-400',
+        badgeClass: 'border-[#DC3C32] bg-[#261618] text-[#EE7A72]',
+        barClass: 'bg-[#DC3C32]',
         verdictText: `Already shedding load (${telemetry.errorRatePct.toFixed(1)}% err) or running active faults at 1× baseline. Stabilize ${bottleneckLabel} before a 3× surge.`,
       };
     } else if (projected3xLoadRatio <= 0.85) {
@@ -714,8 +707,8 @@ export function InterviewDebriefModal({
         bottleneckLabel,
         status: 'ready',
         badgeLabel: '3× PEAK READY',
-        badgeClass: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200',
-        barClass: 'from-emerald-400 to-cyan-400',
+        badgeClass: 'border-[#4FB26B] bg-[#13151A] text-[#4FB26B]',
+        barClass: 'bg-[#4FB26B]',
         verdictText: `Comfortably absorbs a 3× traffic spike (${Math.round(peak3xQps)} QPS). Hottest node (${bottleneckLabel}) projects to ${Math.round(projected3xLoadRatio * 100)}% utilization.`,
       };
     } else if (projected3xLoadRatio <= 1.05) {
@@ -727,8 +720,8 @@ export function InterviewDebriefModal({
         bottleneckLabel,
         status: 'marginal',
         badgeLabel: 'TIGHT MARGIN',
-        badgeClass: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
-        barClass: 'from-amber-400 to-orange-400',
+        badgeClass: 'border-[#F1AA1C] bg-[#13151A] text-[#F1AA1C]',
+        barClass: 'bg-[#F1AA1C]',
         verdictText: `Near capacity ceiling at 3× peak (${Math.round(projected3xLoadRatio * 100)}% projected on ${bottleneckLabel}). Add a horizontal peer or upgrade tier for safe autoscaling buffer.`,
       };
     } else {
@@ -740,8 +733,8 @@ export function InterviewDebriefModal({
         bottleneckLabel,
         status: 'overload',
         badgeLabel: 'SATURATES AT 3×',
-        badgeClass: 'border-rose-500/55 bg-rose-500/18 text-rose-200',
-        barClass: 'from-rose-500 via-orange-400 to-amber-300',
+        badgeClass: 'border-[#DC3C32] bg-[#261618] text-[#EE7A72]',
+        barClass: 'bg-[#DC3C32]',
         verdictText: `${bottleneckLabel} will saturate at ${Math.round(projected3xLoadRatio * 100)}% under a 3× surge (${Math.round(peak3xQps)} QPS). Scale out this tier or add caching/queue buffering.`,
       };
     }
@@ -1072,19 +1065,19 @@ export function InterviewDebriefModal({
       aria-modal="true"
       aria-labelledby="interview-debrief-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#020612]/82 p-3 sm:p-5 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-cyan-500/25 bg-[#070d1d]/96 shadow-[0_32px_100px_-14px_rgba(0,0,0,0.95),0_0_0_1px_rgba(56,189,248,0.12)] backdrop-blur-2xl"
+        className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[4px] border border-[#323643] bg-[#13151A] shadow-[0_24px_64px_rgba(0,0,0,0.85)]"
       >
-        {/* Top luminous hairline */}
-        <div className="h-[2px] w-full shrink-0 bg-gradient-to-r from-cyan-400 via-indigo-400 to-emerald-400" />
+        {/* Crisp 3px ARC cassette signal stripe */}
+        <div className="h-[3px] w-full shrink-0 arc-stripes" aria-hidden="true" />
 
         {/* Modal Header */}
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-800/85 bg-[#091126]/80 px-5 py-3.5">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#2C303B] bg-[#171A21] px-5 py-3.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 text-cyan-300 shadow-[0_0_20px_rgba(34,211,238,0.22)]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1F222B] text-[#F1AA1C]">
               <Award className="h-5 w-5" />
             </div>
 
@@ -1092,16 +1085,16 @@ export function InterviewDebriefModal({
               <div className="flex flex-wrap items-center gap-2">
                 <h2
                   id="interview-debrief-title"
-                  className="truncate font-display text-base sm:text-lg font-bold tracking-tight text-slate-50"
+                  className="truncate font-display text-xl sm:text-2xl font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                 >
                   Staff Architecture Review &amp; Multi-Cloud Cost Audit
                 </h2>
-                <span className="rounded-md border border-cyan-400/35 bg-cyan-500/12 px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-cyan-200">
+                <span className="rounded-[2px] border border-[#323643] bg-[#13151A] px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#F1AA1C]">
                   {mission.code}
                   {mission.companyTag ? ` · ${mission.companyTag}` : ''}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-xs text-slate-400">
+              <p className="mt-1 truncate text-xs text-[#9BA1B2]">
                 {mission.title} — Live topology telemetry evaluated on{' '}
                 <span
                   className="font-semibold"
@@ -1114,15 +1107,15 @@ export function InterviewDebriefModal({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {/* Overall Grade Pill */}
+            {/* Overall Grade Box */}
             <div
-              className={`hidden sm:flex items-center gap-2 rounded-xl border px-3 py-1.5 ${gradeStyle.bg} ${gradeStyle.border} ${gradeStyle.glow}`}
+              className={`hidden sm:flex items-center gap-2.5 rounded-[3px] border px-3 py-1.5 ${gradeStyle.bg} ${gradeStyle.border}`}
             >
-              <span className={`font-display text-lg font-bold leading-none ${gradeStyle.text}`}>
+              <span className={`font-display text-2xl font-bold leading-none ${gradeStyle.text}`}>
                 {telemetry.overallGrade}
               </span>
-              <div className="border-l border-white/15 pl-2 leading-tight">
-                <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+              <div className="border-l border-[#2C303B] pl-2.5 leading-tight">
+                <div className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#8C92A3]">
                   Staff Rubric
                 </div>
                 <div className={`text-[11px] font-semibold ${gradeStyle.text}`}>
@@ -1131,24 +1124,24 @@ export function InterviewDebriefModal({
               </div>
             </div>
 
-            {/* Copy Markdown Architecture Brief Button */}
+            {/* Solid Action Gold Copy Markdown Brief CTA */}
             <button
               type="button"
               onClick={() => void handleCopyBrief()}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 rounded-[3px] border px-3.5 py-2 font-mono-tech text-[11px] font-bold uppercase tracking-[0.06em] transition-colors duration-150 cursor-pointer active:scale-[0.98] ${
                 copied
-                  ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.3)]'
-                  : 'border-cyan-400/45 bg-cyan-500/15 text-cyan-100 hover:border-cyan-300/75 hover:bg-cyan-500/25 hover:shadow-[0_0_20px_rgba(34,211,238,0.22)]'
+                  ? 'border-[#4FB26B] bg-[#4FB26B] text-[#111216]'
+                  : 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216] hover:border-[#F7BA3E] hover:bg-[#F7BA3E]'
               }`}
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-300" />
+                  <Check className="h-3.5 w-3.5" />
                   <span>Copied!</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5 text-cyan-300" />
+                  <Copy className="h-3.5 w-3.5" />
                   <span>Copy Markdown Brief</span>
                 </>
               )}
@@ -1159,41 +1152,41 @@ export function InterviewDebriefModal({
               type="button"
               onClick={onClose}
               aria-label="Close Staff Architecture Review"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/75 bg-slate-900/75 text-slate-400 transition hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-[3px] border border-[#323643] bg-[#1F222B] text-[#9BA1B2] transition-colors hover:border-[#ECE2D0] hover:text-[#ECE2D0] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </header>
 
-        {/* Compact Live Telemetry Ribbon */}
-        <div className="grid shrink-0 grid-cols-2 sm:grid-cols-5 gap-px border-b border-slate-800/80 bg-slate-800/60">
-          <div className="bg-[#080f22] px-4 py-2">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
+        {/* Compact Live Telemetry Ribbon (1px grid rules) */}
+        <div className="grid shrink-0 grid-cols-2 sm:grid-cols-5 gap-px border-b border-[#2C303B] bg-[#2C303B]">
+          <div className="bg-[#1A1D24] px-4 py-2.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#8C92A3]">
               Live Ingress / Delivered
             </div>
-            <div className="mt-0.5 font-mono-tech text-sm font-semibold text-cyan-200 tabular-nums">
+            <div className="mt-0.5 font-mono-tech text-sm font-bold text-[#ECE2D0] tabular-nums">
               {Math.round(envelope.liveQps)}
-              <span className="text-xs font-normal text-slate-500">
+              <span className="text-xs font-normal text-[#7D8394]">
                 {' '}
                 / {Math.round(telemetry.deliveredQps)} QPS
               </span>
             </div>
           </div>
 
-          <div className="bg-[#080f22] px-4 py-2">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
+          <div className="bg-[#1A1D24] px-4 py-2.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#8C92A3]">
               Tail Latency (P50 / P99)
             </div>
-            <div className="mt-0.5 font-mono-tech text-sm font-semibold text-slate-100 tabular-nums">
+            <div className="mt-0.5 font-mono-tech text-sm font-bold text-[#ECE2D0] tabular-nums">
               {Math.round(telemetry.p50LatencyMs)}ms
               <span
-                className={`ml-1.5 text-xs ${
+                className={`ml-1.5 text-xs font-semibold ${
                   telemetry.p99LatencyMs <= 120
-                    ? 'text-emerald-300'
+                    ? 'text-[#4FB26B]'
                     : telemetry.p99LatencyMs <= 250
-                      ? 'text-amber-300'
-                      : 'text-rose-300'
+                      ? 'text-[#F1AA1C]'
+                      : 'text-[#DC3C32]'
                 }`}
               >
                 / {Math.round(telemetry.p99LatencyMs)}ms
@@ -1201,55 +1194,55 @@ export function InterviewDebriefModal({
             </div>
           </div>
 
-          <div className="bg-[#080f22] px-4 py-2">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
+          <div className="bg-[#1A1D24] px-4 py-2.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#8C92A3]">
               Availability · Downtime
             </div>
-            <div className="mt-0.5 flex items-baseline gap-1.5 font-mono-tech text-sm font-semibold text-emerald-300 tabular-nums">
+            <div className="mt-0.5 flex items-baseline gap-1.5 font-mono-tech text-sm font-bold text-[#4FB26B] tabular-nums">
               <span>{availabilityStats.pctText}</span>
-              <span className="text-[11px] font-normal text-slate-400">
+              <span className="text-[11px] font-normal text-[#8C92A3]">
                 ({availabilityStats.downtimeYearText})
               </span>
             </div>
           </div>
 
-          <div className="bg-[#080f22] px-4 py-2">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
+          <div className="bg-[#1A1D24] px-4 py-2.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#8C92A3]">
               Error Rate · Chaos Survived
             </div>
-            <div className="mt-0.5 font-mono-tech text-sm font-semibold tabular-nums">
+            <div className="mt-0.5 font-mono-tech text-sm font-bold tabular-nums">
               <span
                 className={
                   telemetry.errorRatePct <= 0.5
-                    ? 'text-emerald-300'
+                    ? 'text-[#4FB26B]'
                     : telemetry.errorRatePct <= 2.5
-                      ? 'text-amber-300'
-                      : 'text-rose-300'
+                      ? 'text-[#F1AA1C]'
+                      : 'text-[#DC3C32]'
                 }
               >
                 {telemetry.errorRatePct.toFixed(2)}%
               </span>
-              <span className="ml-2 text-xs font-normal text-slate-400">
+              <span className="ml-2 text-xs font-normal text-[#8C92A3]">
                 · {state.chaosSurvivedCount} chaos
               </span>
             </div>
           </div>
 
-          <div className="col-span-2 sm:col-span-1 bg-[#080f22] px-4 py-2">
-            <div className="font-mono-tech text-[9.5px] uppercase tracking-wider text-slate-400">
+          <div className="col-span-2 sm:col-span-1 bg-[#1A1D24] px-4 py-2.5">
+            <div className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#8C92A3]">
               Live Burn vs Budget
             </div>
-            <div className="mt-0.5 font-mono-tech text-sm font-semibold tabular-nums">
+            <div className="mt-0.5 font-mono-tech text-sm font-bold tabular-nums">
               <span
                 className={
                   envelope.liveHourlyCost <= mission.budgetPerHour
-                    ? 'text-emerald-300'
-                    : 'text-amber-300'
+                    ? 'text-[#4FB26B]'
+                    : 'text-[#F1AA1C]'
                 }
               >
                 ${envelope.liveHourlyCost.toFixed(1)}/hr
               </span>
-              <span className="text-xs font-normal text-slate-500">
+              <span className="text-xs font-normal text-[#7D8394]">
                 {' '}
                 / ${mission.budgetPerHour}
               </span>
@@ -1258,42 +1251,42 @@ export function InterviewDebriefModal({
         </div>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+        <div className="flex-1 space-y-5 overflow-y-auto bg-[#13151A] p-4 sm:p-5">
           {/* TOP GRID: DDIA PILLAR SCORECARD (Left) + BACK-OF-THE-ENVELOPE CARD (Right) */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* 1. DDIA PILLAR SCORECARD + CAP/PACELC + SPOF AUDIT */}
             <section
               aria-labelledby="ddia-scorecard-heading"
-              className="flex flex-col gap-4 rounded-2xl border border-slate-800/90 bg-[#0a1226]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] lg:col-span-7"
+              className="flex flex-col gap-4 rounded-[4px] border border-[#2C303B] bg-[#1A1D24] p-4 lg:col-span-7"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-cyan-400/35 bg-cyan-500/12 text-cyan-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2C303B]">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#323643] bg-[#13151A] text-[#F1AA1C]">
                     <Gauge className="h-4 w-4" />
                   </div>
                   <div>
                     <h3
                       id="ddia-scorecard-heading"
-                      className="font-display text-sm font-semibold text-slate-100"
+                      className="font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                     >
                       DDIA Pillar Scorecard
                     </h3>
-                    <p className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                    <p className="mt-0.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                       Reliability · Availability · Scalability · Maintainability
                     </p>
                   </div>
                 </div>
 
                 {/* Availability Nines + Yearly Downtime Highlight Chip */}
-                <div className="flex items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-[10.5px] text-emerald-200 tabular-nums">
-                  <Clock className="h-3.5 w-3.5 text-emerald-300" />
-                  <span className="font-semibold">{availabilityStats.ninesLabel}</span>
-                  <span className="text-emerald-400/60">·</span>
-                  <span>{availabilityStats.downtimeYearText}</span>
+                <div className="flex items-center gap-1.5 rounded-[2px] border border-[#323643] bg-[#13151A] px-2.5 py-1 font-mono-tech text-[10.5px] text-[#4FB26B] tabular-nums">
+                  <Clock className="h-3.5 w-3.5 text-[#4FB26B]" />
+                  <span className="font-bold">{availabilityStats.ninesLabel}</span>
+                  <span className="text-[#474D5C]">·</span>
+                  <span className="text-[#ECE2D0]">{availabilityStats.downtimeYearText}</span>
                 </div>
               </div>
 
-              {/* 4 Pillar Score Bars */}
+              {/* 4 Flat Pillar Score Bars */}
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {pillars.map((pillar) => {
                   const Icon = pillar.icon;
@@ -1301,18 +1294,18 @@ export function InterviewDebriefModal({
                   return (
                     <div
                       key={pillar.id}
-                      className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-3"
+                      className="rounded-[3px] border border-[#2C303B] bg-[#1F222B] p-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <Icon className={`h-3.5 w-3.5 ${tone.text}`} />
-                          <span className="font-display text-xs font-semibold text-slate-100">
+                          <span className="font-display text-sm font-bold uppercase tracking-[0.04em] text-[#ECE2D0]">
                             {pillar.label}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`rounded border px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider ${tone.badge}`}
+                            className={`rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${tone.badge}`}
                           >
                             {tone.label}
                           </span>
@@ -1320,21 +1313,21 @@ export function InterviewDebriefModal({
                             className={`font-mono-tech text-sm font-bold tabular-nums ${tone.text}`}
                           >
                             {pillar.score}
-                            <span className="text-[10px] font-normal text-slate-500">
+                            <span className="text-[10px] font-normal text-[#7D8394]">
                               /100
                             </span>
                           </span>
                         </div>
                       </div>
 
-                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800/95">
+                      <div className="mt-2 h-2 w-full overflow-hidden rounded-[2px] border border-[#2C303B] bg-[#111318]">
                         <div
-                          className={`h-full rounded-full bg-gradient-to-r transition-all duration-300 ${tone.bar}`}
+                          className={`h-full transition-all duration-300 ${tone.bar}`}
                           style={{ width: `${pillar.score}%` }}
                         />
                       </div>
 
-                      <p className="mt-2 text-[11px] leading-snug text-slate-400">
+                      <p className="mt-2 text-[11px] leading-snug text-[#9BA1B2]">
                         {pillar.detail}
                       </p>
                     </div>
@@ -1343,83 +1336,83 @@ export function InterviewDebriefModal({
               </div>
 
               {/* CAP / PACELC Posture Banner */}
-              <div className="rounded-xl border border-slate-800/90 bg-gradient-to-r from-slate-950/85 via-[#0d1833]/75 to-slate-950/85 p-3">
+              <div className="rounded-[3px] border border-[#2C303B] bg-[#15181F] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <GitBranch className="h-4 w-4 text-cyan-300" />
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-300">
+                    <GitBranch className="h-4 w-4 text-[#F1AA1C]" />
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-[#ECE2D0]">
                       CAP / PACELC Consistency Posture
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-md border px-2 py-0.5 font-mono-tech text-[10.5px] font-semibold ${postureDetails.badgeClass}`}
+                      className={`rounded-[2px] border px-2 py-0.5 font-mono-tech text-[10px] font-bold ${postureDetails.badgeClass}`}
                     >
                       {telemetry.consistencyPosture}
                     </span>
-                    <span className="rounded-md border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-indigo-200">
+                    <span className="rounded-[2px] border border-[#323643] bg-[#1F222B] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#ECE2D0]">
                       PACELC: {postureDetails.pacelcTag}
                     </span>
                   </div>
                 </div>
 
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                <p className="mt-2 text-xs leading-relaxed text-[#B8BECC]">
                   {postureDetails.interviewCue}
                 </p>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-slate-800/80 pt-2 font-mono-tech text-[10.5px] text-slate-400 tabular-nums">
+                <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-[#2C303B] pt-2 font-mono-tech text-[10.5px] text-[#8C92A3] tabular-nums">
                   <span>
-                    <strong className="text-slate-200">Model:</strong>{' '}
+                    <strong className="text-[#ECE2D0]">Model:</strong>{' '}
                     {postureDetails.capSummary}
                   </span>
                   <span>
-                    <strong className="text-slate-200">Repl Lag:</strong>{' '}
+                    <strong className="text-[#ECE2D0]">Repl Lag:</strong>{' '}
                     {Math.round(telemetry.replicationLagMs)}ms
                   </span>
                   <span>
-                    <strong className="text-slate-200">Monthly Error Budget:</strong>{' '}
+                    <strong className="text-[#ECE2D0]">Monthly Error Budget:</strong>{' '}
                     {availabilityStats.downtimeMonthText}
                   </span>
                 </div>
               </div>
 
-              {/* SPOF Audit */}
-              <div className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-3">
+              {/* Flat SPOF Audit Cards */}
+              <div className="rounded-[3px] border border-[#2C303B] bg-[#15181F] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {resolvedSpofs.length === 0 ? (
-                      <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                      <ShieldCheck className="h-4 w-4 text-[#4FB26B]" />
                     ) : (
-                      <ShieldAlert className="h-4 w-4 text-rose-400" />
+                      <ShieldAlert className="h-4 w-4 text-[#DC3C32]" />
                     )}
-                    <h4 className="font-mono-tech text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-200">
+                    <h4 className="font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#ECE2D0]">
                       Single Point of Failure (SPOF) Audit
                     </h4>
                   </div>
 
                   {deployableNodes.length === 0 ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 font-mono-tech text-[10.5px] font-semibold text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#323643] bg-[#1F222B] px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase text-[#9BA1B2]">
                       No Services Deployed
                     </span>
                   ) : resolvedSpofs.length === 0 ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/18 px-3 py-0.5 font-mono-tech text-[11px] font-semibold text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.28)]">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />
+                    <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#4FB26B] px-2.5 py-0.5 font-mono-tech text-[10.5px] font-bold uppercase tracking-wider text-[#111216]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
                       Zero SPOFs Detected!
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/50 bg-rose-500/18 px-2.5 py-0.5 font-mono-tech text-[10.5px] font-semibold text-rose-200">
-                      <AlertTriangle className="h-3 w-3 text-rose-300" />
+                    <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#DC3C32] px-2.5 py-0.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                      <AlertTriangle className="h-3 w-3" />
                       {resolvedSpofs.length} SPOF{resolvedSpofs.length === 1 ? '' : 's'} Exposed
                     </span>
                   )}
                 </div>
 
                 {deployableNodes.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-400">
+                  <p className="mt-2 text-xs text-[#8C92A3]">
                     Place edge, compute, and data nodes on the city grid to run a live fault-domain SPOF audit.
                   </p>
                 ) : resolvedSpofs.length === 0 ? (
-                  <p className="mt-2 text-xs leading-relaxed text-emerald-200/85">
+                  <p className="mt-2 text-xs leading-relaxed text-[#A8C8B2]">
                     Redundancy check passed across all {deployableNodes.length} deployed building
                     {deployableNodes.length === 1 ? '' : 's'}. Critical request paths can sustain a single-node crash without catastrophic blackout.
                   </p>
@@ -1428,38 +1421,40 @@ export function InterviewDebriefModal({
                     {resolvedSpofs.map((spof) => (
                       <div
                         key={spof.key}
-                        className="rounded-lg border border-rose-500/30 bg-rose-950/25 px-3 py-2"
+                        className="rounded-[3px] border border-[#3B2629] border-l-[3px] border-l-[#DC3C32] bg-[#1F181A] px-3 py-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="h-2 w-2 shrink-0 rounded-full bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,0.9)]" />
-                            <span className="truncate font-display text-xs font-semibold text-rose-100">
+                            <span className="h-2 w-2 shrink-0 rounded-[1px] bg-[#DC3C32]" />
+                            <span className="truncate font-display text-sm font-bold uppercase tracking-[0.03em] text-[#ECE2D0]">
                               {spof.displayName}
                             </span>
                             {spof.displayName !== spof.genericName && (
-                              <span className="hidden sm:inline rounded bg-slate-900/90 px-1.5 py-0.5 font-mono-tech text-[9.5px] text-slate-400">
+                              <span className="hidden sm:inline rounded-[2px] border border-[#2C303B] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9.5px] text-[#9BA1B2]">
                                 {spof.genericName}
                               </span>
                             )}
                           </div>
                           {spof.node && (
                             <div className="flex items-center gap-1.5 shrink-0 font-mono-tech text-[10px] tabular-nums">
-                              <span className="rounded border border-slate-700 bg-slate-900/80 px-1.5 py-0.5 text-slate-300">
+                              <span className="rounded-[2px] border border-[#323643] bg-[#13151A] px-1.5 py-0.5 text-[#ECE2D0]">
                                 T{spof.node.tier}
                               </span>
-                              <span className="text-slate-300">
+                              <span className="text-[#B8BECC]">
                                 {Math.round(spof.node.loadRatio * 100)}% load
                               </span>
                               <span
-                                className={`rounded border px-1.5 py-0.5 uppercase ${statusPillClasses(spof.node.status)}`}
+                                className={`rounded-[2px] border px-1.5 py-0.5 uppercase font-semibold ${statusPillClasses(spof.node.status)}`}
                               >
                                 {spof.node.status}
                               </span>
                             </div>
                           )}
                         </div>
-                        <p className="mt-1 text-[11px] leading-snug text-slate-300/90">
-                          <span className="font-semibold text-amber-300">Fix:</span>{' '}
+                        <p className="mt-1 text-[11px] leading-snug text-[#B8BECC]">
+                          <span className="font-mono-tech font-bold uppercase text-[#F1AA1C]">
+                            Fix:
+                          </span>{' '}
                           {spof.remediation}
                         </p>
                       </div>
@@ -1472,54 +1467,54 @@ export function InterviewDebriefModal({
             {/* 2. BACK-OF-THE-ENVELOPE ESTIMATION CARD (ALEX XU CH. 2 STYLE) */}
             <section
               aria-labelledby="envelope-estimation-heading"
-              className="flex flex-col gap-3.5 rounded-2xl border border-slate-800/90 bg-[#0a1226]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] lg:col-span-5"
+              className="flex flex-col gap-3 rounded-[4px] border border-[#2C303B] bg-[#1A1D24] p-4 lg:col-span-5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-400/40 bg-indigo-500/15 text-indigo-300">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2C303B]">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#323643] bg-[#13151A] text-[#1FBAC4]">
                     <Calculator className="h-4 w-4" />
                   </div>
                   <div>
                     <h3
                       id="envelope-estimation-heading"
-                      className="font-display text-sm font-semibold text-slate-100"
+                      className="font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                     >
                       Back-of-the-Envelope Math
                     </h3>
-                    <p className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                    <p className="mt-0.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                       Alex Xu Ch. 2 · Live Capacity Sheet
                     </p>
                   </div>
                 </div>
 
-                <span className="rounded-md border border-indigo-400/35 bg-indigo-500/12 px-2 py-0.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-indigo-200">
+                <span className="rounded-[2px] border border-[#323643] bg-[#13151A] px-2 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#F1AA1C]">
                   Live Sim
                 </span>
               </div>
 
               {/* Metric 1: Daily Volume */}
-              <div className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-3">
+              <div className="rounded-[3px] border border-[#2C303B] bg-[#1F222B] p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                     Daily Request Volume
                   </span>
-                  <span className="font-mono-tech text-[10px] text-cyan-300/85 tabular-nums">
+                  <span className="font-mono-tech text-[10px] text-[#1FBAC4] tabular-nums">
                     {Math.round(envelope.liveQps)} QPS × 86,400s
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="font-display text-xl font-bold text-slate-50 tabular-nums">
+                  <span className="font-display text-2xl font-bold text-[#ECE2D0] tabular-nums leading-none">
                     {formatCompactCount(envelope.dailyRequests)}
-                    <span className="ml-1 font-mono-tech text-xs font-normal text-slate-400">
+                    <span className="ml-1.5 font-mono-tech text-xs font-normal text-[#8C92A3]">
                       req/day
                     </span>
                   </span>
-                  <span className="font-mono-tech text-[11px] text-slate-400 tabular-nums">
+                  <span className="font-mono-tech text-[11px] text-[#9BA1B2] tabular-nums">
                     ≈ {formatCompactCount(envelope.monthlyRequests)}/mo
                   </span>
                 </div>
                 {envelope.liveQps === 0 && envelope.configuredQps > 0 && (
-                  <p className="mt-1 font-mono-tech text-[10px] text-amber-300/85">
+                  <p className="mt-1.5 font-mono-tech text-[10px] text-[#F1AA1C]">
                     Mission target configured at {Math.round(envelope.configuredQps)} QPS (
                     {formatCompactCount(envelope.configuredQps * SECONDS_PER_DAY)} req/day)
                   </p>
@@ -1527,42 +1522,42 @@ export function InterviewDebriefModal({
               </div>
 
               {/* Metric 2: Daily Ingress / Egress Bandwidth */}
-              <div className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-3">
+              <div className="rounded-[3px] border border-[#2C303B] bg-[#1F222B] p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                     Est. Daily Bandwidth (Ingress / Egress)
                   </span>
-                  <span className="font-mono-tech text-[10px] text-sky-300/85 tabular-nums">
+                  <span className="font-mono-tech text-[10px] text-[#1FBAC4] tabular-nums">
                     {envelope.throughputMbps.toFixed(1)} Mbps ({envelope.throughputMBps.toFixed(1)} MB/s)
                   </span>
                 </div>
 
                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="font-display text-xl font-bold text-slate-50 tabular-nums">
+                  <span className="font-display text-2xl font-bold text-[#ECE2D0] tabular-nums leading-none">
                     {formatDataVolumeGB(envelope.totalDailyGB)}
-                    <span className="ml-1 font-mono-tech text-xs font-normal text-slate-400">
+                    <span className="ml-1.5 font-mono-tech text-xs font-normal text-[#8C92A3]">
                       /day total
                     </span>
                   </span>
-                  <span className="font-mono-tech text-[11px] text-slate-400 tabular-nums">
+                  <span className="font-mono-tech text-[11px] text-[#9BA1B2] tabular-nums">
                     {formatDataVolumeGB(envelope.totalDailyGB * 30)}/mo
                   </span>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div className="rounded-lg border border-slate-800 bg-slate-900/65 px-2.5 py-1.5">
-                    <div className="font-mono-tech text-[9.5px] uppercase text-slate-400">
+                <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div className="rounded-[2px] border border-[#2C303B] bg-[#15181F] px-2.5 py-1.5">
+                    <div className="font-mono-tech text-[9.5px] uppercase text-[#8C92A3]">
                       Ingress ({envelope.ingressSharePct}%)
                     </div>
-                    <div className="font-mono-tech text-xs font-semibold text-violet-300 tabular-nums">
+                    <div className="font-mono-tech text-xs font-bold text-[#E86A24] tabular-nums">
                       {formatDataVolumeGB(envelope.dailyIngressGB)}/day
                     </div>
                   </div>
-                  <div className="rounded-lg border border-slate-800 bg-slate-900/65 px-2.5 py-1.5">
-                    <div className="font-mono-tech text-[9.5px] uppercase text-slate-400">
+                  <div className="rounded-[2px] border border-[#2C303B] bg-[#15181F] px-2.5 py-1.5">
+                    <div className="font-mono-tech text-[9.5px] uppercase text-[#8C92A3]">
                       Egress ({envelope.egressSharePct}%)
                     </div>
-                    <div className="font-mono-tech text-xs font-semibold text-cyan-300 tabular-nums">
+                    <div className="font-mono-tech text-xs font-bold text-[#1FBAC4] tabular-nums">
                       {formatDataVolumeGB(envelope.dailyEgressGB)}/day
                     </div>
                   </div>
@@ -1570,68 +1565,69 @@ export function InterviewDebriefModal({
               </div>
 
               {/* Metric 3: Unit Cost per 1M Requests */}
-              <div className="rounded-xl border border-slate-800/90 bg-slate-950/65 p-3">
+              <div className="rounded-[3px] border border-[#2C303B] bg-[#1F222B] p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                     Unit Economics · Cost / 1M Requests
                   </span>
-                  <span className="inline-flex items-center gap-0.5 font-mono-tech text-[10px] text-emerald-300/85 tabular-nums">
+                  <span className="inline-flex items-center gap-0.5 font-mono-tech text-[10px] text-[#4FB26B] tabular-nums">
                     <DollarSign className="h-3 w-3" />
                     {envelope.liveHourlyCost.toFixed(1)}/hr burn
                   </span>
                 </div>
 
                 <div className="mt-1 flex items-baseline justify-between gap-2">
-                  <span className="font-display text-xl font-bold text-emerald-300 tabular-nums">
+                  <span className="font-display text-2xl font-bold text-[#ECE2D0] tabular-nums leading-none">
                     {formatUnitCostPerMillion(envelope.costPerMillionRequests)}
-                    <span className="ml-1 font-mono-tech text-xs font-normal text-slate-400">
+                    <span className="ml-1.5 font-mono-tech text-xs font-normal text-[#8C92A3]">
                       / 1M req
                     </span>
                   </span>
-                  <span className="font-mono-tech text-[11px] text-slate-400 tabular-nums">
+                  <span className="font-mono-tech text-[11px] text-[#9BA1B2] tabular-nums">
                     {formatMoney(envelope.monthlyBurn)}/mo run-rate
                   </span>
                 </div>
 
-                <p className="mt-1 font-mono-tech text-[10px] text-slate-500 tabular-nums">
+                <p className="mt-1.5 font-mono-tech text-[10px] text-[#7D8394] tabular-nums">
                   Formula: ${envelope.liveHourlyCost.toFixed(1)}/hr ÷{' '}
                   {formatCompactCount(envelope.hourlyRequests)} req/hr × 10⁶
                 </p>
               </div>
 
               {/* Metric 4: Peak 3x Headroom Assessment */}
-              <div className="flex-1 rounded-xl border border-slate-800/90 bg-gradient-to-b from-slate-950/80 to-[#0d1630]/80 p-3">
+              <div className="flex-1 rounded-[3px] border border-[#2C303B] bg-[#1F222B] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Zap className="h-3.5 w-3.5 text-amber-300" />
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-200">
+                    <Zap className="h-3.5 w-3.5 text-[#F1AA1C]" />
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#ECE2D0]">
                       Peak 3× Headroom ({Math.round(envelope.headroom.peak3xQps)} QPS)
                     </span>
                   </div>
                   <span
-                    className={`rounded-md border px-2 py-0.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider ${envelope.headroom.badgeClass}`}
+                    className={`rounded-[2px] border px-2 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider ${envelope.headroom.badgeClass}`}
                   >
                     {envelope.headroom.badgeLabel}
                   </span>
                 </div>
 
-                {/* Headroom Gauge with 100% Saturation Marker */}
+                {/* Flat Headroom Gauge with 100% Saturation Marker */}
                 <div className="mt-2.5">
-                  <div className="mb-1 flex items-center justify-between font-mono-tech text-[10px] text-slate-400 tabular-nums">
+                  <div className="mb-1 flex items-center justify-between font-mono-tech text-[10px] text-[#8C92A3] tabular-nums">
                     <span>
-                      Current Peak Node: <strong className="text-slate-200">{Math.round(currentLoadPct)}%</strong>
+                      Current Peak Node:{' '}
+                      <strong className="text-[#ECE2D0]">{Math.round(currentLoadPct)}%</strong>
                     </span>
                     <span>
                       Projected 3×:{' '}
                       <strong
                         className={
                           envelope.headroom.status === 'ready'
-                            ? 'text-emerald-300'
+                            ? 'text-[#4FB26B]'
                             : envelope.headroom.status === 'marginal'
-                              ? 'text-amber-300'
+                              ? 'text-[#F1AA1C]'
                               : envelope.headroom.status === 'overload'
-                                ? 'text-rose-300'
-                                : 'text-slate-300'
+                                ? 'text-[#DC3C32]'
+                                : 'text-[#9BA1B2]'
                         }
                       >
                         {Math.round(envelope.headroom.projected3xLoadRatio * 100)}%
@@ -1639,40 +1635,40 @@ export function InterviewDebriefModal({
                     </span>
                   </div>
 
-                  <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-900 ring-1 ring-slate-800">
+                  <div className="relative h-2.5 w-full overflow-hidden rounded-[2px] border border-[#2C303B] bg-[#111318]">
                     {/* Projected 3x surge fill */}
                     <div
-                      className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r opacity-75 transition-all duration-300 ${envelope.headroom.barClass}`}
+                      className={`absolute inset-y-0 left-0 opacity-55 transition-all duration-300 ${envelope.headroom.barClass}`}
                       style={{ width: `${projected3xBarPct}%` }}
                     />
                     {/* Current 1x load bar */}
                     <div
-                      className="absolute inset-y-0 left-0 rounded-full bg-cyan-300/95 transition-all duration-300"
+                      className="absolute inset-y-0 left-0 bg-[#ECE2D0] transition-all duration-300"
                       style={{ width: `${clamp((currentLoadPct / 150) * 100, 0, 100)}%` }}
                     />
                     {/* 100% saturation threshold tick */}
                     <div
                       title="100% capacity saturation ceiling"
-                      className="absolute inset-y-0 w-[2px] bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.9)]"
+                      className="absolute inset-y-0 w-[2px] bg-[#F1AA1C]"
                       style={{ left: `${saturationMarkPct}%` }}
                     />
                   </div>
 
-                  <div className="mt-1 flex items-center justify-between font-mono-tech text-[9px] text-slate-500">
+                  <div className="mt-1 flex items-center justify-between font-mono-tech text-[9px] text-[#7D8394]">
                     <span>0%</span>
-                    <span className="text-slate-300">100% Ceiling</span>
+                    <span className="text-[#ECE2D0]">100% Ceiling</span>
                     <span>150%+</span>
                   </div>
                 </div>
 
-                <p className="mt-2 text-[11px] leading-snug text-slate-300">
+                <p className="mt-2 text-[11px] leading-snug text-[#B8BECC]">
                   {envelope.headroom.verdictText}
                 </p>
 
                 {envelope.headroom.bottleneckNode && (
-                  <div className="mt-2 flex items-center justify-between rounded-lg border border-slate-800/80 bg-slate-900/60 px-2.5 py-1 font-mono-tech text-[10px] text-slate-400">
+                  <div className="mt-2 flex items-center justify-between rounded-[2px] border border-[#2C303B] bg-[#15181F] px-2.5 py-1 font-mono-tech text-[10px] text-[#8C92A3]">
                     <span>First to saturate</span>
-                    <span className="truncate font-semibold text-amber-200">
+                    <span className="truncate font-bold text-[#F1AA1C]">
                       {envelope.headroom.bottleneckLabel}
                     </span>
                   </div>
@@ -1684,21 +1680,21 @@ export function InterviewDebriefModal({
           {/* 3. LIVE MULTI-CLOUD STACK COMPARISON TABLE */}
           <section
             aria-labelledby="multi-cloud-heading"
-            className="rounded-2xl border border-slate-800/90 bg-[#0a1226]/85 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]"
+            className="rounded-[4px] border border-[#2C303B] bg-[#1A1D24] p-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#2C303B]">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-400/35 bg-emerald-500/12 text-emerald-300">
+                <div className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#323643] bg-[#13151A] text-[#4FB26B]">
                   <Cloud className="h-4 w-4" />
                 </div>
                 <div>
                   <h3
                     id="multi-cloud-heading"
-                    className="font-display text-sm font-semibold text-slate-100"
+                    className="font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0] leading-none"
                   >
                     Live Multi-Cloud Stack &amp; Cost Comparison
                   </h3>
-                  <p className="font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
+                  <p className="mt-0.5 font-mono-tech text-[10px] uppercase tracking-wider text-[#8C92A3]">
                     Your {deployableNodes.length} Placed Building
                     {deployableNodes.length === 1 ? '' : 's'} Translated Side-by-Side Across AWS · GCP · Azure · Vercel + Supabase
                   </p>
@@ -1709,15 +1705,15 @@ export function InterviewDebriefModal({
                 <button
                   type="button"
                   onClick={() => onChangeCloud('generic')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/75 px-2.5 py-1.5 font-mono-tech text-[10.5px] font-medium text-slate-300 transition hover:border-cyan-400/50 hover:bg-cyan-500/12 hover:text-cyan-200 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-[3px] border border-[#323643] bg-[#1F222B] px-3 py-1.5 font-mono-tech text-[10.5px] font-semibold uppercase tracking-wider text-[#ECE2D0] transition-colors hover:border-[#ECE2D0] hover:bg-[#262B36] cursor-pointer"
                 >
-                  <ArrowRightLeft className="h-3 w-3" />
+                  <ArrowRightLeft className="h-3 w-3 text-[#F1AA1C]" />
                   <span>Switch to DDIA Core (Vendor-Neutral)</span>
                 </button>
               )}
             </div>
 
-            {/* 4-Cloud Executive Comparison Cards with "Switch to [Cloud]" Buttons */}
+            {/* 4-Cloud Executive Comparison Grid with Crisp Solid "Switch" Buttons */}
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {cloudSummaries.map((summary) => {
                 const { profile } = summary;
@@ -1728,140 +1724,142 @@ export function InterviewDebriefModal({
                 return (
                   <div
                     key={profile.id}
-                    className={`relative flex flex-col justify-between overflow-hidden rounded-xl border p-3.5 transition-all duration-150 ${
+                    className={`relative flex flex-col justify-between overflow-hidden rounded-[3px] border transition-colors duration-150 ${
                       isActive
-                        ? 'border-cyan-400/60 bg-gradient-to-b from-cyan-950/35 via-[#0c1732]/90 to-[#091124]/95 shadow-[0_0_26px_rgba(34,211,238,0.16)]'
-                        : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-700'
+                        ? 'border-[#F1AA1C] bg-[#222631]'
+                        : 'border-[#2C303B] bg-[#1F222B] hover:border-[#495063]'
                     }`}
                   >
-                    {/* Brand accent hairline */}
+                    {/* Crisp 3px solid brand top stripe */}
                     <div
-                      className="absolute inset-x-0 top-0 h-[2px]"
+                      className="h-[3px] w-full shrink-0"
                       style={{ backgroundColor: profile.accentHex }}
+                      aria-hidden="true"
                     />
 
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: profile.accentHex,
-                              boxShadow: `0 0 10px ${profile.accentHex}`,
-                            }}
-                          />
-                          <h4 className="truncate font-display text-sm font-bold text-slate-50">
-                            {profile.name}
-                          </h4>
+                    <div className="p-3.5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-[1px]"
+                              style={{ backgroundColor: profile.accentHex }}
+                            />
+                            <h4 className="truncate font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0]">
+                              {profile.name}
+                            </h4>
+                          </div>
+
+                          {isActive ? (
+                            <span className="shrink-0 rounded-[2px] bg-[#F1AA1C] px-2 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#111216]">
+                              Active
+                            </span>
+                          ) : (
+                            <span className="shrink-0 rounded-[2px] border border-[#323643] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase text-[#8C92A3]">
+                              {profile.shortName}
+                            </span>
+                          )}
                         </div>
 
+                        {/* Value / Speed Badges */}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 min-h-[20px]">
+                          {isLowestCost && (
+                            <span className="rounded-[2px] border border-[#4FB26B] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#4FB26B]">
+                              Lowest Burn
+                            </span>
+                          )}
+                          {isLowestLatency && (
+                            <span className="rounded-[2px] border border-[#1FBAC4] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#1FBAC4]">
+                              Fastest Edge
+                            </span>
+                          )}
+                          {summary.paasBoundaryKinds.length > 0 && (
+                            <span className="rounded-[2px] border border-[#E86A24] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#E86A24]">
+                              {summary.paasBoundaryKinds.length} PaaS Boundary
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Hourly + Monthly Burn */}
+                        <div className="mt-2.5 flex items-baseline justify-between gap-2 border-y border-[#2C303B] py-2">
+                          <div>
+                            <div className="font-display text-2xl font-bold text-[#ECE2D0] tabular-nums leading-none">
+                              ${summary.totalPerHour.toFixed(1)}
+                              <span className="font-mono-tech text-xs font-normal text-[#8C92A3]">
+                                /hr
+                              </span>
+                            </div>
+                            <div className="mt-1 font-mono-tech text-[10.5px] text-[#8C92A3] tabular-nums">
+                              ≈ {formatMoney(summary.monthlyCost)}/mo
+                            </div>
+                          </div>
+
+                          <div className="text-right font-mono-tech text-[10.5px] tabular-nums">
+                            <div
+                              className={
+                                isActive
+                                  ? 'font-bold text-[#F1AA1C]'
+                                  : summary.deltaPctVsCurrent < -0.5
+                                    ? 'font-semibold text-[#4FB26B]'
+                                    : summary.deltaPctVsCurrent > 0.5
+                                      ? 'font-semibold text-[#E86A24]'
+                                      : 'text-[#8C92A3]'
+                              }
+                            >
+                              {isActive
+                                ? 'Current Stack'
+                                : `${summary.deltaPctVsCurrent > 0 ? '+' : ''}${summary.deltaPctVsCurrent.toFixed(1)}% vs now`}
+                            </div>
+                            <div className="text-[10px] text-[#7D8394]">
+                              {summary.avgLatencyDeltaMs === 0
+                                ? '0ms avg hop Δ'
+                                : `${summary.avgLatencyDeltaMs > 0 ? '+' : ''}${summary.avgLatencyDeltaMs.toFixed(1)}ms hop Δ`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-[#9BA1B2]">
+                          {profile.philosophy}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isActive}
+                        onClick={() => onChangeCloud(profile.id)}
+                        className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-[3px] border px-3 py-2 font-mono-tech text-[11px] font-bold uppercase tracking-[0.05em] transition-colors duration-150 ${
+                          isActive
+                            ? 'cursor-default border-[#F1AA1C] bg-[#161920] text-[#F1AA1C]'
+                            : 'cursor-pointer border-[#3D4354] bg-[#13151A] text-[#ECE2D0] hover:border-[#F1AA1C] hover:bg-[#F1AA1C] hover:text-[#111216] active:scale-[0.98]'
+                        }`}
+                      >
                         {isActive ? (
-                          <span className="shrink-0 rounded-full border border-cyan-400/50 bg-cyan-500/20 px-2 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-cyan-200">
-                            Active
-                          </span>
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Active: {profile.shortName}</span>
+                          </>
                         ) : (
-                          <span className="shrink-0 rounded bg-slate-800/90 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold text-slate-400">
-                            {profile.shortName}
-                          </span>
+                          <>
+                            <ArrowRightLeft className="h-3.5 w-3.5" />
+                            <span>Switch to {profile.name}</span>
+                          </>
                         )}
-                      </div>
-
-                      {/* Value / Speed Badges */}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 min-h-[20px]">
-                        {isLowestCost && (
-                          <span className="rounded border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-emerald-200">
-                            Lowest Burn
-                          </span>
-                        )}
-                        {isLowestLatency && (
-                          <span className="rounded border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-sky-200">
-                            Fastest Edge
-                          </span>
-                        )}
-                        {summary.paasBoundaryKinds.length > 0 && (
-                          <span className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-amber-200">
-                            {summary.paasBoundaryKinds.length} PaaS Boundary
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Hourly + Monthly Burn */}
-                      <div className="mt-2.5 flex items-baseline justify-between gap-2 border-y border-slate-800/80 py-2">
-                        <div>
-                          <div className="font-mono-tech text-xl font-bold text-slate-50 tabular-nums">
-                            ${summary.totalPerHour.toFixed(1)}
-                            <span className="text-xs font-normal text-slate-400">/hr</span>
-                          </div>
-                          <div className="font-mono-tech text-[10.5px] text-slate-400 tabular-nums">
-                            ≈ {formatMoney(summary.monthlyCost)}/mo
-                          </div>
-                        </div>
-
-                        <div className="text-right font-mono-tech text-[10.5px] tabular-nums">
-                          <div
-                            className={
-                              isActive
-                                ? 'text-cyan-300'
-                                : summary.deltaPctVsCurrent < -0.5
-                                  ? 'text-emerald-300'
-                                  : summary.deltaPctVsCurrent > 0.5
-                                    ? 'text-amber-300'
-                                    : 'text-slate-400'
-                            }
-                          >
-                            {isActive
-                              ? 'Current Stack'
-                              : `${summary.deltaPctVsCurrent > 0 ? '+' : ''}${summary.deltaPctVsCurrent.toFixed(1)}% vs now`}
-                          </div>
-                          <div className="text-[10px] text-slate-500">
-                            {summary.avgLatencyDeltaMs === 0
-                              ? '0ms avg hop Δ'
-                              : `${summary.avgLatencyDeltaMs > 0 ? '+' : ''}${summary.avgLatencyDeltaMs.toFixed(1)}ms hop Δ`}
-                          </div>
-                        </div>
-                      </div>
-
-                      <p className="mt-2 line-clamp-2 text-[11px] leading-snug text-slate-400">
-                        {profile.philosophy}
-                      </p>
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={isActive}
-                      onClick={() => onChangeCloud(profile.id)}
-                      className={`mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all duration-150 ${
-                        isActive
-                          ? 'cursor-default border-cyan-400/35 bg-cyan-500/12 text-cyan-200'
-                          : 'cursor-pointer border-slate-700/85 bg-slate-900/90 text-slate-100 hover:border-cyan-400/60 hover:bg-cyan-500/18 hover:text-cyan-100 active:scale-[0.98]'
-                      }`}
-                    >
-                      {isActive ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-cyan-300" />
-                          <span>Active: {profile.name}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ArrowRightLeft className="h-3.5 w-3.5" />
-                          <span>Switch to {profile.name}</span>
-                        </>
-                      )}
-                    </button>
                   </div>
                 );
               })}
             </div>
 
             {/* Building-by-Building Service Translation Matrix */}
-            <div className="mt-4 overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/60">
+            <div className="mt-4 overflow-hidden rounded-[3px] border border-[#2C303B] bg-[#15181F]">
               {groupedBuildings.length === 0 ? (
                 <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
-                  <Layers className="h-6 w-6 text-slate-500" />
-                  <p className="mt-2 text-xs font-medium text-slate-300">
+                  <Layers className="h-6 w-6 text-[#6B7182]" />
+                  <p className="mt-2 text-xs font-semibold text-[#ECE2D0]">
                     No infrastructure buildings placed on the grid yet.
                   </p>
-                  <p className="mt-1 text-[11px] text-slate-500">
+                  <p className="mt-1 text-[11px] text-[#8C92A3]">
                     Place CDN, API Gateway, App Server, Cache, or SQL DB nodes to unlock live multi-cloud service translations.
                   </p>
                 </div>
@@ -1869,8 +1867,8 @@ export function InterviewDebriefModal({
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[780px] border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-slate-800/90 bg-slate-900/75 font-mono-tech text-[10px] uppercase tracking-wider text-slate-400">
-                        <th className="px-3.5 py-2.5 font-semibold">
+                      <tr className="border-b border-[#2C303B] bg-[#1F222B] font-mono-tech text-[10px] uppercase tracking-wider text-[#9BA1B2]">
+                        <th className="px-3.5 py-2.5 font-bold">
                           Placed Building (Click row for Staff notes)
                         </th>
                         {comparisonClouds.map((cloud) => {
@@ -1878,13 +1876,13 @@ export function InterviewDebriefModal({
                           return (
                             <th
                               key={cloud.id}
-                              className={`px-3 py-2.5 font-semibold ${
-                                isActive ? 'bg-cyan-500/10 text-cyan-200' : ''
+                              className={`px-3 py-2.5 font-bold ${
+                                isActive ? 'bg-[#262B37] text-[#F1AA1C]' : ''
                               }`}
                             >
                               <div className="flex items-center gap-1.5">
                                 <span
-                                  className="h-2 w-2 rounded-full"
+                                  className="h-2 w-2 rounded-[1px]"
                                   style={{ backgroundColor: cloud.accentHex }}
                                 />
                                 <span>{cloud.name}</span>
@@ -1895,7 +1893,7 @@ export function InterviewDebriefModal({
                       </tr>
                     </thead>
 
-                    <tbody className="divide-y divide-slate-800/75 text-xs">
+                    <tbody className="divide-y divide-[#2C303B] text-xs">
                       {groupedBuildings.map((row) => {
                         const isExpanded = expandedKind === row.kind;
                         const tierText = formatTierSummary(row.tiers);
@@ -1908,30 +1906,30 @@ export function InterviewDebriefModal({
                                   prev === row.kind ? null : row.kind,
                                 )
                               }
-                              className="cursor-pointer transition-colors hover:bg-slate-800/35"
+                              className="cursor-pointer transition-colors hover:bg-[#1E222B]"
                             >
                               <td className="px-3.5 py-2.5 align-top">
                                 <div className="flex items-center gap-2">
                                   <span
-                                    className="h-2 w-2 shrink-0 rounded-full"
+                                    className="h-2 w-2 shrink-0 rounded-[1px]"
                                     style={{ backgroundColor: row.accentColor }}
                                   />
-                                  <span className="font-display font-semibold text-slate-100">
+                                  <span className="font-display text-sm font-bold uppercase tracking-[0.03em] text-[#ECE2D0]">
                                     {row.name}
                                   </span>
-                                  <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono-tech text-[10px] text-cyan-300 tabular-nums">
+                                  <span className="rounded-[2px] border border-[#323643] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#F1AA1C] tabular-nums">
                                     ×{row.count}
                                   </span>
-                                  <span className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono-tech text-[9.5px] text-slate-400">
+                                  <span className="rounded-[2px] border border-[#2C303B] bg-[#1A1D24] px-1.5 py-0.5 font-mono-tech text-[9.5px] text-[#9BA1B2]">
                                     {tierText}
                                   </span>
                                   {isExpanded ? (
-                                    <ChevronUp className="ml-auto h-3.5 w-3.5 text-slate-400" />
+                                    <ChevronUp className="ml-auto h-3.5 w-3.5 text-[#F1AA1C]" />
                                   ) : (
-                                    <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-500" />
+                                    <ChevronDown className="ml-auto h-3.5 w-3.5 text-[#6B7182]" />
                                   )}
                                 </div>
-                                <div className="mt-0.5 pl-4 text-[10.5px] text-slate-500">
+                                <div className="mt-0.5 pl-4 text-[10.5px] text-[#8C92A3]">
                                   {row.ddiaConcept}
                                 </div>
                               </td>
@@ -1947,22 +1945,22 @@ export function InterviewDebriefModal({
                                     key={cloud.id}
                                     title={meta.staffNote}
                                     className={`px-3 py-2.5 align-top ${
-                                      isActive ? 'bg-cyan-500/[0.06]' : ''
+                                      isActive ? 'bg-[#1D212B]' : ''
                                     }`}
                                   >
                                     <div
                                       className={`font-medium leading-snug ${
                                         isBoundary
-                                          ? 'text-amber-200'
+                                          ? 'text-[#E86A24]'
                                           : isActive
-                                            ? 'text-cyan-100'
-                                            : 'text-slate-200'
+                                            ? 'text-[#ECE2D0]'
+                                            : 'text-[#C8CCD6]'
                                       }`}
                                     >
                                       {meta.serviceName}
                                     </div>
-                                    <div className="mt-1 flex items-center gap-2 font-mono-tech text-[10px] text-slate-400 tabular-nums">
-                                      <span className="text-emerald-300/90">
+                                    <div className="mt-1 flex items-center gap-2 font-mono-tech text-[10px] text-[#8C92A3] tabular-nums">
+                                      <span className="text-[#4FB26B]">
                                         ${rowCost.toFixed(1)}/hr
                                       </span>
                                       {meta.effectiveLatency > 0 && (
@@ -1975,9 +1973,9 @@ export function InterviewDebriefModal({
                             </tr>
 
                             {isExpanded && (
-                              <tr className="bg-[#081024]/95">
+                              <tr className="bg-[#13151A]">
                                 <td colSpan={5} className="px-4 py-3">
-                                  <div className="mb-2 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                                  <div className="mb-2 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#F1AA1C]">
                                     Staff Implementation Notes — {row.name}
                                   </div>
                                   <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
@@ -1986,19 +1984,19 @@ export function InterviewDebriefModal({
                                       return (
                                         <div
                                           key={cloud.id}
-                                          className="rounded-lg border border-slate-800 bg-slate-950/75 p-2.5"
+                                          className="rounded-[3px] border border-[#2C303B] bg-[#1A1D24] p-2.5"
                                         >
-                                          <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold text-slate-200">
+                                          <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase text-[#ECE2D0]">
                                             <span
-                                              className="h-1.5 w-1.5 rounded-full"
+                                              className="h-2 w-2 rounded-[1px]"
                                               style={{ backgroundColor: cloud.accentHex }}
                                             />
                                             <span>{cloud.name}</span>
                                           </div>
-                                          <div className="mt-0.5 text-[11px] font-medium text-cyan-200">
+                                          <div className="mt-0.5 text-[11px] font-semibold text-[#F1AA1C]">
                                             {meta.serviceName}
                                           </div>
-                                          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                                          <p className="mt-1 text-[11px] leading-relaxed text-[#9BA1B2]">
                                             {meta.staffNote}
                                           </p>
                                         </div>
@@ -2014,8 +2012,8 @@ export function InterviewDebriefModal({
                     </tbody>
 
                     <tfoot>
-                      <tr className="border-t border-slate-700/80 bg-slate-900/85 font-mono-tech text-xs">
-                        <td className="px-3.5 py-2.5 font-semibold text-slate-200">
+                      <tr className="border-t border-[#323643] bg-[#1F222B] font-mono-tech text-xs">
+                        <td className="px-3.5 py-2.5 font-bold uppercase tracking-wider text-[#ECE2D0]">
                           Total Topology Burn ({deployableNodes.length} nodes)
                         </td>
                         {cloudSummaries.map((summary) => {
@@ -2024,13 +2022,13 @@ export function InterviewDebriefModal({
                             <td
                               key={summary.profile.id}
                               className={`px-3 py-2.5 tabular-nums ${
-                                isActive ? 'bg-cyan-500/12' : ''
+                                isActive ? 'bg-[#262B37]' : ''
                               }`}
                             >
-                              <div className="font-bold text-slate-50">
+                              <div className="font-bold text-[#ECE2D0]">
                                 ${summary.totalPerHour.toFixed(1)}/hr
                               </div>
-                              <div className="text-[10px] text-slate-400">
+                              <div className="text-[10px] text-[#8C92A3]">
                                 {formatMoney(summary.monthlyCost)}/mo
                               </div>
                             </td>
@@ -2047,10 +2045,10 @@ export function InterviewDebriefModal({
           {/* 4. STAFF INTERVIEW AMMUNITION & LIVE TOPOLOGY DIAGNOSTICS */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             {/* Live Findings & Cloud Trade-Off */}
-            <section className="rounded-2xl border border-slate-800/90 bg-[#0a1226]/85 p-4 lg:col-span-5">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-cyan-300" />
-                <h3 className="font-display text-sm font-semibold text-slate-100">
+            <section className="rounded-[4px] border border-[#2C303B] bg-[#1A1D24] p-4 lg:col-span-5">
+              <div className="flex items-center gap-2 pb-3 border-b border-[#2C303B]">
+                <Sparkles className="h-4 w-4 text-[#F1AA1C]" />
+                <h3 className="font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0]">
                   Live Architecture Signals
                 </h3>
               </div>
@@ -2059,16 +2057,16 @@ export function InterviewDebriefModal({
                 {architectureHighlights.map((item, idx) => (
                   <div
                     key={`${item.tone}-${idx}`}
-                    className={`flex items-start gap-2 rounded-lg border px-2.5 py-2 text-xs leading-snug ${
+                    className={`flex items-start gap-2 rounded-[3px] border border-l-[3px] px-2.5 py-2 text-xs leading-snug ${
                       item.tone === 'good'
-                        ? 'border-emerald-500/25 bg-emerald-500/[0.08] text-emerald-100'
-                        : 'border-amber-500/30 bg-amber-500/[0.08] text-amber-100'
+                        ? 'border-[#2C303B] border-l-[#4FB26B] bg-[#1F222B] text-[#DCE6DF]'
+                        : 'border-[#2C303B] border-l-[#F1AA1C] bg-[#1F222B] text-[#ECE2D0]'
                     }`}
                   >
                     {item.tone === 'good' ? (
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4FB26B]" />
                     ) : (
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
                     )}
                     <span>{item.text}</span>
                   </div>
@@ -2076,23 +2074,23 @@ export function InterviewDebriefModal({
               </div>
 
               {/* Active Cloud Caveat + DDIA Rule */}
-              <div className="mt-3 space-y-2 border-t border-slate-800/80 pt-3 text-[11.5px]">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/65 p-2.5">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    <Server className="h-3 w-3 text-amber-300" />
+              <div className="mt-3 space-y-2 border-t border-[#2C303B] pt-3 text-[11.5px]">
+                <div className="rounded-[3px] border border-[#2C303B] bg-[#15181F] p-2.5">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#E86A24]">
+                    <Server className="h-3 w-3" />
                     <span>{activeCloudProfile.name} Watch-Out</span>
                   </div>
-                  <p className="mt-1 leading-relaxed text-slate-300">
+                  <p className="mt-1 leading-relaxed text-[#B8BECC]">
                     {activeCloudProfile.caveat}
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/20 p-2.5">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+                <div className="rounded-[3px] border border-[#2C303B] border-l-[3px] border-l-[#F1AA1C] bg-[#15181F] p-2.5">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#F1AA1C]">
                     <BookOpen className="h-3 w-3" />
                     <span>{mission.ddiaReference}</span>
                   </div>
-                  <p className="mt-1 leading-relaxed text-slate-200">
+                  <p className="mt-1 leading-relaxed text-[#ECE2D0]">
                     {mission.interviewRule}
                   </p>
                 </div>
@@ -2100,21 +2098,21 @@ export function InterviewDebriefModal({
             </section>
 
             {/* Staff Interview Probes (Rehearsal Q&A) */}
-            <section className="rounded-2xl border border-slate-800/90 bg-[#0a1226]/85 p-4 lg:col-span-7">
-              <div className="flex items-center justify-between gap-2">
+            <section className="rounded-[4px] border border-[#2C303B] bg-[#1A1D24] p-4 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2C303B]">
                 <div className="flex items-center gap-2">
-                  <Database className="h-4 w-4 text-indigo-300" />
-                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                  <Database className="h-4 w-4 text-[#1FBAC4]" />
+                  <h3 className="font-display text-base font-bold uppercase tracking-[0.04em] text-[#ECE2D0]">
                     Staff Interview Follow-Up Probes
                   </h3>
                 </div>
-                <span className="font-mono-tech text-[10px] text-slate-400">
+                <span className="font-mono-tech text-[10px] uppercase text-[#8C92A3]">
                   {mission.staffProbes.length} prompt{mission.staffProbes.length === 1 ? '' : 's'}
                 </span>
               </div>
 
               {mission.staffProbes.length === 0 ? (
-                <p className="mt-3 text-xs text-slate-400">
+                <p className="mt-3 text-xs text-[#9BA1B2]">
                   Use Copy Markdown Brief above to export your live Sandbox architecture and back-of-the-envelope calculations for mock interviews.
                 </p>
               ) : (
@@ -2124,32 +2122,32 @@ export function InterviewDebriefModal({
                     return (
                       <div
                         key={`${probe.ddiaTag}-${idx}`}
-                        className="overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/65"
+                        className="overflow-hidden rounded-[3px] border border-[#2C303B] bg-[#1F222B]"
                       >
                         <button
                           type="button"
                           onClick={() => setOpenProbeIdx(isOpen ? null : idx)}
                           aria-expanded={isOpen}
-                          className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-slate-900/75 cursor-pointer"
+                          className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[#252935] cursor-pointer"
                         >
                           <div className="space-y-1 min-w-0">
-                            <span className="inline-block rounded border border-indigo-400/35 bg-indigo-500/15 px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-indigo-200">
+                            <span className="inline-block rounded-[2px] border border-[#323643] bg-[#13151A] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#F1AA1C]">
                               {probe.ddiaTag}
                             </span>
-                            <div className="text-xs font-semibold text-slate-100 leading-snug">
+                            <div className="text-xs font-semibold text-[#ECE2D0] leading-snug">
                               {probe.question}
                             </div>
                           </div>
                           {isOpen ? (
-                            <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-cyan-300" />
+                            <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-[#F1AA1C]" />
                           ) : (
-                            <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-slate-500" />
+                            <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-[#8C92A3]" />
                           )}
                         </button>
 
                         {isOpen && (
-                          <div className="border-t border-slate-800/80 bg-[#091229]/90 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
-                            <span className="mr-1.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                          <div className="border-t border-[#2C303B] bg-[#13151A] px-3.5 py-2.5 text-xs leading-relaxed text-[#C2C7D4]">
+                            <span className="mr-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#4FB26B]">
                               Staff Answer:
                             </span>
                             {probe.staffAnswer}
@@ -2165,24 +2163,28 @@ export function InterviewDebriefModal({
         </div>
 
         {/* Footer Action Bar */}
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-800/85 bg-[#080f21]/90 px-5 py-3">
-          <div className="font-mono-tech text-[10.5px] text-slate-400">
-            Press <kbd className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-slate-200">Esc</kbd> to return to city grid · Click any cloud card to re-skin your live topology instantly
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#2C303B] bg-[#171A21] px-5 py-3">
+          <div className="font-mono-tech text-[10.5px] text-[#8C92A3]">
+            Press{' '}
+            <kbd className="rounded-[2px] border border-[#323643] bg-[#13151A] px-1.5 py-0.5 text-[#ECE2D0]">
+              Esc
+            </kbd>{' '}
+            to return to city grid · Click any cloud card to re-skin your live topology instantly
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handleCopyBrief()}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-[3px] border px-3 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-[0.05em] transition-colors cursor-pointer ${
                 copied
-                  ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200'
-                  : 'border-cyan-400/40 bg-cyan-500/12 text-cyan-200 hover:border-cyan-300/70 hover:bg-cyan-500/22'
+                  ? 'border-[#4FB26B] bg-[#4FB26B] text-[#111216]'
+                  : 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216] hover:border-[#F7BA3E] hover:bg-[#F7BA3E]'
               }`}
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-emerald-300" />
+                  <Check className="h-3.5 w-3.5" />
                   <span>Copied!</span>
                 </>
               ) : (
@@ -2196,7 +2198,7 @@ export function InterviewDebriefModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-700/80 bg-slate-900/80 px-3.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800 cursor-pointer"
+              className="rounded-[3px] border border-[#323643] bg-[#1F222B] px-3.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-[0.05em] text-[#ECE2D0] transition-colors hover:border-[#ECE2D0] hover:bg-[#262B36] cursor-pointer"
             >
               Done
             </button>

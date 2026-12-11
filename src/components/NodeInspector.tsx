@@ -77,46 +77,45 @@ const NODE_ICONS: Record<NodeKind, LucideIcon> = {
 };
 
 const TIER_BADGE_STYLES: Record<1 | 2 | 3, string> = {
-  1: 'border-slate-600/80 bg-slate-800/85 text-slate-200',
-  2: 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.22)]',
-  3: 'border-violet-400/70 bg-violet-500/25 text-violet-100 shadow-[0_0_14px_rgba(167,139,250,0.3)]',
+  1: 'border-[#3E4352] bg-[#222630] text-[#ECE2D0]',
+  2: 'border-[#1FBAC4] bg-[#1FBAC4] text-[#111216]',
+  3: 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]',
 };
 
-interface StatusPillSpec {
+interface StatusTagSpec {
   label: string;
-  pillClass: string;
+  tagClass: string;
   dotClass: string;
   pulse?: boolean;
 }
 
-const STATUS_PILLS: Record<NodeHealthStatus, StatusPillSpec> = {
+const STATUS_TAGS: Record<NodeHealthStatus, StatusTagSpec> = {
   healthy: {
-    label: 'Healthy',
-    pillClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200',
-    dotClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]',
+    label: 'HEALTHY',
+    tagClass: 'border-[#4FB26B] bg-[#4FB26B] text-[#111216]',
+    dotClass: 'bg-[#111216]',
   },
   stressed: {
-    label: 'Stressed',
-    pillClass: 'border-amber-400/50 bg-amber-500/15 text-amber-200',
-    dotClass: 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]',
+    label: 'STRESSED',
+    tagClass: 'border-[#F1AA1C] bg-[#F1AA1C] text-[#111216]',
+    dotClass: 'bg-[#111216]',
   },
   degraded: {
-    label: 'Degraded',
-    pillClass: 'border-orange-400/60 bg-orange-500/20 text-orange-100',
-    dotClass: 'bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.9)]',
+    label: 'DEGRADED',
+    tagClass: 'border-[#E86A24] bg-[#E86A24] text-[#111216]',
+    dotClass: 'bg-[#111216]',
     pulse: true,
   },
   down: {
-    label: 'Offline',
-    pillClass:
-      'border-rose-500/70 bg-rose-500/25 text-rose-100 shadow-[0_0_14px_rgba(244,63,94,0.3)]',
-    dotClass: 'bg-rose-400 shadow-[0_0_8px_rgba(251,113,133,1)]',
+    label: 'DOWN',
+    tagClass: 'border-[#DC3C32] bg-[#DC3C32] text-[#ECE2D0]',
+    dotClass: 'bg-[#ECE2D0]',
     pulse: true,
   },
   repairing: {
-    label: 'Repairing',
-    pillClass: 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100',
-    dotClass: 'bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)]',
+    label: 'REPAIRING',
+    tagClass: 'border-[#1FBAC4] bg-[#1FBAC4] text-[#111216]',
+    dotClass: 'bg-[#111216]',
     pulse: true,
   },
 };
@@ -130,6 +129,42 @@ function formatCompactCount(count: number): string {
 function formatHourlyCost(cost: number): string {
   const rounded = Math.round(cost * 10) / 10;
   return Number.isInteger(rounded) ? `$${rounded}` : `$${rounded.toFixed(1)}`;
+}
+
+interface SegmentedMeterProps {
+  percent: number;
+  fillHex: string;
+  heightClass?: string;
+}
+
+function SegmentedMeter({
+  percent,
+  fillHex,
+  heightClass = 'h-2.5',
+}: SegmentedMeterProps) {
+  const clamped = Math.max(0, Math.min(100, percent));
+
+  return (
+    <div
+      className={`relative ${heightClass} w-full overflow-hidden rounded-[2px] border border-[#303440] bg-[#101216]`}
+    >
+      <div
+        className="h-full transition-[width] duration-150"
+        style={{
+          width: `${clamped}%`,
+          backgroundColor: fillHex,
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(to right, transparent 0%, transparent calc(10% - 2px), #15171D calc(10% - 2px), #15171D 10%)',
+        }}
+      />
+    </div>
+  );
 }
 
 export function NodeInspector({
@@ -146,7 +181,7 @@ export function NodeInspector({
   const meta = getNodeDisplayMeta(node.kind, cloudProvider);
   const providerProfile = CLOUD_PROVIDERS[cloudProvider];
   const Icon = NODE_ICONS[node.kind];
-  const statusSpec = STATUS_PILLS[node.status];
+  const statusSpec = STATUS_TAGS[node.status];
 
   const isSource = Boolean(catalog.isSource);
   const needsRepair =
@@ -188,30 +223,22 @@ export function NodeInspector({
   const loadBarPct = Math.max(0, Math.min(100, loadPctRaw));
   const isOverloaded = node.loadRatio > 1.0;
 
-  const loadBarClass =
+  const loadFillHex =
     node.loadRatio >= 0.95
-      ? 'from-rose-500 to-red-400 shadow-[0_0_10px_rgba(244,63,94,0.65)]'
+      ? '#DC3C32'
       : node.loadRatio >= 0.72
-        ? 'from-amber-500 to-yellow-300 shadow-[0_0_8px_rgba(251,191,36,0.5)]'
-        : 'from-cyan-500 to-emerald-400 shadow-[0_0_8px_rgba(34,211,238,0.45)]';
+        ? '#F1AA1C'
+        : '#1FBAC4';
 
   const healthPct = Math.max(0, Math.min(100, Math.round(node.health)));
-  const healthBarClass =
-    healthPct < 50
-      ? 'from-rose-600 to-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.6)]'
-      : healthPct < 85
-        ? 'from-amber-500 to-orange-400 shadow-[0_0_8px_rgba(251,191,36,0.45)]'
-        : 'from-emerald-500 to-teal-300 shadow-[0_0_8px_rgba(52,211,153,0.5)]';
+  const healthFillHex =
+    healthPct < 50 ? '#DC3C32' : healthPct < 85 ? '#F1AA1C' : '#4FB26B';
 
   const queueRatio =
     catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
   const queueBarPct = Math.round(queueRatio * 100);
-  const queueBarClass =
-    queueRatio >= 0.8
-      ? 'from-rose-500 to-orange-400'
-      : queueRatio >= 0.5
-        ? 'from-amber-400 to-yellow-300'
-        : 'from-indigo-500 to-cyan-400';
+  const queueFillHex =
+    queueRatio >= 0.8 ? '#DC3C32' : queueRatio >= 0.5 ? '#F1AA1C' : '#28B8A8';
 
   const totalCacheLookups = node.cacheHits + node.cacheMisses;
   const cacheHitPct =
@@ -229,33 +256,30 @@ export function NodeInspector({
   return (
     <aside
       aria-label={`Inspecting ${meta.serviceName}`}
-      className="pointer-events-auto absolute right-3 top-14 z-30 flex w-[348px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-9.5rem)] flex-col overflow-hidden rounded-2xl border border-slate-700/70 bg-[#070d1d]/92 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.9),0_0_0_1px_rgba(56,189,248,0.1)] backdrop-blur-xl"
+      className="pointer-events-auto absolute right-3 top-14 z-30 flex w-[348px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-9.5rem)] flex-col overflow-hidden rounded-[4px] border border-[#303440] bg-[#15171D] ring-1 ring-[#0B0C10]"
     >
-      {/* Top accent strip matching building color */}
+      {/* Crisp 2px painted top accent bar matching node color */}
       <div
         className="h-[2px] w-full shrink-0"
         style={{ backgroundColor: catalog.accentColor }}
       />
 
       {/* HEADER */}
-      <div className="shrink-0 border-b border-slate-800/85 px-3.5 py-3">
+      <div className="shrink-0 border-b border-[#303440] bg-[#15171D] px-3.5 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2.5 min-w-0">
             <div
-              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-slate-950/90"
-              style={{
-                color: catalog.accentColor,
-                boxShadow: `0 0 18px ${catalog.accentColor}30`,
-              }}
+              className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-[#303440] bg-[#101216]"
+              style={{ color: catalog.accentColor }}
             >
               <Icon className="h-4.5 w-4.5" />
             </div>
 
             <div className="min-w-0">
-              <h2 className="truncate font-display text-sm font-semibold leading-tight text-white">
+              <h2 className="truncate font-display text-sm font-bold leading-tight tracking-wide text-[#ECE2D0]">
                 {meta.serviceName}
               </h2>
-              <p className="mt-0.5 truncate text-[11px] text-slate-400">
+              <p className="mt-0.5 truncate text-[11px] text-[#9A9589]">
                 {catalog.name}
                 {node.label && node.label !== catalog.name ? ` · ${node.label}` : ''}
               </p>
@@ -266,43 +290,38 @@ export function NodeInspector({
             type="button"
             onClick={onClose}
             aria-label="Close Node Inspector"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900/70 text-slate-400 transition hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] border border-[#303440] bg-[#1C1F27] text-[#9A9589] transition-colors hover:border-[#ECE2D0] hover:text-[#ECE2D0] cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Tier Badge + Live Health Status Pill + Cost/Latency summary */}
+        {/* Sharp Solid Tier Tag + Status Tag + Cost/Latency summary */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {!isSource && (
             <span
-              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono-tech text-[10px] font-bold tracking-wider ${TIER_BADGE_STYLES[node.tier]}`}
+              className={`inline-flex items-center rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[10px] font-bold tracking-wider ${TIER_BADGE_STYLES[node.tier]}`}
             >
               T{node.tier}
             </span>
           )}
 
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider ${statusSpec.pillClass}`}
+            className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider ${statusSpec.tagClass}`}
           >
-            <span className="relative flex h-1.5 w-1.5">
-              {statusSpec.pulse && (
-                <span
-                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${statusSpec.dotClass}`}
-                />
-              )}
-              <span
-                className={`relative inline-flex h-1.5 w-1.5 rounded-full ${statusSpec.dotClass}`}
-              />
-            </span>
+            <span
+              className={`inline-block h-1.5 w-1.5 rounded-[1px] ${statusSpec.dotClass} ${
+                statusSpec.pulse ? 'animate-pulse' : ''
+              }`}
+            />
             {isRepairing
-              ? `Repairing ${Math.round(node.repairProgress * 100)}%`
+              ? `REPAIRING ${Math.round(node.repairProgress * 100)}%`
               : statusSpec.label}
           </span>
 
           {!isSource && (
-            <span className="ml-auto font-mono-tech text-[10.5px] text-slate-400 tabular-nums">
-              <span className="text-amber-300 font-semibold">
+            <span className="ml-auto font-mono-tech text-[10.5px] text-[#9A9589] tabular-nums">
+              <span className="font-bold text-[#F1AA1C]">
                 {formatHourlyCost(currentCostPerHour)}/hr
               </span>
               {meta.effectiveLatency > 0 && (
@@ -315,24 +334,24 @@ export function NodeInspector({
 
       {/* SCROLLABLE BODY */}
       <div className="flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3">
-        {/* LIVE METERS */}
+        {/* LIVE ANALOG SEGMENTED METERS */}
         <section aria-label="Live Node Telemetry" className="space-y-2.5">
           {/* Load Meter */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
-                <Gauge className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="flex items-center gap-1.5 font-mono-tech text-[10.5px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                <Gauge className="h-3.5 w-3.5 text-[#1FBAC4]" />
                 Load
                 {isOverloaded && (
-                  <span className="rounded bg-rose-500/25 px-1 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-rose-200 animate-pulse">
-                    Overload
+                  <span className="rounded-[2px] bg-[#DC3C32] px-1 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                    OVERLOAD
                   </span>
                 )}
               </span>
-              <span className="font-mono-tech text-[11px] font-semibold text-slate-100 tabular-nums">
+              <span className="font-mono-tech text-[11px] font-bold text-[#ECE2D0] tabular-nums">
                 {loadPctRaw}%
                 {!isSource && (
-                  <span className="font-normal text-slate-500">
+                  <span className="font-normal text-[#9A9589]">
                     {' '}
                     /{' '}
                     {isCapacityImpaired
@@ -342,46 +361,35 @@ export function NodeInspector({
                 )}
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900/95 ring-1 ring-slate-800/90">
-              <div
-                className={`h-full rounded-full bg-gradient-to-r transition-all duration-200 ${loadBarClass}`}
-                style={{ width: `${loadBarPct}%` }}
-              />
-            </div>
+            <SegmentedMeter percent={loadBarPct} fillHex={loadFillHex} />
           </div>
 
           {/* Health Meter */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
-                <HeartPulse className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="flex items-center gap-1.5 font-mono-tech text-[10.5px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                <HeartPulse className="h-3.5 w-3.5 text-[#4FB26B]" />
                 Health
               </span>
-              <span className="font-mono-tech text-[11px] font-semibold text-slate-100 tabular-nums">
+              <span className="font-mono-tech text-[11px] font-bold text-[#ECE2D0] tabular-nums">
                 {healthPct}%
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900/95 ring-1 ring-slate-800/90">
-              <div
-                className={`h-full rounded-full bg-gradient-to-r transition-all duration-200 ${healthBarClass}`}
-                style={{ width: `${healthPct}%` }}
-              />
-            </div>
+            <SegmentedMeter percent={healthPct} fillHex={healthFillHex} />
 
             {isRepairing && (
-              <div className="pt-0.5">
-                <div className="flex items-center justify-between font-mono-tech text-[9.5px] text-cyan-300">
+              <div className="pt-1">
+                <div className="flex items-center justify-between font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-[#1FBAC4]">
                   <span>Auto/Manual Repair Progress</span>
                   <span className="tabular-nums">
                     {Math.round(node.repairProgress * 100)}%
                   </span>
                 </div>
-                <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-900">
-                  <div
-                    className="h-full rounded-full bg-cyan-400 transition-all duration-150"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, Math.round(node.repairProgress * 100)))}%`,
-                    }}
+                <div className="mt-1">
+                  <SegmentedMeter
+                    percent={Math.round(node.repairProgress * 100)}
+                    fillHex="#1FBAC4"
+                    heightClass="h-1.5"
                   />
                 </div>
               </div>
@@ -391,57 +399,56 @@ export function NodeInspector({
           {/* Queue Depth Meter */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="flex items-center gap-1.5 font-medium text-slate-300">
-                <Layers className="h-3.5 w-3.5 text-indigo-400" />
+              <span className="flex items-center gap-1.5 font-mono-tech text-[10.5px] font-bold uppercase tracking-wider text-[#ECE2D0]">
+                <Layers className="h-3.5 w-3.5 text-[#28B8A8]" />
                 Queue Depth
               </span>
-              <span className="font-mono-tech text-[11px] font-semibold text-slate-100 tabular-nums">
+              <span className="font-mono-tech text-[11px] font-bold text-[#ECE2D0] tabular-nums">
                 {Math.round(node.queueDepth)}
-                <span className="font-normal text-slate-500">
+                <span className="font-normal text-[#9A9589]">
                   {' '}
                   / {catalog.maxQueue}
                 </span>
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-900/95 ring-1 ring-slate-800/90">
-              <div
-                className={`h-full rounded-full bg-gradient-to-r transition-all duration-200 ${queueBarClass}`}
-                style={{ width: `${queueBarPct}%` }}
-              />
-            </div>
+            <SegmentedMeter
+              percent={queueBarPct}
+              fillHex={queueFillHex}
+              heightClass="h-2"
+            />
           </div>
 
           {/* TELEMETRY COUNTERS */}
           <div className="grid grid-cols-3 gap-1.5 pt-1">
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 px-2.5 py-1.5">
-              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+            <div className="rounded-[3px] border border-[#303440] bg-[#1C1F27] px-2.5 py-1.5">
+              <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9A9589]">
                 Processed
               </div>
-              <div className="mt-0.5 font-mono-tech text-xs font-semibold text-emerald-300 tabular-nums">
+              <div className="mt-0.5 font-mono-tech text-xs font-bold text-[#4FB26B] tabular-nums">
                 {formatCompactCount(node.processedCount)}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 px-2.5 py-1.5">
-              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+            <div className="rounded-[3px] border border-[#303440] bg-[#1C1F27] px-2.5 py-1.5">
+              <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9A9589]">
                 Dropped
               </div>
               <div
-                className={`mt-0.5 font-mono-tech text-xs font-semibold tabular-nums ${
-                  node.droppedCount > 0 ? 'text-rose-400' : 'text-slate-300'
+                className={`mt-0.5 font-mono-tech text-xs font-bold tabular-nums ${
+                  node.droppedCount > 0 ? 'text-[#DC3C32]' : 'text-[#ECE2D0]'
                 }`}
               >
                 {formatCompactCount(node.droppedCount)}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 px-2.5 py-1.5">
-              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+            <div className="rounded-[3px] border border-[#303440] bg-[#1C1F27] px-2.5 py-1.5">
+              <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9A9589]">
                 Blocked
               </div>
               <div
-                className={`mt-0.5 font-mono-tech text-xs font-semibold tabular-nums ${
-                  node.blockedCount > 0 ? 'text-amber-300' : 'text-slate-300'
+                className={`mt-0.5 font-mono-tech text-xs font-bold tabular-nums ${
+                  node.blockedCount > 0 ? 'text-[#F1AA1C]' : 'text-[#ECE2D0]'
                 }`}
               >
                 {formatCompactCount(node.blockedCount)}
@@ -450,34 +457,34 @@ export function NodeInspector({
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 px-2.5 py-1.5">
+            <div className="rounded-[3px] border border-[#303440] bg-[#1C1F27] px-2.5 py-1.5">
               <div className="flex items-center justify-between">
-                <span className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+                <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9A9589]">
                   Cache Hit %
                 </span>
                 {totalCacheLookups > 0 && (
-                  <span className="font-mono-tech text-[9px] text-slate-500 tabular-nums">
+                  <span className="font-mono-tech text-[9px] text-[#9A9589] tabular-nums">
                     {formatCompactCount(node.cacheHits)}/
                     {formatCompactCount(totalCacheLookups)}
                   </span>
                 )}
               </div>
               <div
-                className={`mt-0.5 font-mono-tech text-xs font-semibold tabular-nums ${
-                  cacheHitPct !== null ? 'text-cyan-300' : 'text-slate-500'
+                className={`mt-0.5 font-mono-tech text-xs font-bold tabular-nums ${
+                  cacheHitPct !== null ? 'text-[#1FBAC4]' : 'text-[#9A9589]'
                 }`}
               >
                 {cacheHitPct !== null ? `${cacheHitPct}%` : '—'}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800/90 bg-slate-900/65 px-2.5 py-1.5">
-              <div className="font-mono-tech text-[9px] uppercase tracking-wider text-slate-400">
+            <div className="rounded-[3px] border border-[#303440] bg-[#1C1F27] px-2.5 py-1.5">
+              <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#9A9589]">
                 Chunks Split
               </div>
               <div
-                className={`mt-0.5 font-mono-tech text-xs font-semibold tabular-nums ${
-                  node.chunksCreated > 0 ? 'text-amber-300' : 'text-slate-300'
+                className={`mt-0.5 font-mono-tech text-xs font-bold tabular-nums ${
+                  node.chunksCreated > 0 ? 'text-[#E86A24]' : 'text-[#ECE2D0]'
                 }`}
               >
                 {formatCompactCount(node.chunksCreated)}
@@ -489,7 +496,7 @@ export function NodeInspector({
         {/* STAFF CLOUD NOTE CALLOUT */}
         <section
           aria-label="Staff Cloud Note"
-          className="relative overflow-hidden rounded-xl border border-cyan-500/30 bg-gradient-to-br from-cyan-950/35 via-slate-900/80 to-indigo-950/30 p-2.5"
+          className="relative overflow-hidden rounded-[3px] border border-[#303440] bg-[#1C1F27] p-2.5"
         >
           <div
             className="absolute inset-y-0 left-0 w-[3px]"
@@ -497,25 +504,25 @@ export function NodeInspector({
           />
           <div className="pl-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.13em] text-cyan-300">
+              <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.13em] text-[#F1AA1C]">
                 <Sparkles className="h-3 w-3" />
                 Staff Cloud Note
               </span>
               <span
-                className="rounded px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-wider"
+                className="rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider"
                 style={{
-                  backgroundColor: `${providerProfile.badgeColor}20`,
-                  color: providerProfile.badgeColor,
+                  backgroundColor: providerProfile.badgeColor,
+                  color: '#111216',
                 }}
               >
                 {providerProfile.name}
               </span>
             </div>
-            <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-200">
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#ECE2D0]">
               {meta.staffNote}
             </p>
-            <div className="mt-2 flex items-center gap-1.5 border-t border-slate-800/80 pt-1.5 text-[10px] text-indigo-300/90">
-              <BookOpen className="h-3 w-3 shrink-0" />
+            <div className="mt-2 flex items-center gap-1.5 border-t border-[#303440] pt-1.5 text-[10px] text-[#9A9589]">
+              <BookOpen className="h-3 w-3 shrink-0 text-[#1FBAC4]" />
               <span className="truncate font-mono-tech">
                 {catalog.ddiaConcept}
               </span>
@@ -527,11 +534,11 @@ export function NodeInspector({
         {hasTuningControls && (
           <section
             aria-label="DDIA Architecture Tuning Controls"
-            className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-900/55 p-2.5"
+            className="space-y-2.5 rounded-[3px] border border-[#303440] bg-[#1C1F27] p-2.5"
           >
             <div className="flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5 text-cyan-400" />
-              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+              <Sliders className="h-3.5 w-3.5 text-[#F1AA1C]" />
+              <h3 className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.14em] text-[#ECE2D0]">
                 DDIA Architecture Tuning
               </h3>
             </div>
@@ -541,24 +548,26 @@ export function NodeInspector({
                 {/* Storage Engine: B-Tree vs LSM-Tree */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-300">
+                    <span className="text-[11px] font-semibold text-[#ECE2D0]">
                       Storage Engine
                     </span>
-                    <span className="font-mono-tech text-[9.5px] uppercase text-cyan-300">
-                      {storageEngine === 'b-tree' ? 'Read-Optimized' : 'Write-Optimized'}
+                    <span className="font-mono-tech text-[9.5px] font-bold uppercase text-[#F1AA1C]">
+                      {storageEngine === 'b-tree'
+                        ? 'Read-Optimized'
+                        : 'Write-Optimized'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-950/90 p-1 ring-1 ring-slate-800">
+                  <div className="grid grid-cols-2 gap-1 rounded-[3px] border border-[#303440] bg-[#101216] p-1">
                     <button
                       type="button"
                       aria-pressed={storageEngine === 'b-tree'}
                       onClick={() =>
                         onUpdateConfig(node.id, { storageEngine: 'b-tree' })
                       }
-                      className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                      className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                         storageEngine === 'b-tree'
-                          ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                          : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          ? 'bg-[#ECE2D0] text-[#111216]'
+                          : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                       }`}
                     >
                       B-Tree
@@ -569,16 +578,16 @@ export function NodeInspector({
                       onClick={() =>
                         onUpdateConfig(node.id, { storageEngine: 'lsm-tree' })
                       }
-                      className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                      className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                         storageEngine === 'lsm-tree'
-                          ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                          : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          ? 'bg-[#F1AA1C] text-[#111216]'
+                          : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                       }`}
                     >
                       LSM-Tree
                     </button>
                   </div>
-                  <p className="text-[10.5px] leading-snug text-slate-400">
+                  <p className="text-[10.5px] leading-snug text-[#9A9589]">
                     {storageEngine === 'b-tree'
                       ? 'Predictable in-place page reads & strong transactional row locks.'
                       : 'Sequential append-only writes boost ingest throughput; background compaction adds read overhead.'}
@@ -586,26 +595,28 @@ export function NodeInspector({
                 </div>
 
                 {/* Replication Mode: Async vs Sync */}
-                <div className="space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                <div className="space-y-1.5 border-t border-[#303440] pt-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-300">
+                    <span className="text-[11px] font-semibold text-[#ECE2D0]">
                       Replication Mode
                     </span>
-                    <span className="font-mono-tech text-[9.5px] uppercase text-indigo-300">
-                      {replicationMode === 'sync' ? 'CP · RPO = 0' : 'AP · Low Latency'}
+                    <span className="font-mono-tech text-[9.5px] font-bold uppercase text-[#F1AA1C]">
+                      {replicationMode === 'sync'
+                        ? 'CP · RPO = 0'
+                        : 'AP · Low Latency'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-950/90 p-1 ring-1 ring-slate-800">
+                  <div className="grid grid-cols-2 gap-1 rounded-[3px] border border-[#303440] bg-[#101216] p-1">
                     <button
                       type="button"
                       aria-pressed={replicationMode === 'async'}
                       onClick={() =>
                         onUpdateConfig(node.id, { replicationMode: 'async' })
                       }
-                      className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                      className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                         replicationMode === 'async'
-                          ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                          : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          ? 'bg-[#ECE2D0] text-[#111216]'
+                          : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                       }`}
                     >
                       Async
@@ -616,16 +627,16 @@ export function NodeInspector({
                       onClick={() =>
                         onUpdateConfig(node.id, { replicationMode: 'sync' })
                       }
-                      className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                      className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                         replicationMode === 'sync'
-                          ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                          : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          ? 'bg-[#F1AA1C] text-[#111216]'
+                          : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                       }`}
                     >
                       Sync
                     </button>
                   </div>
-                  <p className="text-[10.5px] leading-snug text-slate-400">
+                  <p className="text-[10.5px] leading-snug text-[#9A9589]">
                     {replicationMode === 'async'
                       ? 'Low write latency; leader crashes can lose unshipped WAL transactions.'
                       : 'Follower acks every commit for zero-loss ACID payments at higher write latency.'}
@@ -637,24 +648,26 @@ export function NodeInspector({
             {node.kind === 'cache' && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-slate-300">
+                  <span className="text-[11px] font-semibold text-[#ECE2D0]">
                     Cache Strategy
                   </span>
-                  <span className="font-mono-tech text-[9.5px] uppercase text-emerald-300">
-                    {cacheStrategy === 'write-through' ? 'Consistent' : 'Lazy Fill'}
+                  <span className="font-mono-tech text-[9.5px] font-bold uppercase text-[#F1AA1C]">
+                    {cacheStrategy === 'write-through'
+                      ? 'Consistent'
+                      : 'Lazy Fill'}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-950/90 p-1 ring-1 ring-slate-800">
+                <div className="grid grid-cols-2 gap-1 rounded-[3px] border border-[#303440] bg-[#101216] p-1">
                   <button
                     type="button"
                     aria-pressed={cacheStrategy === 'cache-aside'}
                     onClick={() =>
                       onUpdateConfig(node.id, { cacheStrategy: 'cache-aside' })
                     }
-                    className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                    className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                       cacheStrategy === 'cache-aside'
-                        ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                        ? 'bg-[#ECE2D0] text-[#111216]'
+                        : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                     }`}
                   >
                     Cache-Aside
@@ -663,18 +676,20 @@ export function NodeInspector({
                     type="button"
                     aria-pressed={cacheStrategy === 'write-through'}
                     onClick={() =>
-                      onUpdateConfig(node.id, { cacheStrategy: 'write-through' })
+                      onUpdateConfig(node.id, {
+                        cacheStrategy: 'write-through',
+                      })
                     }
-                    className={`rounded-md px-2 py-1.5 font-mono-tech text-[11px] font-semibold transition-all ${
+                    className={`rounded-[2px] px-2 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wide transition-colors cursor-pointer ${
                       cacheStrategy === 'write-through'
-                        ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/70 shadow-[0_0_12px_rgba(34,211,238,0.25)]'
-                        : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                        ? 'bg-[#F1AA1C] text-[#111216]'
+                        : 'bg-transparent text-[#9A9589] hover:bg-[#1C1F27] hover:text-[#ECE2D0]'
                     }`}
                   >
                     Write-Through
                   </button>
                 </div>
-                <p className="text-[10.5px] leading-snug text-slate-400">
+                <p className="text-[10.5px] leading-snug text-[#9A9589]">
                   {cacheStrategy === 'cache-aside'
                     ? 'Populates keys on read miss; resilient to cache failures with cold-miss penalty.'
                     : 'Writes update cache and DB synchronously; keeps hot reads fresh at higher write cost.'}
@@ -684,17 +699,17 @@ export function NodeInspector({
           </section>
         )}
 
-        {/* ACTION BUTTONS */}
+        {/* HARDWARE ACTION BUTTONS */}
         <section aria-label="Node Actions" className="space-y-2 pt-0.5">
-          {/* Prominent Pulsing Emerald Repair Now CTA (also supports +30% manual boost while repairing) */}
+          {/* Prominent Solid Repair Now CTA (also supports +30% manual boost while repairing) */}
           {(needsRepair || isRepairing) && (
             <button
               type="button"
               onClick={() => onRepairNode(node.id)}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 font-display text-xs font-bold tracking-wide transition-all cursor-pointer ${
+              className={`flex w-full items-center justify-center gap-2 rounded-[3px] border px-3 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#111216] transition-colors active:translate-y-[1px] cursor-pointer ${
                 isRepairing
-                  ? 'border-emerald-400/65 bg-emerald-500/20 text-emerald-100 hover:border-emerald-300 hover:bg-emerald-500/30 active:scale-[0.99]'
-                  : 'animate-pulse border-emerald-400/90 bg-gradient-to-r from-emerald-500/35 via-teal-500/30 to-emerald-500/35 text-emerald-50 shadow-[0_0_24px_rgba(16,185,129,0.45)] hover:animate-none hover:from-emerald-500/45 hover:to-teal-400/45 active:scale-[0.99]'
+                  ? 'border-[#F1AA1C] bg-[#F1AA1C] hover:bg-[#F5BA3D]'
+                  : 'border-[#4FB26B] bg-[#4FB26B] hover:bg-[#5EC47B]'
               }`}
             >
               <Wrench
@@ -714,19 +729,19 @@ export function NodeInspector({
               onClick={() => {
                 if (nextTier !== null) onUpgradeNode(node.id);
               }}
-              className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-all ${
+              className={`flex w-full items-center justify-between gap-2 rounded-[3px] border px-3 py-2 text-left transition-colors ${
                 nextTier !== null
-                  ? 'border-indigo-400/55 bg-indigo-500/15 text-indigo-100 hover:border-cyan-400/75 hover:bg-indigo-500/25 hover:shadow-[0_0_16px_rgba(99,102,241,0.3)] active:scale-[0.99]'
-                  : 'cursor-not-allowed border-slate-800/90 bg-slate-900/50 text-slate-500'
+                  ? 'border-[#303440] bg-[#1C1F27] text-[#ECE2D0] hover:border-[#F1AA1C] hover:bg-[#222630] active:translate-y-[1px] cursor-pointer'
+                  : 'cursor-not-allowed border-[#262A35] bg-[#101216] text-[#6E6B64]'
               }`}
             >
               <div className="flex items-center gap-2">
                 <ArrowUpCircle
                   className={`h-4 w-4 shrink-0 ${
-                    nextTier !== null ? 'text-cyan-300' : 'text-slate-600'
+                    nextTier !== null ? 'text-[#F1AA1C]' : 'text-[#6E6B64]'
                   }`}
                 />
-                <span className="font-display text-xs font-semibold">
+                <span className="font-display text-xs font-bold uppercase tracking-wide">
                   {nextTier !== null
                     ? `Upgrade to T${nextTier}`
                     : 'Max Tier (T3)'}
@@ -734,15 +749,15 @@ export function NodeInspector({
               </div>
 
               {nextTier !== null ? (
-                <span className="font-mono-tech text-[10.5px] font-medium tabular-nums">
-                  <span className="text-emerald-300">+{capacityDelta} QPS</span>
-                  <span className="text-slate-500"> · </span>
-                  <span className="text-amber-300">
+                <span className="font-mono-tech text-[10.5px] font-bold tabular-nums">
+                  <span className="text-[#4FB26B]">+{capacityDelta} QPS</span>
+                  <span className="text-[#6E6B64]"> · </span>
+                  <span className="text-[#F1AA1C]">
                     +{formatHourlyCost(costDelta)}/hr
                   </span>
                 </span>
               ) : (
-                <span className="font-mono-tech text-[10px] text-slate-500 tabular-nums">
+                <span className="font-mono-tech text-[10px] text-[#6E6B64] tabular-nums">
                   {currentCapacityQps} QPS
                 </span>
               )}
@@ -754,10 +769,11 @@ export function NodeInspector({
             <button
               type="button"
               onClick={() => onStartConnect(node.id)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-500/45 bg-cyan-500/12 px-2.5 py-2 font-display text-xs font-semibold text-cyan-200 transition hover:border-cyan-400/80 hover:bg-cyan-500/22 hover:text-white hover:shadow-[0_0_14px_rgba(34,211,238,0.28)] active:scale-[0.98]"
+              title="Wire outgoing conduit from this node"
+              className="group flex items-center justify-center gap-1.5 rounded-[3px] border border-[#1FBAC4] bg-[#1C1F27] px-2.5 py-2 font-display text-xs font-bold uppercase tracking-wide text-[#ECE2D0] transition-colors hover:bg-[#1FBAC4] hover:text-[#111216] active:translate-y-[1px] cursor-pointer"
             >
-              <Cable className="h-3.5 w-3.5" />
-              Wire From Here
+              <Cable className="h-3.5 w-3.5 text-[#1FBAC4] transition-colors group-hover:text-[#111216]" />
+              Wire
             </button>
 
             <button
@@ -769,10 +785,10 @@ export function NodeInspector({
                   ? 'Locked mission node cannot be deleted'
                   : 'Remove node and connected conduits'
               }
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 font-display text-xs font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-[3px] border px-2.5 py-2 font-display text-xs font-bold uppercase tracking-wide transition-colors ${
                 node.locked
-                  ? 'cursor-not-allowed border-slate-800/90 bg-slate-900/45 text-slate-500'
-                  : 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:border-rose-400/75 hover:bg-rose-500/20 hover:text-rose-100 active:scale-[0.98]'
+                  ? 'cursor-not-allowed border-[#262A35] bg-[#101216] text-[#6E6B64]'
+                  : 'border-[#DC3C32] bg-[#1E1718] text-[#DC3C32] hover:bg-[#DC3C32] hover:text-[#ECE2D0] active:translate-y-[1px] cursor-pointer'
               }`}
             >
               {node.locked ? (
@@ -783,7 +799,7 @@ export function NodeInspector({
               ) : (
                 <>
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete Node
+                  Delete
                 </>
               )}
             </button>

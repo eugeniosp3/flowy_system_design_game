@@ -1139,19 +1139,19 @@ export function App() {
     if (!toast) return '';
     switch (toast.tone) {
       case 'success':
-        return 'border-emerald-400/50 bg-[#061c1a]/92 text-emerald-100 shadow-[0_12px_36px_rgba(16,185,129,0.25)]';
+        return 'border-l-[3px] border-l-[#4FB26B]';
       case 'danger':
-        return 'border-rose-500/60 bg-[#210913]/92 text-rose-100 shadow-[0_12px_36px_rgba(244,63,94,0.3)]';
+        return 'border-l-[3px] border-l-[#DC3C32]';
       case 'warning':
-        return 'border-amber-400/50 bg-[#1f1607]/92 text-amber-100 shadow-[0_12px_36px_rgba(245,158,11,0.22)]';
+        return 'border-l-[3px] border-l-[#F1AA1C]';
       case 'info':
       default:
-        return 'border-cyan-400/45 bg-[#071326]/92 text-cyan-100 shadow-[0_12px_36px_rgba(34,211,238,0.2)]';
+        return 'border-l-[3px] border-l-[#1FBAC4]';
     }
   })();
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#050811] text-slate-100">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#121317] text-[#ECE2D0]">
       {/* Top Telemetry Bar */}
       <TelemetryBar
         mission={currentMission}
@@ -1209,21 +1209,26 @@ export function App() {
           {l1Guide && tool.mode === 'select' && simState.running && (
             <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[min(336px,calc(100%-34rem))] -translate-x-1/2">
               {l1Guide.step === 'place' ? (
-                <div className="flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-[#071326]/92 px-3 py-1.5 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5),0_0_16px_rgba(34,211,238,0.16)]">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400 animate-pulse" />
-                  <span className="truncate font-mono-tech text-[10px] font-medium text-cyan-100">
-                    1/2 · Pick <strong className="text-cyan-300">App Server</strong> &amp; <strong className="text-cyan-300">SQL DB</strong> below
+                <div className="flex items-center gap-2 rounded-[3px] border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1.5 text-[#ECE2D0]">
+                  <span className="shrink-0 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wider text-[#111216]">
+                    1/2
+                  </span>
+                  <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
+                    Pick <strong className="font-semibold text-[#F1AA1C]">App Server</strong> &amp; <strong className="font-semibold text-[#F1AA1C]">SQL DB</strong> below
                   </span>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => setTool({ mode: 'connect', fromNodeId: null })}
-                  className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-emerald-400/55 bg-[#071d1d]/92 px-3 py-1.5 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5),0_0_18px_rgba(16,185,129,0.25)] transition hover:border-emerald-300 hover:bg-[#0a2726] cursor-pointer"
+                  className="pointer-events-auto flex items-center gap-2 rounded-[3px] border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1.5 text-[#ECE2D0] transition-colors hover:bg-[#1F222B] cursor-pointer"
                 >
-                  <Cable className="h-3 w-3 shrink-0 text-emerald-300" />
-                  <span className="truncate font-mono-tech text-[10px] font-medium text-emerald-100">
-                    2/2 · Click <strong className="text-emerald-300">Wire (W)</strong>: INET → APP → SQL
+                  <span className="flex shrink-0 items-center gap-1 rounded-[2px] bg-[#F1AA1C] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wider text-[#111216]">
+                    <Cable className="h-2.5 w-2.5 shrink-0" />
+                    2/2
+                  </span>
+                  <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
+                    Click <strong className="font-semibold text-[#F1AA1C]">Wire (W)</strong>: INET → APP → SQL
                   </span>
                 </button>
               )}
@@ -1236,16 +1241,16 @@ export function App() {
               type="button"
               onClick={() => setDebriefOpen(true)}
               title="Open Staff System Design Interview Debrief & Capacity Estimator"
-              className={`group flex h-[38px] items-center gap-1.5 rounded-xl border px-2.5 backdrop-blur-md transition-all cursor-pointer ${
+              className={`group flex h-[38px] items-center gap-1.5 rounded-[3px] border bg-[#17191F] px-2.5 text-[#ECE2D0] transition-colors hover:bg-[#1F222B] hover:border-[#F1AA1C] cursor-pointer ${
                 simState.missionComplete
-                  ? 'border-emerald-400/65 bg-emerald-950/88 text-emerald-100 shadow-[0_10px_28px_rgba(0,0,0,0.55),0_0_20px_rgba(16,185,129,0.3)] hover:border-emerald-300 hover:bg-emerald-900/90'
-                  : 'border-slate-700/65 bg-[#070d1d]/86 text-slate-200 shadow-[0_10px_28px_rgba(0,0,0,0.55)] hover:border-cyan-400/50 hover:bg-[#0a142a]/92 hover:text-cyan-100'
+                  ? 'border-[#4FB26B]'
+                  : 'border-[#303440]'
               }`}
             >
               {simState.missionComplete ? (
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#4FB26B]" />
               ) : (
-                <ClipboardList className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                <ClipboardList className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
               )}
               <span className="font-display text-[11px] font-semibold tracking-wide whitespace-nowrap">
                 Staff Debrief
@@ -1259,28 +1264,28 @@ export function App() {
               <div
                 role="status"
                 aria-live="polite"
-                className={`pointer-events-auto flex items-center gap-2 rounded-full border px-3.5 py-1.5 backdrop-blur-xl transition-all ${toastToneStyle}`}
+                className={`pointer-events-auto flex items-center gap-2 rounded-[3px] border border-[#303440] bg-[#17191F] px-3 py-1.5 text-[#ECE2D0] transition-colors ${toastToneStyle}`}
               >
                 {toast.tone === 'success' && (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#4FB26B]" />
                 )}
                 {toast.tone === 'danger' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#DC3C32]" />
                 )}
                 {toast.tone === 'warning' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
                 )}
                 {toast.tone === 'info' && (
-                  <Info className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+                  <Info className="h-3.5 w-3.5 shrink-0 text-[#1FBAC4]" />
                 )}
-                <span className="whitespace-nowrap font-mono-tech text-[11px] font-medium tracking-wide">
+                <span className="whitespace-nowrap font-mono-tech text-[11px] font-medium tracking-wide text-[#ECE2D0]">
                   {toast.text}
                 </span>
                 <button
                   type="button"
                   onClick={dismissToast}
                   aria-label="Dismiss notification"
-                  className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full text-slate-300/70 transition hover:bg-white/10 hover:text-white cursor-pointer"
+                  className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[2px] text-[#ECE2D0]/60 transition-colors hover:bg-[#1F222B] hover:text-[#ECE2D0] cursor-pointer"
                 >
                   <X className="h-3 w-3" />
                 </button>
