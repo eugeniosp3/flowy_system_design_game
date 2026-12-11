@@ -146,6 +146,7 @@ function getDefaultNodeConfig(kind: NodeKind): NodeConfig {
         storageEngine: 'lsm-tree',
         shardCount: 4,
         replicationMode: 'async',
+        shardMode: 'consistent-hash',
       };
     case 'cache':
       return {
@@ -154,6 +155,23 @@ function getDefaultNodeConfig(kind: NodeKind): NodeConfig {
     case 'chunker':
       return {
         chunkFactor: 4,
+        chunkMode: 'multipart-tus',
+      };
+    case 'load_balancer':
+      return {
+        lbMode: 'l7-application',
+      };
+    case 'queue':
+      return {
+        queueMode: 'task-queue',
+      };
+    case 'gateway':
+      return {
+        gatewayMode: 'token-bucket',
+      };
+    case 'app_server':
+      return {
+        computeMode: 'containers',
       };
     default:
       return {};
@@ -176,7 +194,20 @@ export function getNodeHourlyCost(
     shardMult = 1 + Math.min(0.6, (node.config.shardCount - 4) * 0.04);
   }
 
-  return catalog.costPerHour * TIER_COST_MULT[node.tier] * cloudMult * shardMult;
+  let variantCostMult = 1.0;
+  if (node.kind === 'load_balancer' && node.config.lbMode === 'l4-network') {
+    variantCostMult = 0.9;
+  } else if (node.kind === 'app_server' && node.config.computeMode === 'serverless') {
+    variantCostMult = 0.9;
+  }
+
+  return (
+    catalog.costPerHour *
+    TIER_COST_MULT[node.tier] *
+    cloudMult *
+    shardMult *
+    variantCostMult
+  );
 }
 
 export function getNodeEffectiveCapacity(node: CityNode): number {
@@ -185,6 +216,16 @@ export function getNodeEffectiveCapacity(node: CityNode): number {
   if (node.status === 'down') return 0;
 
   let cap = catalog.baseCapacityQps * TIER_CAPACITY_MULT[node.tier];
+
+  if (node.kind === 'load_balancer' && node.config.lbMode === 'l4-network') {
+    cap *= 1.55;
+  } else if (node.kind === 'queue' && node.config.queueMode === 'event-log') {
+    cap *= 1.3;
+  } else if (node.kind === 'app_server' && node.config.computeMode === 'serverless') {
+    cap *= 1.12;
+  } else if (node.kind === 'chunker' && node.config.chunkMode === 'gop-video') {
+    cap *= 1.2;
+  }
 
   if (node.kind === 'sharded_db' && node.config.shardCount) {
     const shards = clamp(node.config.shardCount, 2, 16);
@@ -204,9 +245,9 @@ export function getNodeEffectiveCapacity(node: CityNode): number {
   return Math.max(0, cap);
 }
 
-function getNodeBaseLatencyMs(
+export function getNodeEffectiveLatency(
   node: CityNode,
-  cloudProvider: CloudProviderId
+  cloudProvider: CloudProviderId = 'generic'
 ): number {
   const catalog = NODE_CATALOG[node.kind];
   if (catalog.isSource || node.kind === 'monitor') return 0;
@@ -215,8 +256,25 @@ function getNodeBaseLatencyMs(
   const service = provider?.services[node.kind];
   const bonus = service ? service.latencyBonusMs : 0;
 
-  const raw = catalog.baseLatencyMs * TIER_LATENCY_MULT[node.tier] + bonus;
+  let raw = catalog.baseLatencyMs * TIER_LATENCY_MULT[node.tier] + bonus;
+
+  if (node.kind === 'load_balancer' && node.config.lbMode === 'l4-network') {
+    raw -= 3;
+  } else if (node.kind === 'queue' && node.config.queueMode === 'event-log') {
+    raw += 2;
+  } else if (node.kind === 'gateway' && node.config.gatewayMode === 'sliding-window') {
+    raw += 2;
+  }
+
   return Math.max(1, raw);
+}
+
+export function getNodeMaxQueue(node: CityNode): number {
+  const baseMax = NODE_CATALOG[node.kind].maxQueue;
+  if (node.kind === 'queue' && node.config.queueMode === 'event-log') {
+    return Math.round(baseMax * 1.4);
+  }
+  return baseMax;
 }
 
 function getCacheHitRate(node: CityNode, loadRatio: number): number {
@@ -960,9 +1018,11 @@ function canReachAny(
 
 interface RouteFlags {
   passedGateway: boolean;
+  passedSlidingWindowGateway?: boolean;
   mitigatedHotKey: boolean;
   passedWsGateway: boolean;
   fromChunker: boolean;
+  gopChunked?: boolean;
   transcoded: boolean;
   /** Used to avoid pinging immediately back to predecessor */
   prevNodeId: string | null;
@@ -1614,9 +1674,11 @@ interface FlowBundle {
   maxPathLoad: number;
   payloadKb: number;
   passedGateway: boolean;
+  passedSlidingWindowGateway: boolean;
   mitigatedHotKey: boolean;
   passedWsGateway: boolean;
   fromChunker: boolean;
+  gopChunked: boolean;
   transcoded: boolean;
   isCacheAsideHit: boolean;
   isCdnParallelHit: boolean;
@@ -1657,6 +1719,7 @@ interface FlowSolveResult {
   paymentsIncomingQps: number;
   paymentsDroppedQps: number;
   paymentsPassedGatewayQps: number;
+  paymentsPassedSlidingGatewayQps: number;
   writesIncomingQps: number;
   writesDroppedQps: number;
   totalCacheHitQps: number;
@@ -1691,8 +1754,10 @@ function getCapacityWeightForPacket(
 
   switch (node.kind) {
     case 'gateway':
-      // WAF drops attacks cheaply at the edge
-      if (packetKind === 'attack') return 0.42;
+      // WAF drops attacks cheaply at the edge; sliding-window adds +15% strict rate-limit efficiency
+      if (packetKind === 'attack') {
+        return node.config.gatewayMode === 'sliding-window' ? 0.42 / 1.15 : 0.42;
+      }
       if (packetKind === 'freight_truck') return 0.9;
       return 1.0;
 
@@ -1708,6 +1773,7 @@ function getCapacityWeightForPacket(
     case 'load_balancer':
       if (packetKind === 'attack') return 1.5;
       if (packetKind === 'freight_truck') return 1.05;
+      if (packetKind === 'realtime' && node.config.lbMode === 'l4-network') return 0.8;
       return 1.0;
 
     case 'app_server': {
@@ -1749,7 +1815,7 @@ function getCapacityWeightForPacket(
         }
         if (packetKind === 'payment' && bundle.passedGateway) {
           // Gateway idempotency deduplication & pre-validation reduces primary lock contention
-          w *= 0.82;
+          w *= bundle.passedSlidingWindowGateway ? 0.82 / 1.15 : 0.82;
         }
       }
       return w;
@@ -1762,6 +1828,13 @@ function getCapacityWeightForPacket(
       if (packetKind === 'celebrity' && !bundle.mitigatedHotKey) return 3.0; // Hot-partition skew!
       if (packetKind === 'write' && node.config.storageEngine === 'lsm-tree') {
         w *= 1 / 1.25;
+      }
+      if (
+        (packetKind === 'write' || packetKind === 'payment') &&
+        node.config.shardMode === 'key-range'
+      ) {
+        // -10% write capacity due to hot-range skew risk
+        w *= 1 / 0.9;
       }
       return w;
     }
@@ -1778,7 +1851,9 @@ function getCapacityWeightForPacket(
       return 1.0;
 
     case 'transcoder':
-      if (packetKind === 'chunk') return 1.15;
+      if (packetKind === 'chunk') {
+        return bundle.gopChunked ? 0.92 : 1.15;
+      }
       return 1.0;
 
     case 'queue':
@@ -1815,7 +1890,7 @@ function getNodeHopLatencyMs(
   loadRatio: number,
   hasRegionBrownout: boolean
 ): { hopLatencyMs: number; extraTailPenaltyMs: number } {
-  const base = getNodeBaseLatencyMs(node, cloudProvider);
+  const base = getNodeEffectiveLatency(node, cloudProvider);
   let hop = base;
   let tail = 0;
 
@@ -1837,6 +1912,22 @@ function getNodeHopLatencyMs(
     ) {
       hop += 12; // +12ms synchronous replication commit RTT
     }
+  }
+
+  if (
+    node.kind === 'sharded_db' &&
+    node.config.shardMode === 'key-range' &&
+    (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity')
+  ) {
+    hop = Math.max(1, hop - 3); // Fast ordered range scans (-3ms read latency)
+  }
+
+  if (node.kind === 'app_server' && node.config.computeMode === 'serverless') {
+    tail += 5; // +5ms cold-start tail latency
+  }
+
+  if (node.kind === 'transcoder' && bundle.packetKind === 'chunk' && bundle.gopChunked) {
+    hop = Math.max(1, hop * 0.85); // Faster GOP-aligned parallel transcoding
   }
 
   if (node.kind === 'cache' && node.config.cacheStrategy === 'write-through') {
@@ -1941,9 +2032,11 @@ function buildSourceBundles(
         maxPathLoad: 0,
         payloadKb: spec.payloadKb,
         passedGateway: false,
+        passedSlidingWindowGateway: false,
         mitigatedHotKey: false,
         passedWsGateway: false,
         fromChunker: false,
+        gopChunked: false,
         transcoded: false,
         isCacheAsideHit: false,
         isCdnParallelHit: false,
@@ -2009,7 +2102,7 @@ function solveTrafficFlow(
       weightedDemandQps: 0,
       loadRatio: 0,
       acceptRatio: n.status === 'down' ? 0 : 1,
-      effectiveLatencyMs: getNodeBaseLatencyMs(n, cloudProvider),
+      effectiveLatencyMs: getNodeEffectiveLatency(n, cloudProvider),
       processedQps: 0,
       droppedQps: 0,
       blockedQps: 0,
@@ -2041,6 +2134,7 @@ function solveTrafficFlow(
     leakedAttackQps: number;
     paymentsDroppedQps: number;
     paymentsPassedGatewayQps: number;
+    paymentsPassedSlidingGatewayQps: number;
     writesDroppedQps: number;
     totalCacheHitQps: number;
     totalCacheMissQps: number;
@@ -2056,6 +2150,7 @@ function solveTrafficFlow(
     let leakedAttackQps = 0;
     let paymentsDroppedQps = 0;
     let paymentsPassedGatewayQps = 0;
+    let paymentsPassedSlidingGatewayQps = 0;
     let writesDroppedQps = 0;
     let totalCacheHitQps = 0;
     let totalCacheMissQps = 0;
@@ -2072,13 +2167,17 @@ function solveTrafficFlow(
       maxPathLoad: number,
       payloadKb: number,
       packetKind: PacketKind,
-      passedGateway: boolean
+      passedGateway: boolean,
+      passedSlidingWindowGateway = false
     ) => {
       if (pass !== 'actual' || qps <= 0) return;
       deliveredQps += qps;
       throughputMbps += (qps * payloadKb * 8) / 1000;
       if (packetKind === 'payment' && passedGateway) {
         paymentsPassedGatewayQps += qps;
+        if (passedSlidingWindowGateway) {
+          paymentsPassedSlidingGatewayQps += qps;
+        }
       }
       const tailMult = 1.12 + Math.max(0, maxPathLoad - 0.65) * 0.9;
       latencyBuckets.push({ weight: qps * 0.85, latencyMs });
@@ -2178,14 +2277,23 @@ function solveTrafficFlow(
         const nextTail = b.tailPenaltyMs + extraTailPenaltyMs;
         const nextMaxLoad = Math.max(b.maxPathLoad, nodeLoad);
 
-        const nextFlags: RouteFlags = {
+        const nextFlags: RouteFlags & {
+          passedSlidingWindowGateway: boolean;
+          gopChunked: boolean;
+        } = {
           passedGateway: b.passedGateway || node.kind === 'gateway',
+          passedSlidingWindowGateway:
+            b.passedSlidingWindowGateway ||
+            (node.kind === 'gateway' && node.config.gatewayMode === 'sliding-window'),
           mitigatedHotKey:
             b.mitigatedHotKey ||
             node.kind === 'fanout_worker' ||
             node.kind === 'cache',
           passedWsGateway: b.passedWsGateway || node.kind === 'ws_gateway',
           fromChunker: b.fromChunker || node.kind === 'chunker',
+          gopChunked:
+            b.gopChunked ||
+            (node.kind === 'chunker' && node.config.chunkMode === 'gop-video'),
           transcoded: b.transcoded || node.kind === 'transcoder',
           prevNodeId: node.id,
         };
@@ -2846,7 +2954,8 @@ function solveTrafficFlow(
             nextMaxLoad,
             b.payloadKb,
             b.packetKind,
-            nextFlags.passedGateway
+            nextFlags.passedGateway,
+            nextFlags.passedSlidingWindowGateway
           );
 
           // Animate WAL replication (sql_db -> read_replica) and CDC/outbox (db -> queue) edges
@@ -3073,6 +3182,7 @@ function solveTrafficFlow(
       leakedAttackQps,
       paymentsDroppedQps,
       paymentsPassedGatewayQps,
+      paymentsPassedSlidingGatewayQps,
       writesDroppedQps,
       totalCacheHitQps,
       totalCacheMissQps,
@@ -3125,21 +3235,23 @@ function solveTrafficFlow(
     st.writeLoadRatio = clamp((demandWriteQps.get(n.id) ?? 0) / effCap, 0, 2.0);
     loadHints.set(n.id, st.loadRatio);
 
+    const maxQueue = getNodeMaxQueue(n);
     if (rawLoad <= 1.0) {
       st.acceptRatio = 1.0;
       // Drain existing queue depth smoothly
       const drainRate = Math.max(15, (effCap - st.weightedDemandQps) * 0.8);
       st.nextQueueDepth = Math.max(0, n.queueDepth - drainRate * dt);
-    } else if (n.kind === 'queue' && n.queueDepth < catalog.maxQueue) {
+    } else if (n.kind === 'queue' && n.queueDepth < maxQueue) {
       // Message Queue absorbs temporary spikes up to maxQueue!
       const overflowQps = st.weightedDemandQps - effCap;
-      const room = Math.max(0, catalog.maxQueue - n.queueDepth);
-      const absorbedQps = Math.min(overflowQps, effCap * 0.35, room / Math.max(dt, 0.016));
-      st.nextQueueDepth = Math.min(catalog.maxQueue, n.queueDepth + absorbedQps * dt);
+      const room = Math.max(0, maxQueue - n.queueDepth);
+      const absorbMult = n.config.queueMode === 'event-log' ? 0.45 : 0.35;
+      const absorbedQps = Math.min(overflowQps, effCap * absorbMult, room / Math.max(dt, 0.016));
+      st.nextQueueDepth = Math.min(maxQueue, n.queueDepth + absorbedQps * dt);
       st.acceptRatio = clamp((effCap + absorbedQps) / st.weightedDemandQps, 0.05, 1.0);
     } else {
       const overflowQps = st.weightedDemandQps - effCap;
-      st.nextQueueDepth = Math.min(catalog.maxQueue, n.queueDepth + overflowQps * dt * 0.45);
+      st.nextQueueDepth = Math.min(maxQueue, n.queueDepth + overflowQps * dt * 0.45);
       st.acceptRatio = clamp(1 / rawLoad, 0.02, 1.0);
     }
   }
@@ -3187,6 +3299,7 @@ function solveTrafficFlow(
     paymentsIncomingQps: mix.payment,
     paymentsDroppedQps: actual.paymentsDroppedQps,
     paymentsPassedGatewayQps: actual.paymentsPassedGatewayQps,
+    paymentsPassedSlidingGatewayQps: actual.paymentsPassedSlidingGatewayQps,
     writesIncomingQps: mix.write,
     writesDroppedQps: actual.writesDroppedQps,
     totalCacheHitQps: actual.totalCacheHitQps,
@@ -3937,18 +4050,30 @@ function computeTelemetrySnapshot(
     activeReplicas.length > 0 ||
     nodes.some((n) => n.kind === 'sharded_db' && n.status !== 'down');
   const hasQueue = nodes.some((n) => n.kind === 'queue' && n.status !== 'down');
+  const hasSlidingWindowGateway = nodes.some(
+    (n) =>
+      n.kind === 'gateway' &&
+      n.status !== 'down' &&
+      n.config.gatewayMode === 'sliding-window'
+  );
 
   let rawDurability = activeDataNodes.length > 0 ? 98.2 : 55.0;
   if (hasSyncSql) rawDurability += 1.5; // Exact +1.5% durability bonus from prompt!
   if (hasDurableReplicaOrShard) rawDurability += 0.5;
   if (hasQueue) rawDurability += 0.25;
+  if (hasSlidingWindowGateway) rawDurability += 0.15;
   if (flow.paymentsIncomingQps > 0 && flow.paymentsPassedGatewayQps > 0) {
     const idempRatio = clamp(
       flow.paymentsPassedGatewayQps / flow.paymentsIncomingQps,
       0,
       1
     );
-    rawDurability += idempRatio * 0.45;
+    const slidingRatio = clamp(
+      flow.paymentsPassedSlidingGatewayQps / flow.paymentsIncomingQps,
+      0,
+      1
+    );
+    rawDurability += idempRatio * 0.45 * (1 + 0.15 * slidingRatio);
   }
 
   if (flow.writesIncomingQps > 0) {

@@ -1,7 +1,11 @@
 /**
- * STRATA Generative Web Audio Synth
- * Minimal, warm, Mini Metro / Mini Motorways-inspired pentatonic audio engine.
- * Zero external audio assets; gracefully no-ops in SSR, Node, and headless browsers.
+ * STRATA Chill Tactile Web Audio Engine
+ * Hybrid sample + generative audio engine built for warm, low-latency feedback:
+ *  - Primary voice: CC0 1.0 Public Domain Kenney.nl "Interface Sounds" (`public/sfx/*.wav`),
+ *    lazy-loaded and decoded into Web Audio `AudioBuffer`s on first user interaction.
+ *  - Graceful fallback: warm D Major pentatonic Web Audio synth if a sample has not
+ *    finished decoding yet, fails to fetch, or runs in constrained/headless environments.
+ *  - Gracefully no-ops in SSR, Node, and test environments without throwing.
  */
 
 export interface SoundEngine {
@@ -14,11 +18,30 @@ export interface SoundEngine {
   playRepair: () => void;
   playFault: () => void;
   playMissionComplete: () => void;
+  playToggle: () => void;
 }
+
+type SoundId =
+  | 'place'
+  | 'connect'
+  | 'delete'
+  | 'split'
+  | 'repair'
+  | 'fault'
+  | 'complete'
+  | 'toggle';
 
 interface AudioContextHost {
   AudioContext?: typeof AudioContext;
   webkitAudioContext?: typeof AudioContext;
+}
+
+interface SamplePlayOptions {
+  gain: number;
+  baseRate?: number;
+  /** Organic fractional pitch/speed spread (e.g. 0.04 => ±4%) */
+  rateJitter?: number;
+  delaySec?: number;
 }
 
 interface ToneOptions {
@@ -34,7 +57,31 @@ interface ToneOptions {
   detuneCents?: number;
 }
 
-// D Major Pentatonic palette — warm, luminous, architectural
+// CC0 Public Domain Kenney.nl Interface Sounds (see public/sfx/LICENSE-CC0.txt)
+const SFX_PATHS: Readonly<Record<SoundId, string>> = {
+  place: './sfx/place.wav',
+  connect: './sfx/connect.wav',
+  delete: './sfx/delete.wav',
+  split: './sfx/split.wav',
+  repair: './sfx/repair.wav',
+  fault: './sfx/fault.wav',
+  complete: './sfx/complete.wav',
+  toggle: './sfx/toggle.wav',
+};
+
+// Tasteful per-event sample scaling & subtle ±3–5% organic pitch/speed micro-variation
+const SFX_PLAY_CONFIG: Readonly<Record<SoundId, SamplePlayOptions>> = {
+  place: { gain: 0.42, rateJitter: 0.045 },
+  connect: { gain: 0.38, rateJitter: 0.04 },
+  delete: { gain: 0.30, rateJitter: 0.035 },
+  split: { gain: 0.18, rateJitter: 0.05 },
+  repair: { gain: 0.45, rateJitter: 0.03 },
+  fault: { gain: 0.34, rateJitter: 0.03 },
+  complete: { gain: 0.55, rateJitter: 0 },
+  toggle: { gain: 0.28, rateJitter: 0.035 },
+};
+
+// D Major Pentatonic palette — warm, luminous, architectural (fallback synth + harmonic tails)
 const PLACE_MELODY_HZ: readonly number[] = [
   293.66, // D4
   329.63, // E4
@@ -75,7 +122,9 @@ const MISSION_COMPLETE_ARPEGGIO_HZ: readonly number[] = [
   587.33, // D5
 ];
 
-const MASTER_GAIN_LEVEL = 0.34;
+const MASTER_GAIN_LEVEL = 0.26;
+const MASTER_FILTER_CUTOFF_HZ = 4800;
+const MASTER_FILTER_Q = 0.65;
 const MIN_EXP_GAIN = 0.0001;
 
 // Rate-limit windows (milliseconds) to keep audio serene even at 4x speed
@@ -86,6 +135,7 @@ const SPLIT_COOLDOWN_MS = 185;
 const REPAIR_COOLDOWN_MS = 160;
 const FAULT_COOLDOWN_MS = 380;
 const MISSION_COMPLETE_COOLDOWN_MS = 600;
+const TOGGLE_COOLDOWN_MS = 55;
 
 function nowMs(): number {
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
@@ -94,11 +144,42 @@ function nowMs(): number {
   return Date.now();
 }
 
+function decodeAudioBuffer(ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    let settled = false;
+    const onSuccess = (buffer: AudioBuffer) => {
+      if (!settled) {
+        settled = true;
+        resolve(buffer);
+      }
+    };
+    const onError = (err: unknown) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    };
+
+    try {
+      const maybePromise = ctx.decodeAudioData(data, onSuccess, onError);
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(onSuccess, onError);
+      }
+    } catch (err) {
+      onError(err);
+    }
+  });
+}
+
 function createSoundEngine(): SoundEngine {
   let enabled = true;
   let audioCtx: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let masterFilter: BiquadFilterNode | null = null;
+
+  const sampleBuffers = new Map<SoundId, AudioBuffer>();
+  let preloadStarted = false;
+  let detachWarmupListeners: (() => void) | null = null;
 
   let placeStep = 0;
   let connectStep = 0;
@@ -111,6 +192,42 @@ function createSoundEngine(): SoundEngine {
   let lastRepairMs = -Infinity;
   let lastFaultMs = -Infinity;
   let lastCompleteMs = -Infinity;
+  let lastToggleMs = -Infinity;
+
+  function preloadSamples(ctx: AudioContext): void {
+    if (preloadStarted) {
+      return;
+    }
+    if (typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') {
+      return;
+    }
+    preloadStarted = true;
+
+    const entries = Object.entries(SFX_PATHS) as [SoundId, string][];
+    for (const [id, url] of entries) {
+      if (sampleBuffers.has(id)) {
+        continue;
+      }
+      void (async () => {
+        try {
+          const response = await fetch(url);
+          if (!response || !response.ok) {
+            return;
+          }
+          const arrayBuffer = await response.arrayBuffer();
+          if (ctx.state === 'closed') {
+            return;
+          }
+          const decoded = await decodeAudioBuffer(ctx, arrayBuffer);
+          if (decoded && decoded.length > 0) {
+            sampleBuffers.set(id, decoded);
+          }
+        } catch {
+          // Silently retain warm pentatonic synth fallback for this sound
+        }
+      })();
+    }
+  }
 
   function ensureContext(): { ctx: AudioContext; destination: AudioNode } | null {
     if (!enabled) {
@@ -134,8 +251,8 @@ function createSoundEngine(): SoundEngine {
 
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(4800, ctx.currentTime);
-        filter.Q.setValueAtTime(0.65, ctx.currentTime);
+        filter.frequency.setValueAtTime(MASTER_FILTER_CUTOFF_HZ, ctx.currentTime);
+        filter.Q.setValueAtTime(MASTER_FILTER_Q, ctx.currentTime);
 
         filter.connect(gain);
         gain.connect(ctx.destination);
@@ -149,6 +266,7 @@ function createSoundEngine(): SoundEngine {
         audioCtx = null;
         masterGain = null;
         masterFilter = null;
+        preloadStarted = false;
         return null;
       }
 
@@ -160,9 +278,95 @@ function createSoundEngine(): SoundEngine {
         return null;
       }
 
+      detachWarmupListeners?.();
+      detachWarmupListeners = null;
+      preloadSamples(audioCtx);
       return { ctx: audioCtx, destination: masterFilter };
     } catch {
       return null;
+    }
+  }
+
+  function attachFirstInteractionWarmup(): void {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.addEventListener !== 'function' ||
+      typeof window.removeEventListener !== 'function'
+    ) {
+      return;
+    }
+
+    const cleanup = () => {
+      try {
+        window.removeEventListener('pointerdown', handleFirstGesture);
+        window.removeEventListener('keydown', handleFirstGesture);
+      } catch {
+        // Ignore teardown errors
+      }
+    };
+
+    const handleFirstGesture = () => {
+      if (!enabled) {
+        return;
+      }
+      ensureContext();
+    };
+
+    try {
+      window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstGesture, { passive: true });
+      detachWarmupListeners = cleanup;
+    } catch {
+      // Ignore listener attachment errors in restricted environments
+    }
+  }
+
+  attachFirstInteractionWarmup();
+
+  function playSample(
+    ctx: AudioContext,
+    destination: AudioNode,
+    id: SoundId,
+    options: SamplePlayOptions,
+  ): boolean {
+    const buffer = sampleBuffers.get(id);
+    if (!buffer) {
+      return false;
+    }
+
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const baseRate = options.baseRate ?? 1;
+      const jitter = options.rateJitter ?? 0;
+      const variation = jitter > 0 ? (Math.random() * 2 - 1) * jitter : 0;
+      const startTime = ctx.currentTime + (options.delaySec ?? 0.002);
+
+      source.playbackRate.setValueAtTime(
+        Math.max(0.5, baseRate * (1 + variation)),
+        startTime,
+      );
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.setValueAtTime(Math.max(0, options.gain), startTime);
+
+      source.connect(voiceGain);
+      voiceGain.connect(destination);
+
+      source.onended = () => {
+        try {
+          source.disconnect();
+          voiceGain.disconnect();
+        } catch {
+          // Ignore teardown errors on closed contexts
+        }
+      };
+
+      source.start(startTime);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -272,6 +476,10 @@ function createSoundEngine(): SoundEngine {
     }
     lastPlaceMs = tMs;
 
+    if (playSample(audio.ctx, audio.destination, 'place', SFX_PLAY_CONFIG.place)) {
+      return;
+    }
+
     const freq = PLACE_MELODY_HZ[placeStep % PLACE_MELODY_HZ.length];
     placeStep += 1;
 
@@ -310,6 +518,10 @@ function createSoundEngine(): SoundEngine {
     }
     lastConnectMs = tMs;
 
+    if (playSample(audio.ctx, audio.destination, 'connect', SFX_PLAY_CONFIG.connect)) {
+      return;
+    }
+
     const [rootHz, upperHz] = CONNECT_INTERVALS_HZ[connectStep % CONNECT_INTERVALS_HZ.length];
     connectStep += 1;
 
@@ -347,6 +559,10 @@ function createSoundEngine(): SoundEngine {
     }
     lastDeleteMs = tMs;
 
+    if (playSample(audio.ctx, audio.destination, 'delete', SFX_PLAY_CONFIG.delete)) {
+      return;
+    }
+
     const t = audio.ctx.currentTime + 0.003;
     // Subtle muted descending low pluck
     scheduleTone(audio.ctx, audio.destination, {
@@ -382,6 +598,10 @@ function createSoundEngine(): SoundEngine {
       return;
     }
     lastSplitMs = tMs;
+
+    if (playSample(audio.ctx, audio.destination, 'split', SFX_PLAY_CONFIG.split)) {
+      return;
+    }
 
     const freq = SPLIT_CRYSTAL_HZ[splitStep % SPLIT_CRYSTAL_HZ.length];
     splitStep += 1;
@@ -419,6 +639,10 @@ function createSoundEngine(): SoundEngine {
       return;
     }
     lastRepairMs = tMs;
+
+    if (playSample(audio.ctx, audio.destination, 'repair', SFX_PLAY_CONFIG.repair)) {
+      return;
+    }
 
     const t = audio.ctx.currentTime + 0.004;
     // Warm ascending emerald triad (G4 -> B4 -> D5)
@@ -458,6 +682,10 @@ function createSoundEngine(): SoundEngine {
     }
     lastFaultMs = tMs;
 
+    if (playSample(audio.ctx, audio.destination, 'fault', SFX_PLAY_CONFIG.fault)) {
+      return;
+    }
+
     const t = audio.ctx.currentTime + 0.005;
     // Low muted bass double-pulse — serious yet never harsh or grating
     scheduleTone(audio.ctx, audio.destination, {
@@ -494,8 +722,34 @@ function createSoundEngine(): SoundEngine {
     }
     lastCompleteMs = tMs;
 
-    const t = audio.ctx.currentTime + 0.008;
-    // Uplifting 4-note futuristic pentatonic arpeggio with gentle shimmer tail
+    const t = audio.ctx.currentTime + 0.006;
+
+    if (playSample(audio.ctx, audio.destination, 'complete', SFX_PLAY_CONFIG.complete)) {
+      // Layer a gentle, pitch-matched D Major warm harmonic tail under the chime
+      scheduleTone(audio.ctx, audio.destination, {
+        frequency: 587.33, // D5 warm bloom
+        type: 'sine',
+        startTime: t + 0.085,
+        attackSec: 0.055,
+        durationSec: 0.68,
+        peakGain: 0.11,
+        filterCutoffHz: 2600,
+        filterEndCutoffHz: 1150,
+      });
+      scheduleTone(audio.ctx, audio.destination, {
+        frequency: 880.0, // A5 airy fifth halo
+        type: 'sine',
+        startTime: t + 0.14,
+        attackSec: 0.075,
+        durationSec: 0.72,
+        peakGain: 0.065,
+        filterCutoffHz: 3200,
+        filterEndCutoffHz: 1600,
+      });
+      return;
+    }
+
+    // Fallback: uplifting 4-note futuristic pentatonic arpeggio with gentle shimmer tail
     MISSION_COMPLETE_ARPEGGIO_HZ.forEach((freq, idx) => {
       const noteStart = t + idx * 0.095;
       const isFinal = idx === MISSION_COMPLETE_ARPEGGIO_HZ.length - 1;
@@ -537,6 +791,34 @@ function createSoundEngine(): SoundEngine {
     });
   }
 
+  function playToggle(): void {
+    const tMs = nowMs();
+    if (tMs - lastToggleMs < TOGGLE_COOLDOWN_MS) {
+      return;
+    }
+    const audio = ensureContext();
+    if (!audio) {
+      return;
+    }
+    lastToggleMs = tMs;
+
+    if (playSample(audio.ctx, audio.destination, 'toggle', SFX_PLAY_CONFIG.toggle)) {
+      return;
+    }
+
+    const t = audio.ctx.currentTime + 0.003;
+    // Soft tactile pentatonic UI click fallback
+    scheduleTone(audio.ctx, audio.destination, {
+      frequency: 587.33, // D5
+      type: 'sine',
+      startTime: t,
+      attackSec: 0.004,
+      durationSec: 0.075,
+      peakGain: 0.14,
+      filterCutoffHz: 2600,
+    });
+  }
+
   return {
     setEnabled,
     isEnabled,
@@ -547,6 +829,7 @@ function createSoundEngine(): SoundEngine {
     playRepair,
     playFault,
     playMissionComplete,
+    playToggle,
   };
 }
 

@@ -61,6 +61,46 @@ export interface NodeConfig {
   shardCount?: number;
   replicationMode?: 'async' | 'sync';
   chunkFactor?: number;
+  /** Load balancer OSI layer mode: L7 Application (ALB) vs L4 Network (NLB) */
+  lbMode?: 'l7-application' | 'l4-network';
+  /** Message broker architecture: transient task queue vs replayable append-only log */
+  queueMode?: 'task-queue' | 'event-log';
+  /** Sharding strategy: consistent hashing + vnodes vs key-range partitioning */
+  shardMode?: 'consistent-hash' | 'key-range';
+  /** Rate limiter algorithm: token bucket vs sliding window + idempotency */
+  gatewayMode?: 'token-bucket' | 'sliding-window';
+  /** Compute runtime style: steady stateless containers vs scale-to-zero serverless */
+  computeMode?: 'containers' | 'serverless';
+  /** Upload splitting strategy: resumable multipart (TUS) vs GOP video frame chunks */
+  chunkMode?: 'multipart-tus' | 'gop-video';
+}
+
+export interface NodeVariantOption {
+  value: string;
+  label: string;
+  shortTag: string;
+  summary: string;
+  pros: string[];
+  cons: string[];
+  bestFor: string;
+  simEffect: string;
+}
+
+export interface NodeEducationEntry {
+  kind: NodeKind;
+  headline: string;
+  whatIsIt: string;
+  whenToUse: string;
+  scalingRule: string;
+  maxCount: number;
+  sweetSpot: string;
+  capTitle: string;
+  capReason: string;
+  recommendedAlternative: string;
+  configField?: keyof NodeConfig;
+  variantGroupLabel?: string;
+  defaultVariant?: string;
+  variants?: NodeVariantOption[];
 }
 
 export interface CityNode {

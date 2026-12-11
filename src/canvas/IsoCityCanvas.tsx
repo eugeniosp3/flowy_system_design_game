@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Pause, Plus, Minus, Unplug, Trash2, Layers } from 'lucide-react';
 import type {
   BlueprintNodeSpec,
+  CityEdge,
   CityNode,
   EditorTool,
   MissionDefinition,
@@ -13,9 +14,7 @@ import type {
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import { getNodeDisplayMeta } from '../data/cloudProviders';
 import {
-  TILE_H,
-  TILE_W,
-  UNIT_Z,
+  TILE_SIZE,
   computeAutoFitCamera,
   gridToScreen,
   isInsideGrid,
@@ -25,7 +24,6 @@ import {
   type GridPoint,
   type ScreenPoint,
 } from './isoMath';
-import { drawMatteShadow } from './glowSprites';
 
 export interface IsoCityCanvasProps {
   state: SimulationState;
@@ -51,7 +49,6 @@ interface RectBox {
 
 interface NodeHitArea {
   nodeId: string;
-  depth: number;
   box: RectBox;
   repairPill?: RectBox;
   wireHandle?: { x: number; y: number; r: number };
@@ -88,103 +85,101 @@ interface HoverState {
   wireHandleNodeId: string | null;
 }
 
-interface RgbTuple {
-  r: number;
-  g: number;
-  b: number;
+interface BeltPolyline {
+  points: ScreenPoint[];
+  cumLens: number[];
+  totalLen: number;
 }
 
-interface MattePalette {
-  top: string;
-  left: string;
-  right: string;
-  outline: string;
-  bevel?: string;
-  isGhost?: boolean;
+interface PolylineSample {
+  x: number;
+  y: number;
+  ux: number;
+  uy: number;
+  angle: number;
+  dist: number;
+}
+
+type BeltHealthLevel = 'idle' | 'green' | 'yellow' | 'red';
+
+interface PointerArrowSpec {
+  level: 'green' | 'yellow' | 'red';
+  label: string | null;
+  compact: boolean;
+  isRepairButton: boolean;
+  bobSpeed: number;
+  bobAmp: number;
 }
 
 const MIN_ZOOM = 0.42;
 const MAX_ZOOM = 2.25;
-const SLAB_THICKNESS_Z = 0.68;
+const CHASSIS_SIZE = 64;
+const CHASSIS_HALF = CHASSIS_SIZE * 0.5;
 
-// ARC Raiders / Embark Studios Analog Industrial Matte Palette
+// ARC Raiders × Factorio Opaque Matte Industrial Palette (ZERO neon blur, ZERO glass)
 const COLOR_BG = '#121317';
-const COLOR_BG_VIGNETTE = '#0D0E12';
-const COLOR_DECK_TOP = '#21232A';
-const COLOR_DECK_LEFT = '#181A20';
-const COLOR_DECK_RIGHT = '#111317';
-const COLOR_DECK_RIM = '#343844';
-const COLOR_GRID_LINE = '#2A2D37';
-const COLOR_STONE_MUTED = '#6F6B63';
+const COLOR_BG_DOT = '#1B1E26';
+const COLOR_FLOOR = '#1B1D24';
+const COLOR_FLOOR_SHADOW = '#0A0B0F';
+const COLOR_FRAME = '#323642';
+const COLOR_GRID_LINE = '#252832';
+const COLOR_GRID_RIVET = '#353A48';
+const COLOR_RULER_BG = '#15171D';
+const COLOR_RULER_BORDER = '#2B2F3B';
+const COLOR_RULER_TEXT = '#76726A';
+const COLOR_RULER_ACTIVE_BG = '#262116';
 const COLOR_OUTLINE = '#111216';
 
 const COLOR_CREAM_TEXT = '#ECE2D0';
-const COLOR_CREAM_TOP = '#E4DAC8';
-const COLOR_CREAM_LEFT = '#C9BFA9';
-const COLOR_CREAM_RIGHT = '#A89E8A';
+const COLOR_CREAM_CHASSIS = '#E2D8C6';
+const COLOR_CREAM_INSET = '#D4C9B4';
+const COLOR_CREAM_BEVEL = '#B5AB97';
 
-const COLOR_TAN_TOP = '#D0C0A4';
-const COLOR_TAN_LEFT = '#B4A488';
-const COLOR_TAN_RIGHT = '#93846C';
+const COLOR_GUNMETAL_CHASSIS = '#2C303A';
+const COLOR_GUNMETAL_INSET = '#20232B';
+const COLOR_GUNMETAL_BEVEL = '#3C4150';
 
-const COLOR_CHARCOAL_TOP = '#383C47';
-const COLOR_CHARCOAL_LEFT = '#2B2E38';
-const COLOR_CHARCOAL_RIGHT = '#1F222A';
-
-const COLOR_SCORCH_TOP = '#262428';
-const COLOR_SCORCH_LEFT = '#1B1A1E';
-const COLOR_SCORCH_RIGHT = '#131216';
+const COLOR_SCORCH_CHASSIS = '#232025';
+const COLOR_SCORCH_INSET = '#18161A';
 
 const COLOR_TEAL = '#1FBAC4';
+const COLOR_WS_TEAL = '#28B8A8';
+const COLOR_REPL_TEAL = '#38A3B8';
 const COLOR_ORANGE = '#E86A24';
 const COLOR_GOLD = '#F1AA1C';
-const COLOR_OCHRE_CAP = '#DDA228';
+const COLOR_GOLD_BRIGHT = '#FBC64B';
+const COLOR_OCHRE = '#DDA228';
 const COLOR_GREEN = '#4FB26B';
+const COLOR_GREEN_RAIL = '#2F6642';
+const COLOR_YELLOW_RAIL = '#85601A';
+const COLOR_RED_RAIL = '#8C2924';
 const COLOR_OLIVE = '#638C58';
 const COLOR_COBALT = '#4E8EC9';
 const COLOR_ROSE = '#D95574';
 const COLOR_RED = '#DC3C32';
+const COLOR_RED_BRIGHT = '#F2645B';
 
-const COLOR_ROADBED = '#17191F';
-const COLOR_IDLE_CONDUIT = '#4A5060';
+const COLOR_BELT_HOUSING = '#111318';
+const COLOR_BELT_RAIL = '#2D313D';
+const COLOR_BELT_BED = '#181A22';
+const COLOR_BELT_IDLE = '#5B6275';
+
 const COLOR_PLAQUE_BG = '#14161B';
 const COLOR_PLAQUE_BORDER = '#323642';
 
 const ARC_SIGNAL_STRIPES = [COLOR_TEAL, COLOR_GREEN, COLOR_GOLD, COLOR_RED] as const;
 
-const PALETTE_CREAM: MattePalette = {
-  top: COLOR_CREAM_TOP,
-  left: COLOR_CREAM_LEFT,
-  right: COLOR_CREAM_RIGHT,
-  outline: COLOR_OUTLINE,
-  bevel: 'rgba(255, 250, 240, 0.36)',
-};
+const CREAM_CHASSIS_KINDS: ReadonlySet<NodeKind> = new Set<NodeKind>([
+  'app_server',
+  'cdn',
+  'cache',
+  'object_storage',
+  'chunker',
+  'dns',
+  'monitor',
+]);
 
-const PALETTE_TAN: MattePalette = {
-  top: COLOR_TAN_TOP,
-  left: COLOR_TAN_LEFT,
-  right: COLOR_TAN_RIGHT,
-  outline: COLOR_OUTLINE,
-  bevel: 'rgba(255, 246, 228, 0.24)',
-};
-
-const PALETTE_CHARCOAL: MattePalette = {
-  top: COLOR_CHARCOAL_TOP,
-  left: COLOR_CHARCOAL_LEFT,
-  right: COLOR_CHARCOAL_RIGHT,
-  outline: COLOR_OUTLINE,
-  bevel: 'rgba(236, 226, 208, 0.14)',
-};
-
-const PALETTE_SCORCHED: MattePalette = {
-  top: COLOR_SCORCH_TOP,
-  left: COLOR_SCORCH_LEFT,
-  right: COLOR_SCORCH_RIGHT,
-  outline: '#0B0B0E',
-  bevel: 'rgba(220, 60, 50, 0.2)',
-};
-
-function parseHexRgb(hex: string): RgbTuple {
+function parseHexRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.trim().replace(/^#/, '');
   if (clean.length === 3) {
     const r = Number.parseInt(clean[0] + clean[0], 16);
@@ -201,97 +196,67 @@ function parseHexRgb(hex: string): RgbTuple {
       return { r, g, b };
     }
   }
-  return { r: 228, g: 218, b: 200 };
-}
-
-function rgbToHex(r: number, g: number, b: number): string {
-  const toHex = (n: number) =>
-    Math.max(0, Math.min(255, Math.round(n)))
-      .toString(16)
-      .padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-}
-
-function lerpHex(hexA: string, hexB: string, t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  const a = parseHexRgb(hexA);
-  const b = parseHexRgb(hexB);
-  return rgbToHex(
-    a.r + (b.r - a.r) * clamped,
-    a.g + (b.g - a.g) * clamped,
-    a.b + (b.b - a.b) * clamped,
-  );
-}
-
-function shadeHex(hex: string, factor: number): string {
-  const { r, g, b } = parseHexRgb(hex);
-  return rgbToHex(r * factor, g * factor, b * factor);
+  return { r: 236, g: 226, b: 208 };
 }
 
 function hexWithAlpha(hex: string, alpha: number): string {
   const { r, g, b } = parseHexRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+  const clamped = Math.max(0, Math.min(1, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${clamped.toFixed(3)})`;
 }
 
-function makeGhostPalette(strokeHex: string): MattePalette {
-  return {
-    top: hexWithAlpha(strokeHex, 0.14),
-    left: hexWithAlpha(strokeHex, 0.08),
-    right: hexWithAlpha(strokeHex, 0.05),
-    outline: hexWithAlpha(strokeHex, 0.62),
-    isGhost: true,
-  };
-}
-
-function makePaintedPalette(
-  hex: string,
-  isDown: boolean,
-  isGhost: boolean,
-  ghostStroke = COLOR_CREAM_TEXT,
-): MattePalette {
-  if (isGhost) {
-    return makeGhostPalette(ghostStroke);
+function getTrafficSignalColor(loadRatio: number): string {
+  if (loadRatio >= 0.9) {
+    return COLOR_RED;
   }
-  const base = isDown ? lerpHex(hex, '#1A191D', 0.72) : hex;
-  return {
-    top: base,
-    left: shadeHex(base, 0.83),
-    right: shadeHex(base, 0.66),
-    outline: COLOR_OUTLINE,
-    bevel: isDown ? undefined : 'rgba(255, 250, 240, 0.22)',
-  };
-}
-
-function getConduitSignalColor(utilization: number, activePackets: number): string {
-  if (utilization < 0.04 && activePackets === 0) {
-    return COLOR_IDLE_CONDUIT;
-  }
-  if (utilization <= 0.7) {
-    return COLOR_TEAL;
-  }
-  if (utilization <= 0.92) {
+  if (loadRatio >= 0.65) {
     return COLOR_GOLD;
   }
-  return COLOR_RED;
+  return COLOR_GREEN;
 }
 
-function getLoadColor(loadRatio: number): string {
-  if (loadRatio < 0.7) {
-    return COLOR_TEAL;
+function evaluateBeltHealth(
+  edge: CityEdge,
+  sourceNode: CityNode,
+  targetNode: CityNode,
+): BeltHealthLevel {
+  const targetDown = targetNode.status === 'down' || targetNode.status === 'degraded';
+  const sourceDown = sourceNode.status === 'down';
+  if (
+    edge.severed ||
+    targetDown ||
+    sourceDown ||
+    targetNode.loadRatio >= 0.9 ||
+    edge.utilization >= 0.88
+  ) {
+    return 'red';
   }
-  if (loadRatio < 0.92) {
-    return COLOR_GOLD;
+  if (targetNode.loadRatio >= 0.65 || edge.utilization >= 0.65) {
+    return 'yellow';
   }
-  return COLOR_RED;
+  if (edge.activePackets > 0 || edge.utilization > 0.02) {
+    return 'green';
+  }
+  return 'idle';
 }
 
-function hashString(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+function getDefaultBurstLabel(kind: VisualBurst['kind']): string | null {
+  switch (kind) {
+    case 'split':
+      return '4x CHUNK';
+    case 'drop':
+      return 'DROP';
+    case 'block':
+      return 'BLOCKED';
+    case 'repair':
+      return 'ONLINE';
+    case 'fault':
+      return 'FAULT';
+    case 'cache_hit':
+      return 'EDGE HIT';
+    case 'complete':
+      return null;
   }
-  return (h >>> 0) / 4294967295;
 }
 
 function pointToSegmentDistance(
@@ -324,7 +289,7 @@ function drawRoundedRectPath(
   h: number,
   r: number,
 ): void {
-  const radius = Math.min(r, w * 0.5, h * 0.5);
+  const radius = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
   ctx.lineTo(x + w - radius, y);
@@ -338,1850 +303,1934 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-/**
- * Projects and fills/strokes an arbitrary 3D isometric polygon.
- */
-function drawIsoPoly3D(
-  ctx: CanvasRenderingContext2D,
-  pts: Array<[number, number, number]>,
-  cam: CameraTransform,
-  fillStyle?: string,
-  strokeStyle?: string,
-  lineWidth = 1,
-): void {
-  if (pts.length < 3) {
-    return;
-  }
-  const { originX: ox, originY: oy, zoom } = cam;
-  ctx.beginPath();
-  for (let i = 0; i < pts.length; i += 1) {
-    const p = gridToScreen(pts[i][0], pts[i][1], pts[i][2], ox, oy, zoom);
-    if (i === 0) {
-      ctx.moveTo(p.x, p.y);
+function createPolyline(rawPoints: ScreenPoint[]): BeltPolyline {
+  const points: ScreenPoint[] = [];
+  for (let i = 0; i < rawPoints.length; i += 1) {
+    const pt = rawPoints[i];
+    if (points.length === 0) {
+      points.push(pt);
     } else {
-      ctx.lineTo(p.x, p.y);
+      const prev = points[points.length - 1];
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.5) {
+        points.push(pt);
+      }
     }
   }
-  ctx.closePath();
-  if (fillStyle) {
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
+  if (points.length === 1) {
+    points.push({ x: points[0].x + 1, y: points[0].y });
   }
-  if (strokeStyle) {
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+
+  const cumLens: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    cumLens.push(total);
   }
+  return {
+    points,
+    cumLens,
+    totalLen: Math.max(1, total),
+  };
 }
 
-/**
- * Draws an opaque chunky matte 3-face isometric rectangular prism centered at (gx, gy)
- * with crisp dark 1px structural outlines.
- */
-function drawIsoPrism(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  hx: number,
-  hy: number,
-  z0: number,
-  z1: number,
-  cam: CameraTransform,
-  pal: MattePalette,
-): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const tN = gridToScreen(gx - hx, gy - hy, z1, ox, oy, zoom);
-  const tE = gridToScreen(gx + hx, gy - hy, z1, ox, oy, zoom);
-  const tS = gridToScreen(gx + hx, gy + hy, z1, ox, oy, zoom);
-  const tW = gridToScreen(gx - hx, gy + hy, z1, ox, oy, zoom);
-
-  const bE = gridToScreen(gx + hx, gy - hy, z0, ox, oy, zoom);
-  const bS = gridToScreen(gx + hx, gy + hy, z0, ox, oy, zoom);
-  const bW = gridToScreen(gx - hx, gy + hy, z0, ox, oy, zoom);
-
-  if (pal.isGhost) {
-    ctx.save();
-    ctx.setLineDash([4 * zoom, 3 * zoom]);
+function bevelPolylineCorners(pts: ScreenPoint[], bevelPx: number): ScreenPoint[] {
+  if (pts.length < 3 || bevelPx <= 0.5) {
+    return pts;
   }
+  const out: ScreenPoint[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i += 1) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
 
-  // Left-front face (SW)
-  ctx.beginPath();
-  ctx.moveTo(tW.x, tW.y);
-  ctx.lineTo(tS.x, tS.y);
-  ctx.lineTo(bS.x, bS.y);
-  ctx.lineTo(bW.x, bW.y);
-  ctx.closePath();
-  ctx.fillStyle = pal.left;
-  ctx.fill();
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const len1 = Math.hypot(dx1, dy1);
 
-  // Right-front face (SE)
-  ctx.beginPath();
-  ctx.moveTo(tS.x, tS.y);
-  ctx.lineTo(tE.x, tE.y);
-  ctx.lineTo(bE.x, bE.y);
-  ctx.lineTo(bS.x, bS.y);
-  ctx.closePath();
-  ctx.fillStyle = pal.right;
-  ctx.fill();
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len2 = Math.hypot(dx2, dy2);
 
-  // Top matte roof
-  ctx.beginPath();
-  ctx.moveTo(tN.x, tN.y);
-  ctx.lineTo(tE.x, tE.y);
-  ctx.lineTo(tS.x, tS.y);
-  ctx.lineTo(tW.x, tW.y);
-  ctx.closePath();
-  ctx.fillStyle = pal.top;
-  ctx.fill();
-
-  // Subtle matte machined top-front catch edge
-  if (!pal.isGhost && pal.bevel) {
-    ctx.beginPath();
-    ctx.moveTo(tW.x, tW.y);
-    ctx.lineTo(tS.x, tS.y);
-    ctx.lineTo(tE.x, tE.y);
-    ctx.strokeStyle = pal.bevel;
-    ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-  }
-
-  // Crisp dark 1px architectural outline + interior creases
-  ctx.lineWidth = Math.max(0.95, 1.08 * zoom);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = pal.outline;
-  ctx.beginPath();
-  ctx.moveTo(tN.x, tN.y);
-  ctx.lineTo(tE.x, tE.y);
-  ctx.lineTo(bE.x, bE.y);
-  ctx.lineTo(bS.x, bS.y);
-  ctx.lineTo(bW.x, bW.y);
-  ctx.lineTo(tW.x, tW.y);
-  ctx.closePath();
-  ctx.moveTo(tW.x, tW.y);
-  ctx.lineTo(tS.x, tS.y);
-  ctx.lineTo(tE.x, tE.y);
-  ctx.moveTo(tS.x, tS.y);
-  ctx.lineTo(bS.x, bS.y);
-  ctx.stroke();
-
-  if (pal.isGhost) {
-    ctx.restore();
-  }
-}
-
-interface OctagonSteelBand {
-  z0: number;
-  z1: number;
-  color: string;
-}
-
-/**
- * Draws a solid opaque 8-sided matte industrial vault cylinder/tower with painted steel bands.
- */
-function drawIsoOctagonTower(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  radius: number,
-  z0: number,
-  z1: number,
-  cam: CameraTransform,
-  pal: MattePalette,
-  bands: OctagonSteelBand[] = [],
-  isDown = false,
-): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const topPts: ScreenPoint[] = [];
-  const botPts: ScreenPoint[] = [];
-  const angles: number[] = [];
-
-  for (let k = 0; k < 8; k += 1) {
-    const theta = (k * Math.PI) / 4 + Math.PI / 8;
-    angles.push(theta);
-    const vx = gx + Math.cos(theta) * radius;
-    const vy = gy + Math.sin(theta) * radius;
-    topPts.push(gridToScreen(vx, vy, z1, ox, oy, zoom));
-    botPts.push(gridToScreen(vx, vy, z0, ox, oy, zoom));
-  }
-
-  const centerS = gridToScreen(gx, gy, z1, ox, oy, zoom);
-
-  // Determine front-facing facets (ordered East-to-West where top[next].x < top[k].x)
-  const frontFacets: Array<{ k: number; next: number; shadeRatio: number }> = [];
-  for (let k = 0; k < 8; k += 1) {
-    const next = (k + 1) % 8;
-    if (topPts[next].x >= topPts[k].x) {
+    if (len1 < 1 || len2 < 1) {
+      out.push(curr);
       continue;
     }
-    const midX = (topPts[k].x + topPts[next].x) * 0.5;
-    const normX = (midX - centerS.x) / Math.max(1, radius * TILE_W * 0.5 * zoom);
-    // -1 = screen-left (brightest), +1 = screen-right (darkest)
-    const shadeRatio = Math.max(0, Math.min(1, (normX + 1) * 0.5));
-    frontFacets.push({ k, next, shadeRatio });
+
+    const b = Math.min(bevelPx, len1 * 0.36, len2 * 0.36);
+    out.push({
+      x: curr.x - (dx1 / len1) * b,
+      y: curr.y - (dy1 / len1) * b,
+    });
+    out.push({
+      x: curr.x + (dx2 / len2) * b,
+      y: curr.y + (dy2 / len2) * b,
+    });
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function samplePolylineAtDist(poly: BeltPolyline, dist: number): PolylineSample {
+  const clamped = Math.max(0, Math.min(poly.totalLen, dist));
+  const { points, cumLens } = poly;
+
+  let segIdx = 0;
+  for (let i = 1; i < cumLens.length; i += 1) {
+    if (clamped <= cumLens[i] || i === cumLens.length - 1) {
+      segIdx = i - 1;
+      break;
+    }
   }
 
-  if (pal.isGhost) {
-    ctx.save();
-    ctx.setLineDash([4 * zoom, 3 * zoom]);
+  const p0 = points[segIdx];
+  const p1 = points[Math.min(points.length - 1, segIdx + 1)];
+  const segStart = cumLens[segIdx];
+  const segLen = Math.max(0.001, cumLens[segIdx + 1] - segStart);
+  const localT = Math.max(0, Math.min(1, (clamped - segStart) / segLen));
+
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const d = Math.max(0.001, Math.hypot(dx, dy));
+  const ux = dx / d;
+  const uy = dy / d;
+
+  return {
+    x: p0.x + dx * localT,
+    y: p0.y + dy * localT,
+    ux,
+    uy,
+    angle: Math.atan2(uy, ux),
+    dist: clamped,
+  };
+}
+
+function samplePolyline(poly: BeltPolyline, t: number): PolylineSample {
+  const clampedT = Math.max(0, Math.min(1, t));
+  return samplePolylineAtDist(poly, clampedT * poly.totalLen);
+}
+
+function strokePolylinePath(ctx: CanvasRenderingContext2D, points: ScreenPoint[]): void {
+  if (points.length < 2) {
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+}
+
+/**
+ * Builds a crisp orthogonal Factorio conveyor belt path between two grid nodes,
+ * dodging obstacles on collinear rows/columns and staggering parallel bus lanes.
+ */
+function buildOrthogonalBeltRoute(
+  fx: number,
+  fy: number,
+  tx: number,
+  ty: number,
+  cam: CameraTransform,
+  occupiedTiles: ReadonlySet<string>,
+  rows: number,
+  cols: number,
+  laneSlot: number,
+  laneCount: number,
+  reverseBias: number,
+): BeltPolyline {
+  const pA = gridToScreen(fx, fy, 0, cam.originX, cam.originY, cam.zoom);
+  const pB = gridToScreen(tx, ty, 0, cam.originX, cam.originY, cam.zoom);
+  const tilePx = TILE_SIZE * cam.zoom;
+  const portInset = (CHASSIS_HALF - 1) * cam.zoom;
+  const bevelPx = 9.5 * cam.zoom;
+
+  const centeredSlot = laneCount > 1 ? laneSlot - (laneCount - 1) * 0.5 : 0;
+  const portSpreadPx =
+    reverseBias !== 0
+      ? reverseBias * 8 * cam.zoom
+      : Math.max(-11, Math.min(11, centeredSlot * 7)) * cam.zoom;
+
+  // Case 1: Same horizontal row
+  if (fy === ty) {
+    const dirX = tx >= fx ? 1 : -1;
+    const minX = Math.min(fx, tx);
+    const maxX = Math.max(fx, tx);
+    let blocked = false;
+    for (let x = minX + 1; x < maxX; x += 1) {
+      if (occupiedTiles.has(`${x},${fy}`)) {
+        blocked = true;
+        break;
+      }
+    }
+
+    const start: ScreenPoint = { x: pA.x + dirX * portInset, y: pA.y + portSpreadPx };
+    const end: ScreenPoint = { x: pB.x - dirX * portInset, y: pB.y + portSpreadPx };
+
+    if (!blocked) {
+      return createPolyline([start, end]);
+    }
+
+    // Route neatly around blocking machine via nearest horizontal inter-row corridor
+    const detourDir = fy > 0 ? -1 : rows > 1 ? 1 : -1;
+    const corridorY = pA.y + detourDir * (tilePx * 0.5 + (reverseBias !== 0 ? reverseBias * 5 * cam.zoom : 0));
+    const exitX = pA.x + dirX * (tilePx * 0.48);
+    const entryX = pB.x - dirX * (tilePx * 0.48);
+    return createPolyline(
+      bevelPolylineCorners(
+        [
+          start,
+          { x: exitX, y: start.y },
+          { x: exitX, y: corridorY },
+          { x: entryX, y: corridorY },
+          { x: entryX, y: end.y },
+          end,
+        ],
+        bevelPx,
+      ),
+    );
   }
 
-  const lineW = Math.max(0.9, 1.05 * zoom);
+  // Case 2: Same vertical column
+  if (fx === tx) {
+    const dirY = ty >= fy ? 1 : -1;
+    const minY = Math.min(fy, ty);
+    const maxY = Math.max(fy, ty);
+    let blocked = false;
+    for (let y = minY + 1; y < maxY; y += 1) {
+      if (occupiedTiles.has(`${fx},${y}`)) {
+        blocked = true;
+        break;
+      }
+    }
 
-  // Side matte facets
-  for (let f = 0; f < frontFacets.length; f += 1) {
-    const { k, next, shadeRatio } = frontFacets[f];
-    const fill = pal.isGhost
-      ? pal.left
-      : shadeRatio < 0.35
-        ? lerpHex(pal.top, pal.left, 0.55)
-        : shadeRatio < 0.65
-          ? pal.left
-          : lerpHex(pal.left, pal.right, (shadeRatio - 0.5) * 2);
+    const start: ScreenPoint = { x: pA.x + portSpreadPx, y: pA.y + dirY * portInset };
+    const end: ScreenPoint = { x: pB.x + portSpreadPx, y: pB.y - dirY * portInset };
 
-    ctx.beginPath();
-    ctx.moveTo(topPts[k].x, topPts[k].y);
-    ctx.lineTo(topPts[next].x, topPts[next].y);
-    ctx.lineTo(botPts[next].x, botPts[next].y);
-    ctx.lineTo(botPts[k].x, botPts[k].y);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
+    if (!blocked) {
+      return createPolyline([start, end]);
+    }
 
-    ctx.strokeStyle = pal.outline;
-    ctx.lineWidth = Math.max(0.75, 0.85 * zoom);
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    const detourDir = fx < cols - 1 ? 1 : -1;
+    const corridorX = pA.x + detourDir * (tilePx * 0.5 + (reverseBias !== 0 ? reverseBias * 5 * cam.zoom : 0));
+    const exitY = pA.y + dirY * (tilePx * 0.48);
+    const entryY = pB.y - dirY * (tilePx * 0.48);
+    return createPolyline(
+      bevelPolylineCorners(
+        [
+          start,
+          { x: start.x, y: exitY },
+          { x: corridorX, y: exitY },
+          { x: corridorX, y: entryY },
+          { x: end.x, y: entryY },
+          end,
+        ],
+        bevelPx,
+      ),
+    );
   }
 
-  // Solid painted steel bands across the front facets
-  if (!pal.isGhost && bands.length > 0) {
-    for (let bIdx = 0; bIdx < bands.length; bIdx += 1) {
-      const band = bands[bIdx];
-      const bandColor = isDown ? lerpHex(band.color, '#1A191D', 0.72) : band.color;
-      const bandLeft = shadeHex(bandColor, 0.88);
-      const bandRight = shadeHex(bandColor, 0.66);
+  // Case 3: Different X and Y — Factorio 2-bend orthogonal Z-belt (HVH)
+  const dirX = tx > fx ? 1 : -1;
+  const start: ScreenPoint = { x: pA.x + dirX * portInset, y: pA.y + portSpreadPx };
+  const end: ScreenPoint = { x: pB.x - dirX * portInset, y: pB.y + reverseBias * 7 * cam.zoom };
 
-      for (let f = 0; f < frontFacets.length; f += 1) {
-        const { k, next, shadeRatio } = frontFacets[f];
-        const thA = angles[k];
-        const thB = angles[next];
-        const rBand = radius * 1.012;
-        const aTop = gridToScreen(gx + Math.cos(thA) * rBand, gy + Math.sin(thA) * rBand, band.z1, ox, oy, zoom);
-        const bTop = gridToScreen(gx + Math.cos(thB) * rBand, gy + Math.sin(thB) * rBand, band.z1, ox, oy, zoom);
-        const bBot = gridToScreen(gx + Math.cos(thB) * rBand, gy + Math.sin(thB) * rBand, band.z0, ox, oy, zoom);
-        const aBot = gridToScreen(gx + Math.cos(thA) * rBand, gy + Math.sin(thA) * rBand, band.z0, ox, oy, zoom);
+  // Compute clean bus column for vertical spine, dodging machines when spanning >=2 cols
+  const laneSpreadTiles =
+    reverseBias !== 0
+      ? reverseBias * 0.12
+      : Math.max(-0.22, Math.min(0.22, centeredSlot * 0.11));
+  let midGx = (fx + tx) * 0.5 + laneSpreadTiles;
 
-        ctx.beginPath();
-        ctx.moveTo(aTop.x, aTop.y);
-        ctx.lineTo(bTop.x, bTop.y);
-        ctx.lineTo(bBot.x, bBot.y);
-        ctx.lineTo(aBot.x, aBot.y);
-        ctx.closePath();
-        ctx.fillStyle = shadeRatio < 0.35 ? bandColor : shadeRatio < 0.65 ? bandLeft : bandRight;
-        ctx.fill();
-
-        ctx.strokeStyle = COLOR_OUTLINE;
-        ctx.lineWidth = Math.max(0.7, 0.8 * zoom);
-        ctx.stroke();
+  const spanX = Math.abs(tx - fx);
+  if (spanX >= 2) {
+    const nearestCol = Math.round(midGx);
+    const minY = Math.min(fy, ty);
+    const maxY = Math.max(fy, ty);
+    let colBlocked = false;
+    if (nearestCol > Math.min(fx, tx) && nearestCol < Math.max(fx, tx)) {
+      for (let y = minY; y <= maxY; y += 1) {
+        if (occupiedTiles.has(`${nearestCol},${y}`)) {
+          colBlocked = true;
+          break;
+        }
+      }
+    }
+    if (colBlocked && Math.abs(midGx - nearestCol) < 0.38) {
+      const candidateA = nearestCol - 0.5;
+      const candidateB = nearestCol + 0.5;
+      const minBound = Math.min(fx, tx) + 0.45;
+      const maxBound = Math.max(fx, tx) - 0.45;
+      if (candidateA >= minBound && candidateA <= maxBound) {
+        midGx = candidateA;
+      } else if (candidateB >= minBound && candidateB <= maxBound) {
+        midGx = candidateB;
       }
     }
   }
 
-  // Top matte octagon cap
-  ctx.beginPath();
-  for (let k = 0; k < 8; k += 1) {
-    if (k === 0) {
-      ctx.moveTo(topPts[k].x, topPts[k].y);
-    } else {
-      ctx.lineTo(topPts[k].x, topPts[k].y);
-    }
-  }
-  ctx.closePath();
-  ctx.fillStyle = pal.top;
-  ctx.fill();
+  const rawMidX = cam.originX + (midGx + 0.5) * tilePx;
+  const minScreenX = Math.min(start.x, end.x) + 4 * cam.zoom;
+  const maxScreenX = Math.max(start.x, end.x) - 4 * cam.zoom;
+  const midX =
+    minScreenX < maxScreenX
+      ? Math.max(minScreenX, Math.min(maxScreenX, rawMidX))
+      : (start.x + end.x) * 0.5;
 
-  ctx.lineWidth = lineW;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = pal.outline;
-  ctx.stroke();
-
-  if (pal.isGhost) {
-    ctx.restore();
-  }
+  const rawPts: ScreenPoint[] = [
+    start,
+    { x: midX, y: start.y },
+    { x: midX, y: end.y },
+    end,
+  ];
+  return createPolyline(bevelPolylineCorners(rawPts, bevelPx));
 }
 
 /**
- * Draws an isometric horizontal ellipse ring on the grid plane at elevation gz.
+ * Draws a crisp solid filled triangular arrowhead at (x, y) pointing along `angle`.
  */
-function drawIsoEllipse(
+function drawSolidArrowhead(
   ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  gz: number,
-  radiusTiles: number,
-  cam: CameraTransform,
-  strokeStyle: string,
-  lineWidth: number,
-  startAngle = 0,
-  endAngle = Math.PI * 2,
-  fillStyle?: string,
-): void {
-  const c = gridToScreen(gx, gy, gz, cam.originX, cam.originY, cam.zoom);
-  const rx = radiusTiles * TILE_W * 0.5 * cam.zoom;
-  const ry = radiusTiles * TILE_H * 0.5 * cam.zoom;
-  if (rx <= 0.5 || ry <= 0.5) {
-    return;
-  }
-  ctx.beginPath();
-  ctx.ellipse(c.x, c.y, rx, ry, 0, startAngle, endAngle);
-  if (fillStyle) {
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
-  }
-  if (strokeStyle && lineWidth > 0) {
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
-  }
-}
-
-/**
- * Draws an isometric diamond on the grid plane at elevation gz.
- */
-function drawIsoDiamond(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  gz: number,
-  halfSpan: number,
-  cam: CameraTransform,
-  fillStyle?: string,
-  strokeStyle?: string,
-  lineWidth = 1,
-): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const pN = gridToScreen(gx - halfSpan, gy - halfSpan, gz, ox, oy, zoom);
-  const pE = gridToScreen(gx + halfSpan, gy - halfSpan, gz, ox, oy, zoom);
-  const pS = gridToScreen(gx + halfSpan, gy + halfSpan, gz, ox, oy, zoom);
-  const pW = gridToScreen(gx - halfSpan, gy + halfSpan, gz, ox, oy, zoom);
-
-  ctx.beginPath();
-  ctx.moveTo(pN.x, pN.y);
-  ctx.lineTo(pE.x, pE.y);
-  ctx.lineTo(pS.x, pS.y);
-  ctx.lineTo(pW.x, pW.y);
-  ctx.closePath();
-
-  if (fillStyle) {
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
-  }
-  if (strokeStyle) {
-    ctx.strokeStyle = strokeStyle;
-    ctx.lineWidth = lineWidth;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-  }
-}
-
-/**
- * Draws only the two front-facing horizontal seam edges (W -> S -> E) of an isometric prism
- * so tier dividers wrap cleanly around opaque solid hulls without back-face X-ray bleed.
- */
-function drawIsoFrontSeam(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  hx: number,
-  hy: number,
-  gz: number,
-  cam: CameraTransform,
-  strokeStyle: string,
-  lineWidth: number,
-): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const pW = gridToScreen(gx - hx, gy + hy, gz, ox, oy, zoom);
-  const pS = gridToScreen(gx + hx, gy + hy, gz, ox, oy, zoom);
-  const pE = gridToScreen(gx + hx, gy - hy, gz, ox, oy, zoom);
-  ctx.beginPath();
-  ctx.moveTo(pW.x, pW.y);
-  ctx.lineTo(pS.x, pS.y);
-  ctx.lineTo(pE.x, pE.y);
-  ctx.strokeStyle = strokeStyle;
-  ctx.lineWidth = lineWidth;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-/**
- * Draws a crisp painted chevron arrow pointing along +gx on a flat horizontal roof plane.
- */
-function drawIsoChevronOnRoof(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  gz: number,
-  scale: number,
-  cam: CameraTransform,
+  x: number,
+  y: number,
+  angle: number,
+  size: number,
   fillColor: string,
   outlineColor = COLOR_OUTLINE,
 ): void {
-  const pts: Array<[number, number, number]> = [
-    [gx - 0.55 * scale, gy - 0.65 * scale, gz],
-    [gx - 0.05 * scale, gy - 0.65 * scale, gz],
-    [gx + 0.62 * scale, gy, gz],
-    [gx - 0.05 * scale, gy + 0.65 * scale, gz],
-    [gx - 0.55 * scale, gy + 0.65 * scale, gz],
-    [gx + 0.08 * scale, gy, gz],
-  ];
-  drawIsoPoly3D(ctx, pts, cam, fillColor, outlineColor, Math.max(0.85, 1.0 * cam.zoom));
-}
-
-/**
- * Estimates footprint and height for hard ground cast shadow projection.
- */
-function getBuildingShadowSpec(kind: NodeKind, tier: 1 | 2 | 3): { hx: number; hy: number; h: number } {
-  const tierBoost = (tier - 1) * 0.36;
-  switch (kind) {
-    case 'internet':
-    case 'celebrity_source':
-      return { hx: 0.44, hy: 0.44, h: 0.35 };
-    case 'dns':
-      return { hx: 0.38, hy: 0.38, h: 1.35 + tierBoost };
-    case 'cdn':
-      return { hx: 0.44, hy: 0.44, h: 0.48 + tierBoost * 0.5 };
-    case 'gateway':
-      return { hx: 0.43, hy: 0.43, h: 1.3 + tierBoost };
-    case 'load_balancer':
-      return { hx: 0.42, hy: 0.42, h: 0.58 + tierBoost * 0.6 };
-    case 'app_server':
-      return { hx: 0.35, hy: 0.35, h: 1.55 + (tier - 1) * 0.52 };
-    case 'ws_gateway':
-      return { hx: 0.36, hy: 0.36, h: 1.25 + tierBoost };
-    case 'chunker':
-      return { hx: 0.44, hy: 0.42, h: 0.92 + tierBoost * 0.7 };
-    case 'transcoder':
-      return { hx: 0.42, hy: 0.42, h: 1.38 + tierBoost };
-    case 'fanout_worker':
-      return { hx: 0.4, hy: 0.4, h: 0.95 + tierBoost * 0.8 };
-    case 'queue':
-      return { hx: 0.45, hy: 0.32, h: 0.68 + tierBoost * 0.6 };
-    case 'cache':
-      return { hx: 0.42, hy: 0.42, h: 0.68 + tierBoost * 0.65 };
-    case 'sql_db':
-      return { hx: 0.39, hy: 0.39, h: 1.58 + tierBoost };
-    case 'read_replica':
-      return { hx: 0.35, hy: 0.35, h: 1.28 + tierBoost * 0.85 };
-    case 'sharded_db':
-      return { hx: 0.44, hy: 0.44, h: 1.32 + tierBoost * 0.9 };
-    case 'object_storage':
-      return { hx: 0.42, hy: 0.42, h: 1.18 + (tier - 1) * 0.3 };
-    case 'monitor':
-      return { hx: 0.38, hy: 0.38, h: 1.15 + tierBoost * 0.7 };
-  }
-}
-
-/**
- * Draws a crisp solid hard isometric cast shadow on the board deck plane (gz = 0.004).
- * Light comes from upper-left; shadow casts cleanly toward screen-right (+gx, -gy).
- */
-function drawIsoCastShadow(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  hx: number,
-  hy: number,
-  heightZ: number,
-  cam: CameraTransform,
-): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const sdx = Math.min(0.46, 0.13 + heightZ * 0.145);
-  const sdy = -Math.min(0.16, 0.03 + heightZ * 0.045);
-
-  const pW = gridToScreen(gx - hx, gy + hy, 0.004, ox, oy, zoom);
-  const pN = gridToScreen(gx - hx, gy - hy, 0.004, ox, oy, zoom);
-  const pN2 = gridToScreen(gx - hx + sdx, gy - hy + sdy, 0.004, ox, oy, zoom);
-  const pE2 = gridToScreen(gx + hx + sdx, gy - hy + sdy, 0.004, ox, oy, zoom);
-  const pS2 = gridToScreen(gx + hx + sdx, gy + hy + sdy, 0.004, ox, oy, zoom);
-  const pS = gridToScreen(gx + hx, gy + hy, 0.004, ox, oy, zoom);
-
-  ctx.beginPath();
-  ctx.moveTo(pW.x, pW.y);
-  ctx.lineTo(pN.x, pN.y);
-  ctx.lineTo(pN2.x, pN2.y);
-  ctx.lineTo(pE2.x, pE2.y);
-  ctx.lineTo(pS2.x, pS2.y);
-  ctx.lineTo(pS.x, pS.y);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(10, 11, 15, 0.56)';
-  ctx.fill();
-
-  // Tight grounded contact skirt right beneath footprint
-  drawIsoDiamond(ctx, gx, gy, 0.005, Math.max(hx, hy) + 0.02, cam, 'rgba(9, 10, 14, 0.72)');
-}
-
-/**
- * Draws a crisp painted yellow/red hazard X overlay across a downed/degraded building.
- */
-function drawDownedHazardX(
-  ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  heightZ: number,
-  cam: CameraTransform,
-  timeSec: number,
-): void {
-  const center = gridToScreen(gx, gy, heightZ * 0.62, cam.originX, cam.originY, cam.zoom);
-  const arm = Math.max(8, 12.5 * cam.zoom);
-  const blink = Math.floor(timeSec * 3.5) % 2 === 0;
-
   ctx.save();
-  ctx.lineCap = 'square';
-
-  // Crisp dark backing stroke for contrast
+  ctx.translate(x, y);
+  ctx.rotate(angle);
   ctx.beginPath();
-  ctx.moveTo(center.x - arm, center.y - arm * 0.78);
-  ctx.lineTo(center.x + arm, center.y + arm * 0.78);
-  ctx.moveTo(center.x + arm, center.y - arm * 0.78);
-  ctx.lineTo(center.x - arm, center.y + arm * 0.78);
-  ctx.strokeStyle = COLOR_OUTLINE;
-  ctx.lineWidth = Math.max(5.5, 7.2 * cam.zoom);
-  ctx.stroke();
-
-  // Bold vermilion red hazard stroke
-  ctx.strokeStyle = COLOR_RED;
-  ctx.lineWidth = Math.max(3.6, 4.8 * cam.zoom);
-  ctx.stroke();
-
-  // Crisp safety-gold inner stripe core
-  ctx.strokeStyle = blink ? COLOR_GOLD : '#E8B84B';
-  ctx.lineWidth = Math.max(1.5, 2.0 * cam.zoom);
+  ctx.moveTo(size * 0.72, 0);
+  ctx.lineTo(-size * 0.58, -size * 0.62);
+  ctx.lineTo(-size * 0.32, 0);
+  ctx.lineTo(-size * 0.58, size * 0.62);
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.strokeStyle = outlineColor;
+  ctx.lineWidth = Math.max(1.0, size * 0.14);
+  ctx.lineJoin = 'miter';
   ctx.stroke();
   ctx.restore();
 }
 
 /**
- * Draws a crisp solid Field Green repair progress ring and clean geometric laser sweep line.
+ * Draws 4 crisp tactical corner brackets framing a tile (used for bottlenecks & warnings).
  */
-function drawRepairOverlay(
+function drawTileCornerBrackets(
   ctx: CanvasRenderingContext2D,
-  gx: number,
-  gy: number,
-  heightZ: number,
-  repairProgress: number,
-  cam: CameraTransform,
-  timeSec: number,
+  cx: number,
+  cy: number,
+  halfSpan: number,
+  armLen: number,
+  color: string,
+  lineWidth: number,
 ): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-
-  // Floor solid Field Green progress ring
-  const floorC = gridToScreen(gx, gy, 0.04, ox, oy, zoom);
-  const rx = 0.56 * TILE_W * 0.5 * zoom;
-  const ry = 0.56 * TILE_H * 0.5 * zoom;
+  const x0 = cx - halfSpan;
+  const x1 = cx + halfSpan;
+  const y0 = cy - halfSpan;
+  const y1 = cy + halfSpan;
 
   ctx.beginPath();
-  ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = COLOR_OUTLINE;
-  ctx.lineWidth = Math.max(3.4, 4.6 * zoom);
-  ctx.stroke();
+  // Top-left
+  ctx.moveTo(x0, y0 + armLen);
+  ctx.lineTo(x0, y0);
+  ctx.lineTo(x0 + armLen, y0);
+  // Top-right
+  ctx.moveTo(x1 - armLen, y0);
+  ctx.lineTo(x1, y0);
+  ctx.lineTo(x1, y0 + armLen);
+  // Bottom-right
+  ctx.moveTo(x1, y1 - armLen);
+  ctx.lineTo(x1, y1);
+  ctx.lineTo(x1 - armLen, y1);
+  // Bottom-left
+  ctx.moveTo(x0 + armLen, y1);
+  ctx.lineTo(x0, y1);
+  ctx.lineTo(x0, y1 - armLen);
 
-  ctx.beginPath();
-  ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.strokeStyle = '#2E323D';
-  ctx.lineWidth = Math.max(2.0, 2.6 * zoom);
-  ctx.stroke();
-
-  const clamped = Math.max(0.05, Math.min(1, repairProgress));
-  ctx.beginPath();
-  ctx.ellipse(floorC.x, floorC.y, rx, ry, 0, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * clamped);
-  ctx.strokeStyle = COLOR_GREEN;
-  ctx.lineWidth = Math.max(2.4, 3.2 * zoom);
-  ctx.stroke();
-
-  // Simple crisp geometric laser sweep line rising & falling across the hull
-  const sweepFrac = 0.5 + 0.5 * Math.sin(timeSec * 4.6);
-  const scanZ = 0.14 + sweepFrac * Math.max(0.75, heightZ - 0.1);
-  const pW = gridToScreen(gx - 0.44, gy + 0.44, scanZ, ox, oy, zoom);
-  const pS = gridToScreen(gx + 0.44, gy + 0.44, scanZ, ox, oy, zoom);
-  const pE = gridToScreen(gx + 0.44, gy - 0.44, scanZ, ox, oy, zoom);
-
-  ctx.beginPath();
-  ctx.moveTo(pW.x, pW.y);
-  ctx.lineTo(pS.x, pS.y);
-  ctx.lineTo(pE.x, pE.y);
-  ctx.strokeStyle = COLOR_OUTLINE;
-  ctx.lineWidth = Math.max(2.8, 3.8 * zoom);
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(pW.x, pW.y);
-  ctx.lineTo(pS.x, pS.y);
-  ctx.lineTo(pE.x, pE.y);
-  ctx.strokeStyle = COLOR_GREEN;
-  ctx.lineWidth = Math.max(1.5, 2.1 * zoom);
-  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
   ctx.stroke();
 }
 
 /**
- * Renders one of the 18 chunky, solid opaque matte 2.5D hardware silhouettes (real or ghost preview).
- * Returns the visual roof height in Z-units for hitboxes, hazard X, and repair pills.
+ * Draws a Factorio × ARC Raiders conveyor belt with metallic side rails,
+ * animated repeating Green/Yellow/Red chevron arrows, and solid entry arrowhead.
  */
-function renderArchitecture(
+function renderConveyorBelt(
+  ctx: CanvasRenderingContext2D,
+  edge: CityEdge,
+  poly: BeltPolyline,
+  health: BeltHealthLevel,
+  isHoveredDelete: boolean,
+  isConnectedToSelected: boolean,
+  zoom: number,
+  simVisualTime: number,
+  wallTime: number,
+): void {
+  const housingW = Math.max(9, 15.5 * zoom);
+  const railW = Math.max(7.2, 12.6 * zoom);
+  const bedW = Math.max(5.2, 9.4 * zoom);
+
+  let railColor = isConnectedToSelected ? '#454B5C' : COLOR_BELT_RAIL;
+  let chevronColor = COLOR_BELT_IDLE;
+  let headColor = '#6B7285';
+  let flowPxPerSec = 5 * zoom;
+
+  if (isHoveredDelete) {
+    railColor = COLOR_RED;
+    chevronColor = COLOR_RED_BRIGHT;
+    headColor = COLOR_RED;
+    flowPxPerSec = 0;
+  } else if (health === 'red') {
+    const flash = Math.sin(wallTime * 9.5) > 0;
+    railColor = COLOR_RED_RAIL;
+    chevronColor = flash ? COLOR_RED_BRIGHT : COLOR_RED;
+    headColor = COLOR_RED;
+    flowPxPerSec = edge.severed ? 0 : 7.5 * zoom;
+  } else if (health === 'yellow') {
+    const pulse = Math.sin(wallTime * 5.2) > 0.25;
+    railColor = COLOR_YELLOW_RAIL;
+    chevronColor = pulse ? COLOR_GOLD_BRIGHT : COLOR_GOLD;
+    headColor = COLOR_GOLD;
+    flowPxPerSec = 19 * zoom;
+  } else if (health === 'green') {
+    railColor = isConnectedToSelected ? COLOR_GREEN : COLOR_GREEN_RAIL;
+    chevronColor = COLOR_GREEN;
+    headColor = COLOR_GREEN;
+    flowPxPerSec = (28 + Math.min(1, edge.utilization) * 18) * zoom;
+  }
+
+  // Port flange sockets at start & end
+  const startSample = samplePolylineAtDist(poly, 0);
+  const endSample = samplePolylineAtDist(poly, poly.totalLen);
+  const drawPortSocket = (s: PolylineSample) => {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    const pw = Math.max(4, 6 * zoom);
+    const ph = housingW + 2.5 * zoom;
+    ctx.fillStyle = '#252933';
+    ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+    ctx.strokeStyle = COLOR_OUTLINE;
+    ctx.lineWidth = Math.max(1, 1.2 * zoom);
+    ctx.strokeRect(-pw * 0.5, -ph * 0.5, pw, ph);
+    ctx.restore();
+  };
+  drawPortSocket(startSample);
+  drawPortSocket(endSample);
+
+  // 1. Outer steel housing
+  ctx.save();
+  ctx.lineJoin = 'bevel';
+  ctx.lineCap = 'butt';
+  strokePolylinePath(ctx, poly.points);
+  ctx.strokeStyle = COLOR_BELT_HOUSING;
+  ctx.lineWidth = housingW;
+  ctx.stroke();
+
+  // 2. Painted metallic side rails
+  strokePolylinePath(ctx, poly.points);
+  ctx.strokeStyle = railColor;
+  ctx.lineWidth = railW;
+  ctx.stroke();
+
+  // 3. Recessed matte rubber belt bed
+  strokePolylinePath(ctx, poly.points);
+  ctx.strokeStyle = COLOR_BELT_BED;
+  ctx.lineWidth = bedW;
+  ctx.stroke();
+  ctx.restore();
+
+  // Severed conduit special overlay
+  if (edge.severed) {
+    ctx.save();
+    ctx.setLineDash([6 * zoom, 5 * zoom]);
+    strokePolylinePath(ctx, poly.points);
+    ctx.strokeStyle = COLOR_RED;
+    ctx.lineWidth = Math.max(2.2, 2.8 * zoom);
+    ctx.stroke();
+    ctx.restore();
+
+    const mid = samplePolyline(poly, 0.5);
+    const mR = Math.max(6.5, 8 * zoom);
+    ctx.fillStyle = COLOR_PLAQUE_BG;
+    ctx.strokeStyle = COLOR_RED;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(mid.x - mR, mid.y - mR, mR * 2, mR * 2);
+    ctx.strokeRect(mid.x - mR, mid.y - mR, mR * 2, mR * 2);
+
+    const xArm = mR * 0.52;
+    ctx.beginPath();
+    ctx.moveTo(mid.x - xArm, mid.y - xArm);
+    ctx.lineTo(mid.x + xArm, mid.y + xArm);
+    ctx.moveTo(mid.x + xArm, mid.y - xArm);
+    ctx.lineTo(mid.x - xArm, mid.y + xArm);
+    ctx.strokeStyle = COLOR_RED;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    return;
+  }
+
+  // 4. Bold animated directional chevron arrows (>>>) sliding along the belt
+  const spacing = Math.max(13, 18.5 * zoom);
+  const phasePx = flowPxPerSec > 0 ? (simVisualTime * flowPxPerSec) % spacing : spacing * 0.5;
+  const chevLen = Math.max(3.2, 4.4 * zoom);
+  const chevWing = Math.max(2.8, 3.8 * zoom);
+  const endMargin = Math.max(10, 14 * zoom);
+
+  ctx.strokeStyle = chevronColor;
+  ctx.lineWidth = Math.max(1.75, 2.35 * zoom);
+  ctx.lineCap = 'square';
+  ctx.lineJoin = 'miter';
+
+  for (let d = Math.max(5 * zoom, phasePx); d < poly.totalLen - endMargin; d += spacing) {
+    const s = samplePolylineAtDist(poly, d);
+    const px = -s.uy;
+    const py = s.ux;
+    ctx.beginPath();
+    ctx.moveTo(s.x - s.ux * chevLen + px * chevWing, s.y - s.uy * chevLen + py * chevWing);
+    ctx.lineTo(s.x + s.ux * (chevLen * 0.35), s.y + s.uy * (chevLen * 0.35));
+    ctx.lineTo(s.x - s.ux * chevLen - px * chevWing, s.y - s.uy * chevLen - py * chevWing);
+    ctx.stroke();
+  }
+
+  // 5. Bold solid directional arrowhead near target entry port
+  const headDist = Math.max(poly.totalLen * 0.5, poly.totalLen - Math.max(7, 9.5 * zoom));
+  const headSample = samplePolylineAtDist(poly, headDist);
+  drawSolidArrowhead(
+    ctx,
+    headSample.x,
+    headSample.y,
+    headSample.angle,
+    Math.max(6.2, 8.2 * zoom),
+    headColor,
+    COLOR_OUTLINE,
+  );
+
+  // 6. Delete-edge matte X badge when hovered in delete mode
+  if (isHoveredDelete) {
+    const mid = samplePolyline(poly, 0.5);
+    const badgeR = Math.max(8, 9 * zoom);
+    ctx.beginPath();
+    ctx.arc(mid.x, mid.y, badgeR, 0, Math.PI * 2);
+    ctx.fillStyle = COLOR_PLAQUE_BG;
+    ctx.fill();
+    ctx.strokeStyle = COLOR_RED;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    const xR = Math.max(3, 3.6 * zoom);
+    ctx.beginPath();
+    ctx.moveTo(mid.x - xR, mid.y - xR);
+    ctx.lineTo(mid.x + xR, mid.y + xR);
+    ctx.moveTo(mid.x + xR, mid.y - xR);
+    ctx.lineTo(mid.x - xR, mid.y + xR);
+    ctx.strokeStyle = COLOR_CREAM_TEXT;
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Draws the distinct top-down mechanical icon inside a Factorio × ARC Raiders machine chassis.
+ */
+function renderMachineIcon(
   ctx: CanvasRenderingContext2D,
   kind: NodeKind,
-  gx: number,
-  gy: number,
+  cx: number,
+  cy: number,
+  r: number,
+  zoom: number,
   tier: 1 | 2 | 3,
   loadRatio: number,
   queueRatio: number,
   cacheHitRatio: number,
   blockedCount: number,
-  status: CityNode['status'],
-  _pulseIntensity: number,
-  cam: CameraTransform,
-  timeSec: number,
+  isDown: boolean,
+  wallTime: number,
   isGhost: boolean,
-  ghostColorOverride?: string,
-): number {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const catalog = NODE_CATALOG[kind];
-  const ghostStroke = ghostColorOverride ?? COLOR_CREAM_TEXT;
-  const isDown = status === 'down' || status === 'degraded';
-  const tierBoost = (tier - 1) * 0.36;
+): void {
+  const lw = Math.max(1.0, 1.45 * zoom);
+  const ink = isGhost ? hexWithAlpha(COLOR_CREAM_TEXT, 0.72) : COLOR_OUTLINE;
 
-  const creamHull: MattePalette = isGhost
-    ? makeGhostPalette(ghostStroke)
-    : isDown
-      ? PALETTE_SCORCHED
-      : PALETTE_CREAM;
-
-  const tanHull: MattePalette = isGhost
-    ? makeGhostPalette(ghostStroke)
-    : isDown
-      ? PALETTE_SCORCHED
-      : PALETTE_TAN;
-
-  const charcoalHull: MattePalette = isGhost
-    ? makeGhostPalette(ghostStroke)
-    : isDown
-      ? PALETTE_SCORCHED
-      : PALETTE_CHARCOAL;
-
-  const accentHex = catalog.accentColor;
-  const accentPal = makePaintedPalette(accentHex, isDown, isGhost, ghostStroke);
-
-  let topHeightZ = catalog.heightUnits + tierBoost;
+  ctx.save();
+  ctx.translate(cx, cy);
 
   switch (kind) {
     case 'internet': {
-      topHeightZ = 0.56;
-      // Solid flat industrial charcoal helipad plate
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.2, cam, charcoalHull);
-      // Matte cream inset ingress deck
-      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0.2, 0.27, cam, creamHull);
-      // Bold painted Signal Teal accent trim edge on front-left side
-      if (!isGhost) {
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.44, gy + 0.44, 0.14],
-            [gx + 0.44, gy + 0.44, 0.14],
-            [gx + 0.44, gy + 0.44, 0.06],
-            [gx - 0.44, gy + 0.44, 0.06],
-          ],
-          cam,
-          isDown ? shadeHex(COLOR_TEAL, 0.35) : COLOR_TEAL,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
-        // Bold painted Signal Teal center chevron
-        drawIsoChevronOnRoof(ctx, gx, gy, 0.275, 0.34, cam, isDown ? '#4A5060' : COLOR_TEAL);
-        // Subtle crisp secondary stepping bar when active
-        if (!isDown) {
-          const stepOffset = ((timeSec * 0.9) % 1) * 0.12 - 0.06;
-          drawIsoChevronOnRoof(
-            ctx,
-            gx - 0.2 + stepOffset,
-            gy,
-            0.278,
-            0.16,
-            cam,
-            COLOR_CHARCOAL_TOP,
-            COLOR_OUTLINE,
-          );
-        }
-      }
+      // Bold Teal globe wireframe + crisp right-pointing ingress arrow
+      const gr = r * 0.78;
+      ctx.beginPath();
+      ctx.arc(-r * 0.14, 0, gr, 0, Math.PI * 2);
+      ctx.fillStyle = isDown ? '#1E2128' : '#16282C';
+      ctx.fill();
+      ctx.strokeStyle = isDown ? '#555A66' : COLOR_TEAL;
+      ctx.lineWidth = Math.max(1.4, 1.8 * zoom);
+      ctx.stroke();
+
+      // Meridian & equator lines
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.14, 0, gr * 0.44, gr, 0, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.14 - gr, 0);
+      ctx.lineTo(-r * 0.14 + gr, 0);
+      ctx.moveTo(-r * 0.14 - gr * 0.85, -gr * 0.48);
+      ctx.lineTo(-r * 0.14 + gr * 0.85, -gr * 0.48);
+      ctx.moveTo(-r * 0.14 - gr * 0.85, gr * 0.48);
+      ctx.lineTo(-r * 0.14 + gr * 0.85, gr * 0.48);
+      ctx.strokeStyle = isDown ? '#474C57' : hexWithAlpha(COLOR_TEAL, 0.65);
+      ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
+      ctx.stroke();
+
+      // Ingress arrow block on right
+      drawSolidArrowhead(ctx, r * 0.72, 0, 0, r * 0.56, isDown ? '#6A6E78' : COLOR_TEAL, ink);
       break;
     }
 
     case 'celebrity_source': {
-      topHeightZ = 0.72;
-      // Solid flat charcoal VIP ingress helipad
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.22, cam, charcoalHull);
-      // Inset matte cream deck
-      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0.22, 0.29, cam, creamHull);
-      // Twin chunky Signal Rose corner bollards at back edge
-      const rosePal = makePaintedPalette(COLOR_ROSE, isDown, isGhost, ghostStroke);
-      drawIsoPrism(ctx, gx - 0.3, gy - 0.3, 0.07, 0.07, 0.29, 0.56, cam, rosePal);
-      drawIsoPrism(ctx, gx + 0.3, gy - 0.3, 0.07, 0.07, 0.29, 0.56, cam, rosePal);
-
-      if (!isGhost) {
-        // Painted Signal Rose front bevel bar
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.44, gy + 0.44, 0.16],
-            [gx + 0.44, gy + 0.44, 0.16],
-            [gx + 0.44, gy + 0.44, 0.07],
-            [gx - 0.44, gy + 0.44, 0.07],
-          ],
-          cam,
-          isDown ? shadeHex(COLOR_ROSE, 0.35) : COLOR_ROSE,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
-        // Bold painted Signal Rose center chevron
-        drawIsoChevronOnRoof(ctx, gx + 0.03, gy, 0.295, 0.36, cam, isDown ? '#4A5060' : COLOR_ROSE);
+      // Bold Rose 8-point starburst emitter pad
+      const outer = r * 0.92;
+      const inner = r * 0.42;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i += 1) {
+        const a = (i * Math.PI) / 8 + wallTime * (isDown ? 0 : 0.45);
+        const rad = i % 2 === 0 ? outer : inner;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
+      ctx.closePath();
+      ctx.fillStyle = isDown ? '#4B3A40' : COLOR_ROSE;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.stroke();
       break;
     }
 
     case 'dns': {
-      const pedH = 0.52 + tierBoost * 0.22;
-      const mastTop = pedH + 1.02 + tierBoost * 0.4;
-      topHeightZ = mastTop + 0.2;
+      // Crisp Anycast compass crosshair dish
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.84, 0, Math.PI * 2);
+      ctx.fillStyle = '#1E222B';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.stroke();
 
-      // Thin charcoal base footing
-      drawIsoPrism(ctx, gx, gy, 0.4, 0.4, 0, 0.1, cam, charcoalHull);
-      // Solid cream square pedestal
-      drawIsoPrism(ctx, gx, gy, 0.37, 0.37, 0.1, pedH, cam, creamHull);
-      // Bold painted collar band around pedestal waist
-      drawIsoPrism(ctx, gx, gy, 0.385, 0.385, pedH - 0.16, pedH - 0.04, cam, accentPal);
-      // Dark mounting hub on pedestal roof
-      drawIsoPrism(ctx, gx, gy, 0.16, 0.16, pedH, pedH + 0.14, cam, charcoalHull);
-      // Chunky painted teal antenna mast
-      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
-      drawIsoPrism(ctx, gx, gy, 0.065, 0.065, pedH + 0.14, mastTop, cam, tealPal);
-      // Simple solid transceiver top cap
-      drawIsoPrism(ctx, gx, gy, 0.17, 0.17, mastTop, mastTop + 0.16, cam, creamHull);
-      drawIsoPrism(ctx, gx, gy, 0.11, 0.11, mastTop + 0.16, mastTop + 0.22, cam, tealPal);
+      // Crosshairs + inner ring
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.46, 0, Math.PI * 2);
+      ctx.moveTo(-r * 0.84, 0);
+      ctx.lineTo(r * 0.84, 0);
+      ctx.moveTo(0, -r * 0.84);
+      ctx.lineTo(0, r * 0.84);
+      ctx.strokeStyle = isDown ? '#4D525E' : COLOR_TEAL;
+      ctx.lineWidth = Math.max(1.0, 1.3 * zoom);
+      ctx.stroke();
+
+      // Compass pointer diamond
+      const spin = isDown ? 0.5 : wallTime * 0.9;
+      ctx.save();
+      ctx.rotate(spin);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.68, 0);
+      ctx.lineTo(0, -r * 0.22);
+      ctx.lineTo(-r * 0.68, 0);
+      ctx.lineTo(0, r * 0.22);
+      ctx.closePath();
+      ctx.fillStyle = isDown ? '#636875' : COLOR_TEAL;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
+      ctx.stroke();
+      ctx.restore();
       break;
     }
 
     case 'cdn': {
-      const padH = 0.4 + tierBoost * 0.2;
-      topHeightZ = padH + 0.14;
-
-      // Grounded charcoal base plinth
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.1, cam, charcoalHull);
-      // Wide flat matte cream edge pad
-      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0.1, padH, cam, creamHull);
-      // Crisp solid Field Green top ring (raised solid green frame + clean cream center plate)
-      const greenPal = makePaintedPalette(COLOR_GREEN, isDown, isGhost, ghostStroke);
-      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, padH, padH + 0.08, cam, greenPal);
-      if (!isGhost) {
-        drawIsoDiamond(
-          ctx,
-          gx,
-          gy,
-          padH + 0.085,
-          0.22,
-          cam,
-          isDown ? COLOR_SCORCH_TOP : COLOR_CREAM_TOP,
-          COLOR_OUTLINE,
-          Math.max(0.85, 1.0 * zoom),
-        );
-        // Subtle painted catalog accent tab on front-left skirt
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.24, gy + 0.432, 0.28],
-            [gx + 0.24, gy + 0.432, 0.28],
-            [gx + 0.24, gy + 0.432, 0.18],
-            [gx - 0.24, gy + 0.432, 0.18],
-          ],
-          cam,
-          isDown ? shadeHex(accentHex, 0.35) : accentHex,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
+      // Concentric Field-Green edge broadcast rings + satellite hub
+      const rings = [0.88, 0.58, 0.3];
+      for (let i = 0; i < rings.length; i += 1) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * rings[i], 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#1F2A23' : i === 1 ? '#293D30' : (isDown ? '#5A615C' : COLOR_GREEN);
+        ctx.fill();
+        ctx.strokeStyle = i === 2 ? ink : (isDown ? '#505753' : COLOR_GREEN);
+        ctx.lineWidth = Math.max(1.1, 1.5 * zoom);
+        ctx.stroke();
+      }
+      // 3 directional broadcast spokes
+      for (let k = 0; k < 3; k += 1) {
+        const a = (k * Math.PI * 2) / 3 - Math.PI / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32);
+        ctx.lineTo(Math.cos(a) * r * 0.88, Math.sin(a) * r * 0.88);
+        ctx.strokeStyle = isDown ? '#505753' : COLOR_GREEN;
+        ctx.lineWidth = Math.max(1.2, 1.6 * zoom);
+        ctx.stroke();
       }
       break;
     }
 
     case 'gateway': {
-      const pylonZ = 1.18 + tierBoost * 0.35;
-      topHeightZ = pylonZ + 0.24;
+      // Bold Safety-Gold & Black diagonal hazard blast-gate flanking armored WAF shield
+      const bw = r * 1.72;
+      const bh = r * 1.38;
+      ctx.save();
+      drawRoundedRectPath(ctx, -bw * 0.5, -bh * 0.5, bw, bh, 3 * zoom);
+      ctx.fillStyle = '#181A22';
+      ctx.fill();
+      ctx.clip();
 
-      // Heavy charcoal security base deck
-      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0, 0.14, cam, charcoalHull);
-      // Back-left gate pier aligned cleanly under crossbar left end
-      drawIsoPrism(ctx, gx - 0.27, gy, 0.12, 0.15, 0.14, pylonZ, cam, charcoalHull);
-      // Solid mechanical barrier arm spanning between the piers
-      if (!isGhost) {
-        const armPal = makePaintedPalette(
-          blockedCount > 0 ? COLOR_RED : COLOR_GOLD,
-          isDown,
-          false,
-        );
-        drawIsoPrism(ctx, gx, gy, 0.16, 0.04, 0.44, 0.54, cam, armPal);
+      // Diagonal Safety-Gold hazard stripes on left & right blast doors
+      ctx.strokeStyle = isDown ? '#554B34' : COLOR_GOLD;
+      ctx.lineWidth = Math.max(2.6, 3.6 * zoom);
+      for (let s = -bw; s <= bw; s += 7.5 * zoom) {
+        ctx.beginPath();
+        ctx.moveTo(s, -bh);
+        ctx.lineTo(s + bh, bh);
+        ctx.stroke();
       }
-      // Front-right gate pier aligned cleanly under crossbar right end
-      drawIsoPrism(ctx, gx + 0.27, gy, 0.12, 0.15, 0.14, pylonZ, cam, charcoalHull);
+      ctx.restore();
 
-      // Heavy overhead security crossbar beam resting flush on both piers
-      const barZ0 = pylonZ - 0.2;
-      const barZ1 = pylonZ + 0.12;
-      drawIsoPrism(ctx, gx, gy, 0.41, 0.16, barZ0, barZ1, cam, charcoalHull);
+      drawRoundedRectPath(ctx, -bw * 0.5, -bh * 0.5, bw, bh, 3 * zoom);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.stroke();
 
-      // Bold safety-gold & black hazard stripes cleanly painted on the front crossbar face!
-      if (!isGhost) {
-        const stripeCount = 6;
-        const xStart = gx - 0.4;
-        const xSpan = 0.8;
-        const yFront = gy + 0.162;
-        const step = xSpan / stripeCount;
-        const slant = step * 0.36;
-        for (let s = 0; s < stripeCount; s += 1) {
-          const sx0 = xStart + s * step;
-          const sx1 = Math.min(gx + 0.4, sx0 + step);
-          const bx0 = Math.max(xStart, sx0 - slant);
-          const bx1 = Math.min(gx + 0.4, sx1 - slant);
-          const isGold = s % 2 === 0;
-          drawIsoPoly3D(
-            ctx,
-            [
-              [sx0, yFront, barZ1 - 0.03],
-              [sx1, yFront, barZ1 - 0.03],
-              [bx1, yFront, barZ0 + 0.03],
-              [bx0, yFront, barZ0 + 0.03],
-            ],
-            cam,
-            isGold ? (isDown ? '#54431E' : COLOR_GOLD) : '#14161B',
-            COLOR_OUTLINE,
-            Math.max(0.65, 0.75 * zoom),
-          );
-        }
-      }
+      // Central armored WAF shield plate
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.66);
+      ctx.lineTo(r * 0.56, -r * 0.42);
+      ctx.lineTo(r * 0.48, r * 0.22);
+      ctx.lineTo(0, r * 0.68);
+      ctx.lineTo(-r * 0.48, r * 0.22);
+      ctx.lineTo(-r * 0.56, -r * 0.42);
+      ctx.closePath();
+      ctx.fillStyle = isDown ? '#2A2C34' : blockedCount > 0 && Math.sin(wallTime * 8) > 0.3 ? COLOR_GOLD : '#232732';
+      ctx.fill();
+      ctx.strokeStyle = isDown ? '#555A66' : COLOR_GOLD;
+      ctx.lineWidth = Math.max(1.4, 1.8 * zoom);
+      ctx.stroke();
 
-      // Bold painted accent cap strip crowning the crossbar
-      drawIsoPrism(ctx, gx, gy, 0.35, 0.1, barZ1, barZ1 + 0.08, cam, accentPal);
+      // Inner shield bar
+      ctx.fillStyle = isDown ? '#555A66' : COLOR_CREAM_TEXT;
+      ctx.fillRect(-r * 0.22, -r * 0.08, r * 0.44, r * 0.16);
       break;
     }
 
     case 'load_balancer': {
-      const bodyZ = 0.56 + tierBoost * 0.24;
-      topHeightZ = bodyZ + 0.14;
+      // 1-to-3 crisp Teal distributor splitter tracks
+      const trackColor = isDown ? '#555C66' : '#3BA4B8';
+      ctx.strokeStyle = trackColor;
+      ctx.lineWidth = Math.max(2.0, 2.8 * zoom);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-      // Sleek low matte charcoal splitter block
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, bodyZ, cam, charcoalHull);
-      // Painted catalog accent side collar band
-      drawIsoPrism(ctx, gx, gy, 0.432, 0.432, 0.14, 0.24, cam, accentPal);
+      const yOuts = [-r * 0.56, 0, r * 0.56];
+      for (let i = 0; i < yOuts.length; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.82, 0);
+        ctx.lineTo(-r * 0.18, 0);
+        ctx.lineTo(r * 0.22, yOuts[i]);
+        ctx.lineTo(r * 0.74, yOuts[i]);
+        ctx.stroke();
 
-      // 3 crisp painted Signal Teal directional bars on the flat roof!
-      if (!isGhost) {
-        const zRoof = bodyZ + 0.015;
-        const laneOffsets = [-0.22, 0, 0.22];
-        const barFill = isDown ? '#3D424F' : COLOR_TEAL;
-        const pipPhase = (timeSec * 1.4) % 1;
-
-        for (let i = 0; i < laneOffsets.length; i += 1) {
-          const ly = gy + laneOffsets[i];
-          drawIsoPoly3D(
-            ctx,
-            [
-              [gx - 0.32, ly - 0.055, zRoof],
-              [gx + 0.26, ly - 0.055, zRoof],
-              [gx + 0.34, ly, zRoof],
-              [gx + 0.26, ly + 0.055, zRoof],
-              [gx - 0.32, ly + 0.055, zRoof],
-            ],
-            cam,
-            barFill,
-            COLOR_OUTLINE,
-            Math.max(0.75, 0.9 * zoom),
-          );
-
-          // Crisp sliding cream signal pip when active
-          if (!isDown) {
-            const p = (pipPhase + i * 0.33) % 1;
-            const px = gx - 0.26 + p * 0.5;
-            drawIsoPoly3D(
-              ctx,
-              [
-                [px - 0.04, ly - 0.03, zRoof + 0.005],
-                [px + 0.04, ly - 0.03, zRoof + 0.005],
-                [px + 0.04, ly + 0.03, zRoof + 0.005],
-                [px - 0.04, ly + 0.03, zRoof + 0.005],
-              ],
-              cam,
-              COLOR_CREAM_TEXT,
-            );
-          }
-        }
+        // Crisp mini exit arrows
+        drawSolidArrowhead(ctx, r * 0.78, yOuts[i], 0, r * 0.28, trackColor, ink);
       }
+
+      // Central splitter gate box
+      const gb = r * 0.38;
+      ctx.fillStyle = '#181B22';
+      ctx.fillRect(-gb * 0.85, -gb * 0.65, gb * 1.4, gb * 1.3);
+      ctx.strokeStyle = trackColor;
+      ctx.lineWidth = Math.max(1.2, 1.5 * zoom);
+      ctx.strokeRect(-gb * 0.85, -gb * 0.65, gb * 1.4, gb * 1.3);
+
+      // Animated switcher dot
+      const activeIdx = Math.floor(wallTime * (2.5 + loadRatio * 4)) % 3;
+      ctx.fillStyle = isDown ? '#555A66' : COLOR_CREAM_TEXT;
+      ctx.beginPath();
+      ctx.arc(-gb * 0.15, (activeIdx - 1) * r * 0.18, Math.max(1.6, 2.2 * zoom), 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
 
     case 'app_server': {
-      const h = 1.48 + (tier - 1) * 0.54;
-      topHeightZ = h + 0.22;
+      // Twin vertical server rack blades + horizontal vent louvers + status LEDs
+      const bladeW = r * 0.66;
+      const bladeH = r * 1.48;
+      const gap = r * 0.22;
+      const ledColor = isDown ? COLOR_RED : getTrafficSignalColor(loadRatio);
 
-      // Grounded charcoal foundation plinth
-      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0, 0.14, cam, charcoalHull);
-      // Clean solid matte putty-cream rectangular server tower (taller for Tier 2/3)
-      drawIsoPrism(ctx, gx, gy, 0.34, 0.34, 0.14, h, cam, creamHull);
+      for (let b = 0; b < 2; b += 1) {
+        const bx = b === 0 ? -gap * 0.5 - bladeW : gap * 0.5;
+        const by = -bladeH * 0.5;
 
-      // Clean Tier seam grooves on Tier 2 / 3 (front-facing edges only — zero X-ray bleed)
-      if (!isGhost) {
-        if (tier >= 2) {
-          drawIsoFrontSeam(ctx, gx, gy, 0.342, 0.342, h * 0.5, cam, COLOR_OUTLINE, Math.max(1.0, 1.15 * zoom));
-        }
-        if (tier >= 3) {
-          drawIsoFrontSeam(ctx, gx, gy, 0.342, 0.342, h * 0.74, cam, COLOR_OUTLINE, Math.max(1.0, 1.15 * zoom));
-        }
+        drawRoundedRectPath(ctx, bx, by, bladeW, bladeH, 2 * zoom);
+        ctx.fillStyle = '#252933';
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = lw;
+        ctx.stroke();
 
-        // Dark horizontal louver vents on the right-front face (SE face: gx + 0.34)
-        const ventCount = 4 + (tier - 1) * 2;
-        const ventZ0 = 0.32;
-        const ventZ1 = h - 0.2;
-        for (let v = 0; v < ventCount; v += 1) {
-          const vz = ventZ0 + ((v + 0.5) / ventCount) * (ventZ1 - ventZ0);
-          const pA = gridToScreen(gx + 0.342, gy - 0.23, vz, ox, oy, zoom);
-          const pB = gridToScreen(gx + 0.342, gy + 0.23, vz, ox, oy, zoom);
+        // Horizontal rack blade vent slots
+        ctx.strokeStyle = '#3F4554';
+        ctx.lineWidth = Math.max(1.0, 1.3 * zoom);
+        for (let slot = 0; slot < 4; slot += 1) {
+          const sy = by + bladeH * (0.2 + slot * 0.17);
           ctx.beginPath();
-          ctx.moveTo(pA.x, pA.y);
-          ctx.lineTo(pB.x, pB.y);
-          ctx.strokeStyle = '#1B1E25';
-          ctx.lineWidth = Math.max(1.5, 2.2 * zoom);
-          ctx.lineCap = 'butt';
+          ctx.moveTo(bx + bladeW * 0.18, sy);
+          ctx.lineTo(bx + bladeW * 0.82, sy);
           ctx.stroke();
         }
 
-        // Single crisp vertical painted load bar recessed on the front-left face (SW face: gy + 0.34)
-        const barZ0 = 0.26;
-        const barZ1 = h - 0.18;
-        const slotX0 = gx - 0.08;
-        const slotX1 = gx + 0.08;
-        const faceY = gy + 0.342;
-
-        // Recessed dark channel
-        drawIsoPoly3D(
-          ctx,
-          [
-            [slotX0, faceY, barZ1],
-            [slotX1, faceY, barZ1],
-            [slotX1, faceY, barZ0],
-            [slotX0, faceY, barZ0],
-          ],
-          cam,
-          '#17191F',
-          COLOR_OUTLINE,
-          Math.max(0.85, 1.0 * zoom),
-        );
-
-        // Filled solid painted load column
-        const clampedLoad = isDown ? 0 : Math.max(0.08, Math.min(1, loadRatio));
-        if (clampedLoad > 0) {
-          const fillTop = barZ0 + 0.03 + (barZ1 - barZ0 - 0.06) * clampedLoad;
-          drawIsoPoly3D(
-            ctx,
-            [
-              [slotX0 + 0.02, faceY + 0.002, fillTop],
-              [slotX1 - 0.02, faceY + 0.002, fillTop],
-              [slotX1 - 0.02, faceY + 0.002, barZ0 + 0.03],
-              [slotX0 + 0.02, faceY + 0.002, barZ0 + 0.03],
-            ],
-            cam,
-            getLoadColor(loadRatio),
-          );
-        }
+        // Crisp status LED dot on bottom of each blade
+        ctx.fillStyle = ledColor;
+        ctx.fillRect(bx + bladeW * 0.22, by + bladeH * 0.82, bladeW * 0.56, Math.max(2, 2.8 * zoom));
       }
 
-      // Bold painted roof plate / collar using NODE_CATALOG[node.kind].accentColor
-      drawIsoPrism(ctx, gx, gy, 0.3, 0.3, h, h + 0.14, cam, accentPal);
+      // Extra center rack blade badge for Tier 2/3
+      if (tier >= 2) {
+        ctx.fillStyle = tier === 3 ? COLOR_GOLD : COLOR_TEAL;
+        ctx.fillRect(-gap * 0.35, -bladeH * 0.32, gap * 0.7, bladeH * 0.64);
+      }
       break;
     }
 
     case 'ws_gateway': {
-      const baseH = 0.84 + tierBoost * 0.32;
-      const mastTop = baseH + 0.92;
-      topHeightZ = mastTop + 0.14;
+      // Twin parallel bi-directional Teal socket rails (⇄)
+      const railCol = isDown ? '#555A66' : COLOR_WS_TEAL;
+      const yOff = r * 0.38;
 
-      // Matte charcoal transceiver block
-      drawIsoPrism(ctx, gx, gy, 0.36, 0.36, 0, baseH, cam, charcoalHull);
-      // Bold painted collar stripe using catalog accentColor
-      drawIsoPrism(ctx, gx, gy, 0.372, 0.372, 0.16, 0.28, cam, accentPal);
+      // Top rail -> right
+      ctx.strokeStyle = railCol;
+      ctx.lineWidth = Math.max(2.1, 2.8 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.75, -yOff);
+      ctx.lineTo(r * 0.55, -yOff);
+      ctx.stroke();
+      drawSolidArrowhead(ctx, r * 0.7, -yOff, 0, r * 0.38, railCol, ink);
 
-      // Matte cream equipment access hatch on SW front face
-      if (!isGhost) {
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.22, gy + 0.362, baseH - 0.14],
-            [gx + 0.22, gy + 0.362, baseH - 0.14],
-            [gx + 0.22, gy + 0.362, 0.34],
-            [gx - 0.22, gy + 0.362, 0.34],
-          ],
-          cam,
-          isDown ? COLOR_SCORCH_LEFT : COLOR_CREAM_LEFT,
-          COLOR_OUTLINE,
-          Math.max(0.8, 0.95 * zoom),
-        );
-      }
+      // Bottom rail <- left
+      ctx.beginPath();
+      ctx.moveTo(r * 0.75, yOff);
+      ctx.lineTo(-r * 0.55, yOff);
+      ctx.stroke();
+      drawSolidArrowhead(ctx, -r * 0.7, yOff, Math.PI, r * 0.38, COLOR_CREAM_TEXT, ink);
 
-      // Twin solid vertical transceiver antennas (back-left & back-right, drawn before front roof bar)
-      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
-      const antOffsets: Array<[number, number, number]> = [
-        [-0.17, -0.14, mastTop],
-        [0.17, -0.14, mastTop - 0.16],
-      ];
-      for (let i = 0; i < antOffsets.length; i += 1) {
-        const [dx, dy, topZ] = antOffsets[i];
-        drawIsoPrism(ctx, gx + dx, gy + dy, 0.045, 0.045, baseH, topZ - 0.12, cam, charcoalHull);
-        drawIsoPrism(ctx, gx + dx, gy + dy, 0.065, 0.065, topZ - 0.12, topZ, cam, tealPal);
-      }
-
-      // Bright solid Signal Teal top indicator bar along roof front edge
-      drawIsoPrism(ctx, gx, gy + 0.2, 0.31, 0.09, baseH, baseH + 0.11, cam, tealPal);
+      // Center socket hub bar
+      ctx.fillStyle = '#181B22';
+      ctx.fillRect(-r * 0.22, -r * 0.68, r * 0.44, r * 1.36);
+      ctx.strokeStyle = railCol;
+      ctx.lineWidth = Math.max(1.2, 1.5 * zoom);
+      ctx.strokeRect(-r * 0.22, -r * 0.68, r * 0.44, r * 1.36);
       break;
     }
 
     case 'chunker': {
-      const bayH = 0.86 + tierBoost * 0.3;
-      topHeightZ = bayH + 0.24;
+      // Signature Safety-Gold Industrial Slicer / Splitter Bay!
+      // Dark input conveyor throat on left
+      ctx.fillStyle = '#1A1C24';
+      ctx.fillRect(-r * 0.9, -r * 0.36, r * 0.78, r * 0.72);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(-r * 0.9, -r * 0.36, r * 0.78, r * 0.72);
 
-      // Heavy charcoal splitter deck base
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.18, cam, charcoalHull);
+      // 3 parallel output mini-chutes on right
+      const chuteYs = [-r * 0.56, 0, r * 0.56];
+      for (let i = 0; i < chuteYs.length; i += 1) {
+        ctx.fillStyle = '#1A1C24';
+        ctx.fillRect(r * 0.14, chuteYs[i] - r * 0.18, r * 0.78, r * 0.36);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(0.9, 1.15 * zoom);
+        ctx.strokeRect(r * 0.14, chuteYs[i] - r * 0.18, r * 0.78, r * 0.36);
 
-      // Twin chunky Safety-Gold & matte cream industrial splitter bays
-      const goldPal = makePaintedPalette(COLOR_GOLD, isDown, isGhost, ghostStroke);
-      const orangePal = makePaintedPalette(COLOR_ORANGE, isDown, isGhost, ghostStroke);
-
-      // Left-back bay (-gx)
-      drawIsoPrism(ctx, gx - 0.22, gy, 0.16, 0.38, 0.18, bayH - 0.14, cam, creamHull);
-      drawIsoPrism(ctx, gx - 0.22, gy, 0.17, 0.39, bayH - 0.14, bayH, cam, goldPal);
-
-      // Bold painted Industrial Orange slicer line & shuttle track down the center channel!
-      if (!isGhost) {
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.055, gy - 0.38, 0.2],
-            [gx + 0.055, gy - 0.38, 0.2],
-            [gx + 0.055, gy + 0.38, 0.2],
-            [gx - 0.055, gy + 0.38, 0.2],
-          ],
-          cam,
-          isDown ? '#3D2A20' : COLOR_ORANGE,
-          COLOR_OUTLINE,
-          Math.max(0.8, 0.95 * zoom),
-        );
+        // Mini gold sliced chunk gliding out
+        const slide = ((wallTime * (1.2 + loadRatio * 2) + i * 0.33) % 1) * r * 0.48;
+        ctx.fillStyle = isDown ? '#5A5344' : COLOR_GOLD;
+        ctx.fillRect(r * 0.22 + slide, chuteYs[i] - r * 0.1, r * 0.2, r * 0.2);
       }
 
-      // Right-front bay (+gx)
-      drawIsoPrism(ctx, gx + 0.22, gy, 0.16, 0.38, 0.18, bayH - 0.14, cam, creamHull);
-      drawIsoPrism(ctx, gx + 0.22, gy, 0.17, 0.39, bayH - 0.14, bayH, cam, goldPal);
+      // Vertical Safety-Gold Slicer Gantry Bridge across center
+      ctx.fillStyle = isDown ? '#4E4638' : COLOR_GOLD;
+      ctx.fillRect(-r * 0.22, -r * 0.84, r * 0.44, r * 1.68);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(-r * 0.22, -r * 0.84, r * 0.44, r * 1.68);
 
-      // Crisp painted orange slicer stripe running across top seam before overhead gantry shuttle
-      if (!isGhost) {
-        const sA = gridToScreen(gx, gy - 0.39, bayH + 0.02, ox, oy, zoom);
-        const sB = gridToScreen(gx, gy + 0.39, bayH + 0.02, ox, oy, zoom);
-        ctx.beginPath();
-        ctx.moveTo(sA.x, sA.y);
-        ctx.lineTo(sB.x, sB.y);
-        ctx.strokeStyle = COLOR_OUTLINE;
-        ctx.lineWidth = Math.max(3.2, 4.4 * zoom);
-        ctx.stroke();
-        ctx.strokeStyle = isDown ? '#5A3420' : COLOR_ORANGE;
-        ctx.lineWidth = Math.max(1.8, 2.5 * zoom);
-        ctx.stroke();
-      }
+      // Animated reciprocating orange/red laser cutter blade across the center slot
+      const bladeY = isDown ? 0 : Math.sin(wallTime * (5 + loadRatio * 6)) * r * 0.58;
+      ctx.strokeStyle = isDown ? '#444' : COLOR_ORANGE;
+      ctx.lineWidth = Math.max(2.0, 2.8 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.74);
+      ctx.lineTo(0, r * 0.74);
+      ctx.stroke();
 
-      // Overhead mechanical gantry bridge + bold Industrial Orange slicing cutter shuttle!
-      const shuttleOffset = isDown ? 0 : Math.sin(timeSec * 3.8) * 0.22;
-      drawIsoPrism(ctx, gx, gy + shuttleOffset, 0.36, 0.06, bayH, bayH + 0.12, cam, charcoalHull);
-      drawIsoPrism(ctx, gx, gy + shuttleOffset, 0.09, 0.1, bayH + 0.02, bayH + 0.17, cam, orangePal);
+      ctx.fillStyle = isDown ? '#555' : COLOR_CREAM_TEXT;
+      ctx.fillRect(-r * 0.16, bladeY - r * 0.12, r * 0.32, r * 0.24);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-r * 0.16, bladeY - r * 0.12, r * 0.32, r * 0.24);
       break;
     }
 
     case 'transcoder': {
-      const bodyH = 1.02 + tierBoost * 0.36;
-      const stackH = bodyH + 0.48;
-      topHeightZ = stackH + 0.14;
+      // Heavy charcoal DAG processor with interlocking rotating Orange & Cream gears/turbines
+      const drawGear = (gx: number, gy: number, gr: number, teeth: number, angle: number, fill: string) => {
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        for (let i = 0; i < teeth * 2; i += 1) {
+          const a = (i * Math.PI) / teeth;
+          const rad = i % 2 === 0 ? gr : gr * 0.72;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(0.95, 1.2 * zoom);
+        ctx.stroke();
 
-      // Heavy matte charcoal industrial factory block
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, bodyH, cam, charcoalHull);
+        ctx.beginPath();
+        ctx.arc(0, 0, gr * 0.3, 0, Math.PI * 2);
+        ctx.fillStyle = '#181A22';
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
 
-      // Bold Industrial Orange corner stripes wrapping front corner + accent collar
-      if (!isGhost) {
-        const orangeFill = isDown ? shadeHex(COLOR_ORANGE, 0.35) : COLOR_ORANGE;
-        // SW corner vertical orange stripe
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx + 0.24, gy + 0.422, bodyH - 0.08],
-            [gx + 0.42, gy + 0.422, bodyH - 0.08],
-            [gx + 0.42, gy + 0.422, 0.14],
-            [gx + 0.24, gy + 0.422, 0.14],
-          ],
-          cam,
-          orangeFill,
-          COLOR_OUTLINE,
-          Math.max(0.75, 0.9 * zoom),
-        );
-        // SE corner vertical shaded orange stripe
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx + 0.422, gy + 0.42, bodyH - 0.08],
-            [gx + 0.422, gy + 0.24, bodyH - 0.08],
-            [gx + 0.422, gy + 0.24, 0.14],
-            [gx + 0.422, gy + 0.42, 0.14],
-          ],
-          cam,
-          shadeHex(orangeFill, 0.78),
-          COLOR_OUTLINE,
-          Math.max(0.75, 0.9 * zoom),
-        );
-        // Horizontal lower stripe in catalog accentColor
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.42, gy + 0.422, 0.32],
-            [gx + 0.24, gy + 0.422, 0.32],
-            [gx + 0.24, gy + 0.422, 0.18],
-            [gx - 0.42, gy + 0.422, 0.18],
-          ],
-          cam,
-          isDown ? shadeHex(accentHex, 0.35) : accentHex,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
-      }
-
-      // Twin chunky matte charcoal roof exhaust stacks with painted Industrial Orange collars
-      const orangePal = makePaintedPalette(COLOR_ORANGE, isDown, isGhost, ghostStroke);
-      const stacks: Array<[number, number]> = [
-        [-0.17, -0.14],
-        [0.17, -0.14],
-      ];
-      for (let i = 0; i < stacks.length; i += 1) {
-        const [sx, sy] = stacks[i];
-        drawIsoPrism(ctx, gx + sx, gy + sy, 0.1, 0.1, bodyH, stackH - 0.1, cam, charcoalHull);
-        drawIsoPrism(ctx, gx + sx, gy + sy, 0.11, 0.11, stackH - 0.1, stackH, cam, orangePal);
-      }
-      // Front matte cream condenser box on roof
-      drawIsoPrism(ctx, gx, gy + 0.16, 0.26, 0.12, bodyH, bodyH + 0.18, cam, creamHull);
+      const spin = isDown ? 0 : wallTime * (1.2 + loadRatio * 3.0);
+      drawGear(-r * 0.34, -r * 0.14, r * 0.56, 8, spin, isDown ? '#53453E' : COLOR_ORANGE);
+      drawGear(r * 0.4, r * 0.24, r * 0.44, 6, -spin * 1.33 + 0.3, isDown ? '#5A5650' : COLOR_CREAM_CHASSIS);
       break;
     }
 
     case 'fanout_worker': {
-      const hubH = 0.9 + tierBoost * 0.34;
-      topHeightZ = hubH + 0.18;
-
-      // Solid matte charcoal hub block
-      drawIsoPrism(ctx, gx, gy, 0.4, 0.4, 0, hubH, cam, charcoalHull);
-      // Bold painted Signal Rose / catalog accent collar
-      drawIsoPrism(ctx, gx, gy, 0.412, 0.412, 0.18, 0.3, cam, accentPal);
-      // Flat cream inset top cap deck
-      drawIsoPrism(ctx, gx, gy, 0.33, 0.33, hubH, hubH + 0.08, cam, creamHull);
-
-      // Bold painted Signal Rose & cream geometric fan chevron on the flat top cap!
-      if (!isGhost) {
-        const zTop = hubH + 0.085;
-        const roseFill = isDown ? '#4F353C' : COLOR_ROSE;
-        // 3 crisp fanned geometric chevron blades radiating from center-back
-        drawIsoChevronOnRoof(ctx, gx + 0.04, gy, zTop, 0.34, cam, roseFill);
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.24, gy - 0.24, zTop + 0.002],
-            [gx - 0.04, gy - 0.24, zTop + 0.002],
-            [gx - 0.04, gy - 0.08, zTop + 0.002],
-            [gx - 0.24, gy - 0.08, zTop + 0.002],
-          ],
-          cam,
-          COLOR_CHARCOAL_TOP,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.24, gy + 0.08, zTop + 0.002],
-            [gx - 0.04, gy + 0.08, zTop + 0.002],
-            [gx - 0.04, gy + 0.24, zTop + 0.002],
-            [gx - 0.24, gy + 0.24, zTop + 0.002],
-          ],
-          cam,
-          COLOR_CHARCOAL_TOP,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
+      // Bold Rose central hub radiating 4 directional fan-out arrow chutes
+      const roseCol = isDown ? '#5E454C' : COLOR_ROSE;
+      const dirs = [-0.65, -0.22, 0.22, 0.65];
+      ctx.strokeStyle = roseCol;
+      ctx.lineWidth = Math.max(1.8, 2.3 * zoom);
+      for (let i = 0; i < dirs.length; i += 1) {
+        const a = dirs[i];
+        const ex = Math.cos(a) * r * 0.72;
+        const ey = Math.sin(a) * r * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        drawSolidArrowhead(ctx, ex + Math.cos(a) * r * 0.14, ey + Math.sin(a) * r * 0.14, a, r * 0.26, roseCol, ink);
       }
+
+      // Hub rotor
+      ctx.beginPath();
+      ctx.arc(-r * 0.35, 0, r * 0.38, 0, Math.PI * 2);
+      ctx.fillStyle = '#1C1E27';
+      ctx.fill();
+      ctx.strokeStyle = roseCol;
+      ctx.lineWidth = Math.max(1.4, 1.8 * zoom);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-r * 0.35, 0, r * 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fill();
       break;
     }
 
     case 'queue': {
-      const bayH = 0.64 + tierBoost * 0.22;
-      topHeightZ = bayH + 0.2;
+      // Recessed Factorio buffer chest physically showing stacked solid orange/cream cargo squares
+      const bw = r * 1.72;
+      const bh = r * 1.34;
+      ctx.fillStyle = '#15171F';
+      ctx.fillRect(-bw * 0.5, -bh * 0.5, bw, bh);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.strokeRect(-bw * 0.5, -bh * 0.5, bw, bh);
 
-      // Elongated matte charcoal buffer trough base
-      drawIsoPrism(ctx, gx, gy, 0.45, 0.32, 0, 0.18, cam, charcoalHull);
-      // Raised solid charcoal back wall + painted catalog accent top rail
-      drawIsoPrism(ctx, gx, gy - 0.25, 0.45, 0.065, 0.18, bayH, cam, charcoalHull);
-      drawIsoPrism(ctx, gx, gy - 0.25, 0.45, 0.065, bayH, bayH + 0.07, cam, accentPal);
+      const cols = 4;
+      const rows = 3;
+      const totalSlots = cols * rows;
+      const filled = Math.max(queueRatio > 0.01 ? 1 : 0, Math.round(queueRatio * totalSlots));
+      const pad = 3 * zoom;
+      const cellW = (bw - pad * (cols + 1)) / cols;
+      const cellH = (bh - pad * (rows + 1)) / rows;
 
-      // Opaque solid painted Industrial Orange & Cream stacked cargo blocks matching queueDepth!
-      const maxSlots = 6;
-      const effectiveFill = isGhost ? 0.55 : Math.max(queueRatio, loadRatio * 0.55);
-      const visibleBlocks = isDown
-        ? 0
-        : Math.min(maxSlots, Math.max(effectiveFill > 0.03 ? 1 : 0, Math.ceil(effectiveFill * maxSlots)));
-      const orangeBlockPal = makePaintedPalette(
-        effectiveFill > 0.85 ? COLOR_RED : COLOR_ORANGE,
-        false,
-        isGhost,
-        ghostStroke,
-      );
+      for (let idx = 0; idx < totalSlots; idx += 1) {
+        const c = idx % cols;
+        const row = Math.floor(idx / cols);
+        const sx = -bw * 0.5 + pad + c * (cellW + pad);
+        const sy = -bh * 0.5 + pad + row * (cellH + pad);
+        const isFilled = idx < filled;
 
-      for (let i = 0; i < visibleBlocks; i += 1) {
-        const bx = gx - 0.35 + i * 0.136;
-        const blockH = 0.28 + (i % 2 === 0 ? 0.06 : 0);
-        const pal = i % 3 === 1 && effectiveFill <= 0.85 ? creamHull : orangeBlockPal;
-        drawIsoPrism(ctx, bx, gy, 0.052, 0.15, 0.19, 0.19 + blockH, cam, pal);
-      }
-
-      // Low solid charcoal front retaining lip (drawn in front of cargo!)
-      drawIsoPrism(ctx, gx, gy + 0.26, 0.45, 0.055, 0.18, 0.35, cam, charcoalHull);
-      break;
-    }
-
-    case 'cache': {
-      const slabH = 0.64 + tierBoost * 0.28;
-      topHeightZ = slabH + 0.16;
-
-      // Grounded charcoal plinth
-      drawIsoPrism(ctx, gx, gy, 0.42, 0.42, 0, 0.1, cam, charcoalHull);
-      // Low wide solid matte putty-cream cartridge deck (100% opaque ceramic!)
-      drawIsoPrism(ctx, gx, gy, 0.41, 0.41, 0.1, slabH, cam, creamHull);
-      // Crisp Field Green solid accent band around waist
-      const greenPal = makePaintedPalette(COLOR_GREEN, isDown, isGhost, ghostStroke);
-      drawIsoPrism(ctx, gx, gy, 0.422, 0.422, 0.24, 0.38, cam, greenPal);
-
-      // Clean recessed dark gauge plate + tiny crisp solid Field Green load / hit-rate arc on roof
-      if (!isGhost) {
-        const zRoof = slabH + 0.012;
-        drawIsoEllipse(
-          ctx,
-          gx,
-          gy,
-          zRoof,
-          0.31,
-          cam,
-          COLOR_OUTLINE,
-          Math.max(1.0, 1.2 * zoom),
-          0,
-          Math.PI * 2,
-          '#181A20',
-        );
-        // Track ring
-        drawIsoEllipse(ctx, gx, gy, zRoof + 0.005, 0.23, cam, '#323642', Math.max(1.8, 2.4 * zoom));
-        if (!isDown) {
-          const hitSpan = Math.max(0.25, Math.min(0.96, cacheHitRatio > 0 ? cacheHitRatio : 0.78));
-          const startAng = -Math.PI * 0.5 + timeSec * 0.6;
-          drawIsoEllipse(
-            ctx,
-            gx,
-            gy,
-            zRoof + 0.008,
-            0.23,
-            cam,
-            COLOR_GREEN,
-            Math.max(2.0, 2.8 * zoom),
-            startAng,
-            startAng + Math.PI * 2 * hitSpan,
-          );
+        ctx.fillStyle = isFilled
+          ? isDown
+            ? '#52443C'
+            : idx % 3 === 0
+              ? COLOR_CREAM_CHASSIS
+              : COLOR_ORANGE
+          : '#232733';
+        ctx.fillRect(sx, sy, cellW, cellH);
+        if (isFilled) {
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = Math.max(0.75, 0.9 * zoom);
+          ctx.strokeRect(sx, sy, cellW, cellH);
         }
       }
       break;
     }
 
-    case 'sql_db': {
-      const vaultH = 1.48 + tierBoost * 0.44;
-      topHeightZ = vaultH + 0.22;
+    case 'cache': {
+      // Field-Green RAM memory banks + fast spinning solid hit-rate arc
+      const barW = r * 0.24;
+      const barH = r * 1.18;
+      for (let i = 0; i < 4; i += 1) {
+        const bx = -r * 0.72 + i * r * 0.4;
+        ctx.fillStyle = '#202624';
+        ctx.fillRect(bx, -barH * 0.5, barW, barH);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(0.9, 1.1 * zoom);
+        ctx.strokeRect(bx, -barH * 0.5, barW, barH);
 
-      // Solid matte charcoal industrial vault cylinder/octagon with painted Analog Cobalt steel bands
-      const bands: OctagonSteelBand[] = [
-        { z0: vaultH * 0.18, z1: vaultH * 0.29, color: COLOR_COBALT },
-        { z0: vaultH * 0.45, z1: vaultH * 0.56, color: COLOR_COBALT },
-        { z0: vaultH * 0.72, z1: vaultH * 0.83, color: COLOR_COBALT },
-      ];
-      drawIsoOctagonTower(ctx, gx, gy, 0.4, 0, vaultH, cam, charcoalHull, bands, isDown);
+        // Filled green memory bar proportional to hit rate
+        const fillH = barH * Math.max(0.25, Math.min(1, cacheHitRatio));
+        ctx.fillStyle = isDown ? '#48544B' : COLOR_GREEN;
+        ctx.fillRect(bx + 1, barH * 0.5 - fillH + 1, Math.max(1, barW - 2), Math.max(1, fillH - 2));
+      }
 
-      // Armored cobalt-rimmed vault cap
-      const cobaltPal = makePaintedPalette(COLOR_COBALT, isDown, isGhost, ghostStroke);
-      drawIsoOctagonTower(ctx, gx, gy, 0.3, vaultH, vaultH + 0.1, cam, cobaltPal, [], isDown);
-      drawIsoOctagonTower(ctx, gx, gy, 0.21, vaultH + 0.1, vaultH + 0.17, cam, charcoalHull, [], isDown);
+      // Fast spinning solid arc overlay
+      const spin = isDown ? 0 : wallTime * (2.6 + loadRatio * 3.5);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.84, spin, spin + Math.PI * 1.15);
+      ctx.strokeStyle = isDown ? '#505952' : COLOR_GREEN;
+      ctx.lineWidth = Math.max(2.0, 2.6 * zoom);
+      ctx.lineCap = 'butt';
+      ctx.stroke();
       break;
     }
 
+    case 'sql_db':
     case 'read_replica': {
-      const vaultH = 1.22 + tierBoost * 0.38;
-      topHeightZ = vaultH + 0.2;
+      // Heavy bolted circular steel storage silo tank with painted Cobalt / Teal pressure ring
+      const tankCol = isDown ? '#49525E' : kind === 'sql_db' ? COLOR_COBALT : COLOR_REPL_TEAL;
 
-      // Solid matte charcoal replica vault octagon with painted Signal Teal steel bands
-      const bands: OctagonSteelBand[] = [
-        { z0: vaultH * 0.24, z1: vaultH * 0.37, color: COLOR_TEAL },
-        { z0: vaultH * 0.58, z1: vaultH * 0.71, color: COLOR_TEAL },
-      ];
-      drawIsoOctagonTower(ctx, gx, gy, 0.35, 0, vaultH, cam, charcoalHull, bands, isDown);
+      // Outer heavy steel drum
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+      ctx.fillStyle = '#222630';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(1.3, 1.6 * zoom);
+      ctx.stroke();
 
-      // Flat teal-accented cap plate
-      const tealPal = makePaintedPalette(COLOR_TEAL, isDown, isGhost, ghostStroke);
-      drawIsoOctagonTower(ctx, gx, gy, 0.25, vaultH, vaultH + 0.1, cam, tealPal, [], isDown);
-      if (!isGhost && !isDown) {
-        const rot = -timeSec * 1.4;
-        drawIsoEllipse(
-          ctx,
-          gx,
-          gy,
-          vaultH + 0.11,
-          0.18,
-          cam,
-          COLOR_CREAM_TEXT,
-          Math.max(1.5, 2.0 * zoom),
-          rot,
-          rot + Math.PI * 1.15,
-        );
+      // Painted pressure ring
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+      ctx.strokeStyle = tankCol;
+      ctx.lineWidth = Math.max(3.2, 4.4 * zoom);
+      ctx.stroke();
+
+      // 8 perimeter steel bolt dots
+      ctx.fillStyle = '#737A8B';
+      for (let b = 0; b < 8; b += 1) {
+        const a = (b * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78, Math.max(1.1, 1.45 * zoom), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Inner hatch cap + valve cross
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fillStyle = '#181B22';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+
+      ctx.strokeStyle = COLOR_CREAM_CHASSIS;
+      ctx.lineWidth = Math.max(1.2, 1.5 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.24, 0);
+      ctx.lineTo(r * 0.24, 0);
+      ctx.moveTo(0, -r * 0.24);
+      ctx.lineTo(0, r * 0.24);
+      ctx.stroke();
+
+      if (kind === 'read_replica') {
+        // Small follower sync arc indicator
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.47, -Math.PI * 0.7, Math.PI * 0.2);
+        ctx.strokeStyle = COLOR_CREAM_TEXT;
+        ctx.lineWidth = Math.max(1.1, 1.35 * zoom);
+        ctx.stroke();
       }
       break;
     }
 
     case 'sharded_db': {
-      const shardH = 1.22 + tierBoost * 0.42;
-      topHeightZ = shardH + 0.22;
+      // Crisp 2x2 grid of 4 bolted mini-vault drums with Ochre-Gold caps
+      const off = r * 0.44;
+      const dr = r * 0.36;
 
-      // Solid matte charcoal platform base with catalog accent front stripe
-      drawIsoPrism(ctx, gx, gy, 0.44, 0.44, 0, 0.18, cam, charcoalHull);
-      if (!isGhost) {
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.38, gy + 0.442, 0.14],
-            [gx + 0.38, gy + 0.442, 0.14],
-            [gx + 0.38, gy + 0.442, 0.05],
-            [gx - 0.38, gy + 0.442, 0.05],
-          ],
-          cam,
-          isDown ? shadeHex(accentHex, 0.35) : accentHex,
-          COLOR_OUTLINE,
-          Math.max(0.7, 0.85 * zoom),
-        );
-      }
+      // Cross bus manifold beneath drums
+      ctx.strokeStyle = '#595F6E';
+      ctx.lineWidth = Math.max(2.2, 3.0 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(-off, -off);
+      ctx.lineTo(off, off);
+      ctx.moveTo(off, -off);
+      ctx.lineTo(-off, off);
+      ctx.stroke();
 
-      // Clean 2x2 cluster of 4 chunky solid matte charcoal mini-silos with painted ochre-gold caps!
-      const capPal = makePaintedPalette(COLOR_OCHRE_CAP, isDown, isGhost, ghostStroke);
-      const offsets: Array<[number, number]> = [
-        [-0.21, -0.21],
-        [0.21, -0.21],
-        [-0.21, 0.21],
-        [0.21, 0.21],
+      const positions: Array<[number, number]> = [
+        [-off, -off],
+        [off, -off],
+        [-off, off],
+        [off, off],
       ];
-      for (let i = 0; i < offsets.length; i += 1) {
-        const [dx, dy] = offsets[i];
-        drawIsoOctagonTower(ctx, gx + dx, gy + dy, 0.16, 0.18, shardH, cam, charcoalHull, [], isDown);
-        drawIsoOctagonTower(ctx, gx + dx, gy + dy, 0.168, shardH, shardH + 0.12, cam, capPal, [], isDown);
+      for (let i = 0; i < positions.length; i += 1) {
+        const [px, py] = positions[i];
+        ctx.beginPath();
+        ctx.arc(px, py, dr, 0, Math.PI * 2);
+        ctx.fillStyle = '#1B1E26';
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = lw;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(px, py, dr * 0.62, 0, Math.PI * 2);
+        ctx.fillStyle = isDown ? '#594C35' : COLOR_OCHRE;
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
+        ctx.stroke();
       }
       break;
     }
 
     case 'object_storage': {
-      const layers = 3 + (tier - 1);
-      const step = 0.33;
-      topHeightZ = 0.12 + layers * step + 0.14;
+      // Neat 3-bay cream/tan stacked corrugated shipping-container depot
+      const cw = r * 1.68;
+      const ch = r * 0.42;
+      const ys = [-r * 0.54, 0, r * 0.54];
+      const colors = ['#C8A878', '#B89768', '#C8A878'];
 
-      // Heavy charcoal warehouse pad
-      drawIsoPrism(ctx, gx, gy, 0.43, 0.43, 0, 0.12, cam, charcoalHull);
+      for (let i = 0; i < 3; i += 1) {
+        const y = ys[i] - ch * 0.5;
+        ctx.fillStyle = isDown ? '#48423A' : colors[i];
+        ctx.fillRect(-cw * 0.5, y, cw, ch);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = Math.max(1.0, 1.2 * zoom);
+        ctx.strokeRect(-cw * 0.5, y, cw, ch);
 
-      // Clean stacked matte cream & tan shipping containers
-      for (let i = 0; i < layers; i += 1) {
-        const z0 = 0.12 + i * step;
-        const z1 = z0 + step - 0.02;
-        const containerPal = i % 2 === 0 ? creamHull : tanHull;
-        drawIsoPrism(ctx, gx, gy, 0.4, 0.36, z0, z1, cam, containerPal);
-
-        // Crisp vertical corrugated container rib lines on SW face
-        if (!isGhost) {
-          for (let r = -2; r <= 2; r += 1) {
-            const rx = gx + r * 0.13;
-            const pTop = gridToScreen(rx, gy + 0.362, z1 - 0.04, ox, oy, zoom);
-            const pBot = gridToScreen(rx, gy + 0.362, z0 + 0.04, ox, oy, zoom);
-            ctx.beginPath();
-            ctx.moveTo(pTop.x, pTop.y);
-            ctx.lineTo(pBot.x, pBot.y);
-            ctx.strokeStyle = 'rgba(17, 18, 22, 0.35)';
-            ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
-            ctx.stroke();
-          }
+        // Corrugation ribs
+        ctx.strokeStyle = isDown ? '#35312C' : '#8C724D';
+        ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+        for (let rx = -cw * 0.34; rx <= cw * 0.35; rx += cw * 0.17) {
+          ctx.beginPath();
+          ctx.moveTo(rx, y + 1.5);
+          ctx.lineTo(rx, y + ch - 1.5);
+          ctx.stroke();
         }
       }
-
-      // Bold painted roof accent stripe plate
-      const topZ = 0.12 + layers * step - 0.02;
-      drawIsoPrism(ctx, gx, gy, 0.34, 0.14, topZ, topZ + 0.09, cam, accentPal);
       break;
     }
 
     case 'monitor': {
-      const cabinH = 0.96 + tierBoost * 0.26;
-      const dishZ = cabinH + 0.12;
-      topHeightZ = dishZ + 0.3;
+      // Olive-bezel radar scope with rotating solid Field-Green sweep arm
+      const rr = r * 0.86;
+      ctx.beginPath();
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.fillStyle = isDown ? '#2A2F2B' : COLOR_OLIVE;
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw;
+      ctx.stroke();
 
-      // Sturdy charcoal base pedestal
-      drawIsoPrism(ctx, gx, gy, 0.38, 0.38, 0, 0.3, cam, charcoalHull);
-      // Solid matte cream radar outpost cabin
-      drawIsoPrism(ctx, gx, gy, 0.31, 0.31, 0.3, cabinH, cam, creamHull);
-      // Painted olive-green waist collar band
-      const olivePal = makePaintedPalette(COLOR_OLIVE, isDown, isGhost, ghostStroke);
-      drawIsoPrism(ctx, gx, gy, 0.322, 0.322, 0.46, 0.6, cam, olivePal);
+      // Dark radar screen
+      const sr = rr * 0.78;
+      ctx.beginPath();
+      ctx.arc(0, 0, sr, 0, Math.PI * 2);
+      ctx.fillStyle = '#121B15';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = Math.max(0.9, 1.1 * zoom);
+      ctx.stroke();
 
-      // Dark charcoal observation slit on SW face
-      if (!isGhost) {
-        drawIsoPoly3D(
-          ctx,
-          [
-            [gx - 0.2, gy + 0.312, cabinH - 0.1],
-            [gx + 0.2, gy + 0.312, cabinH - 0.1],
-            [gx + 0.2, gy + 0.312, cabinH - 0.22],
-            [gx - 0.2, gy + 0.312, cabinH - 0.22],
-          ],
-          cam,
-          '#181A20',
-          COLOR_OUTLINE,
-          Math.max(0.75, 0.9 * zoom),
-        );
-      }
+      // Range ring + crosshairs
+      ctx.strokeStyle = '#25422E';
+      ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+      ctx.beginPath();
+      ctx.arc(0, 0, sr * 0.52, 0, Math.PI * 2);
+      ctx.moveTo(-sr, 0);
+      ctx.lineTo(sr, 0);
+      ctx.moveTo(0, -sr);
+      ctx.lineTo(0, sr);
+      ctx.stroke();
 
-      // Solid matte dark-olive radar deck + crisp rotating olive-green sweep line (zero fuzzy glow!)
-      drawIsoOctagonTower(ctx, gx, gy, 0.34, cabinH, dishZ, cam, olivePal, [], isDown);
-      if (!isGhost) {
-        const dishC = gridToScreen(gx, gy, dishZ + 0.015, ox, oy, zoom);
-        const rx = 0.3 * TILE_W * 0.5 * zoom;
-        const ry = 0.3 * TILE_H * 0.5 * zoom;
+      // Solid rotating Field-Green sweep wedge & arm
+      const sweepAngle = isDown ? -0.6 : wallTime * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, sr * 0.94, sweepAngle - 0.55, sweepAngle);
+      ctx.closePath();
+      ctx.fillStyle = isDown ? 'rgba(90, 96, 92, 0.25)' : 'rgba(79, 178, 107, 0.28)';
+      ctx.fill();
 
-        // Solid dark olive radar face
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(sweepAngle) * sr * 0.94, Math.sin(sweepAngle) * sr * 0.94);
+      ctx.strokeStyle = isDown ? '#5B645E' : COLOR_GREEN;
+      ctx.lineWidth = Math.max(1.5, 2.0 * zoom);
+      ctx.stroke();
+
+      // Blip dot
+      if (!isDown) {
+        ctx.fillStyle = COLOR_GREEN;
         ctx.beginPath();
-        ctx.ellipse(dishC.x, dishC.y, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = isDown ? '#1A1C1A' : '#1E2920';
+        ctx.arc(sr * 0.36, -sr * 0.28, Math.max(1.5, 2.0 * zoom), 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = COLOR_OUTLINE;
-        ctx.lineWidth = Math.max(0.9, 1.1 * zoom);
-        ctx.stroke();
-
-        // Crisp concentric range ring
-        ctx.beginPath();
-        ctx.ellipse(dishC.x, dishC.y, rx * 0.55, ry * 0.55, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = isDown ? '#2F332F' : '#3C5941';
-        ctx.lineWidth = Math.max(0.75, 0.9 * zoom);
-        ctx.stroke();
-
-        // Crisp rotating solid olive-green radar sweep line
-        if (!isDown) {
-          const ang = timeSec * 2.1;
-          const tipX = dishC.x + Math.cos(ang) * rx * 0.92;
-          const tipY = dishC.y + Math.sin(ang) * ry * 0.92;
-          ctx.beginPath();
-          ctx.moveTo(dishC.x, dishC.y);
-          ctx.lineTo(tipX, tipY);
-          ctx.strokeStyle = COLOR_GREEN;
-          ctx.lineWidth = Math.max(1.6, 2.2 * zoom);
-          ctx.lineCap = 'round';
-          ctx.stroke();
-
-          // Solid center pivot pin
-          ctx.beginPath();
-          ctx.arc(dishC.x, dishC.y, Math.max(1.5, 2.0 * zoom), 0, Math.PI * 2);
-          ctx.fillStyle = COLOR_CREAM_TEXT;
-          ctx.fill();
-        }
       }
       break;
     }
   }
 
-  return topHeightZ;
+  ctx.restore();
 }
 
 /**
- * Draws a single opaque, crisp geometric traffic packet along its conduit with 1px dark outlines.
- * ZERO neon halos or additive glows.
+ * Draws a chunky, 100% opaque matte top-down Factorio × ARC Raiders machine tile.
  */
-function renderPacket(
+function renderMachineTile(
+  ctx: CanvasRenderingContext2D,
+  node: CityNode,
+  cx: number,
+  cy: number,
+  zoom: number,
+  wallTime: number,
+  isSelected: boolean,
+  isHovered: boolean,
+  isConnectSource: boolean,
+  isDeleteHover: boolean,
+): void {
+  const catalog = NODE_CATALOG[node.kind];
+  const isDown = node.status === 'down' || node.status === 'degraded';
+  const isRepairing = node.status === 'repairing';
+  const isCream = CREAM_CHASSIS_KINDS.has(node.kind);
+
+  const size = CHASSIS_SIZE * zoom;
+  const half = size * 0.5;
+  const x = cx - half;
+  const y = cy - half;
+  const rad = Math.max(3, 5 * zoom);
+
+  // 1. Crisp hard cast drop shadow (opaque matte, ZERO blur)
+  const shX = Math.max(2, 3.5 * zoom);
+  const shY = Math.max(2.5, 4.5 * zoom);
+  drawRoundedRectPath(ctx, x + shX, y + shY, size, size, rad);
+  ctx.fillStyle = COLOR_FLOOR_SHADOW;
+  ctx.fill();
+
+  // 2. Main opaque industrial chassis body
+  const baseFill = isDown
+    ? COLOR_SCORCH_CHASSIS
+    : isCream
+      ? COLOR_CREAM_CHASSIS
+      : COLOR_GUNMETAL_CHASSIS;
+  const insetFill = isDown
+    ? COLOR_SCORCH_INSET
+    : isCream
+      ? COLOR_CREAM_INSET
+      : COLOR_GUNMETAL_INSET;
+  const bevelCol = isDown
+    ? '#2E2A30'
+    : isCream
+      ? COLOR_CREAM_BEVEL
+      : COLOR_GUNMETAL_BEVEL;
+
+  drawRoundedRectPath(ctx, x, y, size, size, rad);
+  ctx.fillStyle = baseFill;
+  ctx.fill();
+
+  // Bottom machined bevel lip inside chassis
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, size, size, rad);
+  ctx.clip();
+
+  ctx.fillStyle = bevelCol;
+  ctx.fillRect(x, y + size - Math.max(2.5, 3.5 * zoom), size, Math.max(2.5, 3.5 * zoom));
+
+  // 3. Top painted livery stripe (5.5px tall in catalog.accentColor)
+  const stripeH = Math.max(4.5, 6.2 * zoom);
+  ctx.fillStyle = isDown ? '#4B3A3C' : catalog.accentColor;
+  ctx.fillRect(x, y, size, stripeH);
+  ctx.fillStyle = COLOR_OUTLINE;
+  ctx.fillRect(x, y + stripeH, size, Math.max(1, 1.25 * zoom));
+
+  // Subtle recessed central mechanical bay
+  const bayMarginX = 5.5 * zoom;
+  const bayTop = y + stripeH + 4 * zoom;
+  const gaugeH = Math.max(4.2, 5.5 * zoom);
+  const bayBot = y + size - gaugeH - 5.5 * zoom;
+  const bayW = size - bayMarginX * 2;
+  const bayH = Math.max(12, bayBot - bayTop);
+
+  drawRoundedRectPath(ctx, x + bayMarginX, bayTop, bayW, bayH, 2.5 * zoom);
+  ctx.fillStyle = insetFill;
+  ctx.fill();
+  ctx.strokeStyle = isCream ? '#AEA491' : '#16181F';
+  ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+  ctx.stroke();
+
+  // 4. Built-in Bottom Health / Load Gauge Strip
+  const gaugeX = x + 5.5 * zoom;
+  const gaugeY = y + size - gaugeH - 3 * zoom;
+  const gaugeW = size - 11 * zoom;
+  ctx.fillStyle = '#111318';
+  ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+
+  let fillRatio = Math.min(1, Math.max(0, node.loadRatio));
+  let fillColor = getTrafficSignalColor(node.loadRatio);
+  if (isDown) {
+    fillRatio = 1;
+    fillColor = COLOR_RED;
+  } else if (isRepairing) {
+    fillRatio = Math.max(0.08, Math.min(1, node.repairProgress));
+    fillColor = COLOR_GREEN;
+  }
+
+  if (fillRatio > 0.01) {
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(gaugeX + 0.75, gaugeY + 0.75, Math.max(1.5, (gaugeW - 1.5) * fillRatio), gaugeH - 1.5);
+  }
+
+  // Subtle analog VU meter divider ticks (25%, 50%, 75%)
+  ctx.fillStyle = '#111318';
+  for (let tick = 1; tick <= 3; tick += 1) {
+    ctx.fillRect(gaugeX + gaugeW * (tick * 0.25) - 0.5, gaugeY, 1, gaugeH);
+  }
+
+  ctx.restore();
+
+  // 5. Crisp outer structural outline (accented on select / delete / connect / tier-3)
+  let outlineColor = COLOR_OUTLINE;
+  let outlineWidth = Math.max(1.3, 1.65 * zoom);
+  if (isDeleteHover) {
+    outlineColor = node.locked ? COLOR_GOLD : COLOR_RED;
+    outlineWidth = Math.max(2.0, 2.5 * zoom);
+  } else if (isConnectSource) {
+    outlineColor = COLOR_TEAL;
+    outlineWidth = Math.max(2.0, 2.5 * zoom);
+  } else if (isSelected) {
+    outlineColor = COLOR_GOLD;
+    outlineWidth = Math.max(2.0, 2.4 * zoom);
+  } else if (isHovered) {
+    outlineColor = COLOR_CREAM_TEXT;
+    outlineWidth = Math.max(1.6, 2.0 * zoom);
+  }
+
+  drawRoundedRectPath(ctx, x, y, size, size, rad);
+  ctx.strokeStyle = outlineColor;
+  ctx.lineWidth = outlineWidth;
+  ctx.stroke();
+
+  // 6. 4 Tiny Crisp Corner Industrial Rivets
+  const rivetOff = 3.2 * zoom;
+  const rivetR = Math.max(0.9, 1.25 * zoom);
+  ctx.fillStyle = isCream ? '#7C7466' : '#505666';
+  const rivets: Array<[number, number]> = [
+    [x + rivetOff, y + stripeH + rivetOff],
+    [x + size - rivetOff, y + stripeH + rivetOff],
+    [x + rivetOff, y + size - gaugeH - 5 * zoom],
+    [x + size - rivetOff, y + size - gaugeH - 5 * zoom],
+  ];
+  for (let i = 0; i < rivets.length; i += 1) {
+    ctx.beginPath();
+    ctx.arc(rivets[i][0], rivets[i][1], rivetR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 7. Tier Indicator Pips on top-right of livery stripe (non-source nodes)
+  if (!catalog.isSource) {
+    const pipSz = Math.max(2.4, 3.2 * zoom);
+    const pipGap = Math.max(1.4, 2.0 * zoom);
+    const pipY = y + (stripeH - pipSz) * 0.5;
+    for (let t = 0; t < 3; t += 1) {
+      const pipX = x + size - 4 * zoom - (3 - t) * (pipSz + pipGap);
+      ctx.fillStyle = t < node.tier ? (node.tier === 3 ? COLOR_GOLD_BRIGHT : COLOR_CREAM_TEXT) : 'rgba(17, 18, 22, 0.45)';
+      ctx.fillRect(pipX, pipY, pipSz, pipSz);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = 0.7;
+      ctx.strokeRect(pipX, pipY, pipSz, pipSz);
+    }
+  }
+
+  // 8. Mechanical Top-Down Icon inside recessed bay
+  const bayCenterY = bayTop + bayH * 0.5;
+  const iconR = Math.min(bayW, bayH) * 0.44;
+  const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
+  const totalCache = node.cacheHits + node.cacheMisses;
+  const cacheHitRatio = totalCache > 0 ? node.cacheHits / totalCache : 0.8;
+
+  renderMachineIcon(
+    ctx,
+    node.kind,
+    cx,
+    bayCenterY,
+    iconR,
+    zoom,
+    node.tier,
+    node.loadRatio,
+    queueRatio,
+    cacheHitRatio,
+    node.blockedCount,
+    isDown,
+    wallTime,
+    false,
+  );
+
+  // 9. Downed Hazard X OR Repairing Green Ring Overlay
+  if (isDown) {
+    const xPad = half * 0.56;
+    const pulse = Math.sin(wallTime * 8) > 0;
+    ctx.save();
+    ctx.lineCap = 'square';
+    // Dark outline behind X
+    ctx.strokeStyle = COLOR_OUTLINE;
+    ctx.lineWidth = Math.max(4.5, 6.2 * zoom);
+    ctx.beginPath();
+    ctx.moveTo(cx - xPad, bayCenterY - xPad * 0.8);
+    ctx.lineTo(cx + xPad, bayCenterY + xPad * 0.8);
+    ctx.moveTo(cx + xPad, bayCenterY - xPad * 0.8);
+    ctx.lineTo(cx - xPad, bayCenterY + xPad * 0.8);
+    ctx.stroke();
+
+    // Vermilion Red / Gold X
+    ctx.strokeStyle = pulse ? COLOR_RED : COLOR_GOLD;
+    ctx.lineWidth = Math.max(2.4, 3.4 * zoom);
+    ctx.stroke();
+    ctx.restore();
+  } else if (isRepairing) {
+    ctx.save();
+    const ringR = iconR * 1.02;
+    ctx.beginPath();
+    ctx.arc(cx, bayCenterY, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.max(0.05, node.repairProgress));
+    ctx.strokeStyle = COLOR_GREEN;
+    ctx.lineWidth = Math.max(2.4, 3.4 * zoom);
+    ctx.lineCap = 'butt';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Delete mode crimson wash on hover
+  if (isDeleteHover && !node.locked) {
+    drawRoundedRectPath(ctx, x, y, size, size, rad);
+    ctx.fillStyle = 'rgba(220, 60, 50, 0.24)';
+    ctx.fill();
+  }
+}
+
+/**
+ * Determines the floating Green / Yellow / Red downward pointer arrow state for a node.
+ */
+function getPointerArrowSpec(
+  node: CityNode,
+  state: SimulationState,
+  isSelected: boolean,
+  isHovered: boolean,
+): PointerArrowSpec | null {
+  const catalog = NODE_CATALOG[node.kind];
+  const pct = Math.round(node.loadRatio * 100);
+  const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
+
+  if (node.status === 'down') {
+    return {
+      level: 'red',
+      label: 'DOWN · REPAIR',
+      compact: false,
+      isRepairButton: true,
+      bobSpeed: 7.5,
+      bobAmp: 3.4,
+    };
+  }
+  if (node.status === 'degraded') {
+    return {
+      level: 'red',
+      label: 'DEGRADED · FIX',
+      compact: false,
+      isRepairButton: true,
+      bobSpeed: 6.5,
+      bobAmp: 3.0,
+    };
+  }
+
+  const isPrimaryBottleneck = state.telemetry.bottleneckNodeId === node.id;
+  const isTruckJam =
+    node.kind === 'app_server' &&
+    state.telemetry.totalTrucksJammed > 0 &&
+    node.droppedCount > 0 &&
+    node.loadRatio >= 0.72;
+
+  if (isTruckJam) {
+    return {
+      level: 'red',
+      label: `JAMMED ${pct}%`,
+      compact: false,
+      isRepairButton: false,
+      bobSpeed: 8.5,
+      bobAmp: 3.6,
+    };
+  }
+
+  if (node.loadRatio >= 0.9 || (isPrimaryBottleneck && node.loadRatio >= 0.78)) {
+    return {
+      level: 'red',
+      label: isPrimaryBottleneck ? `BOTTLENECK ${pct}%` : `OVERLOAD ${pct}%`,
+      compact: false,
+      isRepairButton: false,
+      bobSpeed: 8.0,
+      bobAmp: 3.4,
+    };
+  }
+
+  if (node.status === 'repairing') {
+    return {
+      level: 'green',
+      label: `REPAIR ${Math.round(node.repairProgress * 100)}%`,
+      compact: false,
+      isRepairButton: false,
+      bobSpeed: 4.0,
+      bobAmp: 2.0,
+    };
+  }
+
+  if (node.loadRatio >= 0.65 || queueRatio >= 0.65) {
+    const label =
+      queueRatio >= 0.65 && node.loadRatio < 0.72
+        ? `QUEUE ${Math.round(queueRatio * 100)}%`
+        : `BUSY ${pct}%`;
+    return {
+      level: 'yellow',
+      label,
+      compact: false,
+      isRepairButton: false,
+      bobSpeed: 4.8,
+      bobAmp: 2.2,
+    };
+  }
+
+  // Healthy active machines get a crisp Signal-Green pointer arrow (compact chevron normally, pill when hovered/selected)
+  if (!catalog.isSource && (node.loadRatio >= 0.04 || node.processedCount > 0)) {
+    if (isSelected || isHovered) {
+      return {
+        level: 'green',
+        label: `OK ${pct}%`,
+        compact: false,
+        isRepairButton: false,
+        bobSpeed: 3.0,
+        bobAmp: 1.4,
+      };
+    }
+    return {
+      level: 'green',
+      label: null,
+      compact: true,
+      isRepairButton: false,
+      bobSpeed: 2.8,
+      bobAmp: 1.4,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Draws the crisp floating Green / Yellow / Red downward pointer arrow badge above a machine,
+ * returning its screen bounding box when interactive (e.g., clickable repair badge).
+ */
+function renderPointerArrowBadge(
+  ctx: CanvasRenderingContext2D,
+  spec: PointerArrowSpec,
+  cx: number,
+  chassisTopY: number,
+  zoom: number,
+  wallTime: number,
+  isRepairHovered: boolean,
+): RectBox | undefined {
+  const bob = Math.sin(wallTime * spec.bobSpeed) * spec.bobAmp * Math.min(1.2, Math.max(0.7, zoom));
+  const tipY = chassisTopY - Math.max(4, 5 * zoom) - Math.abs(bob);
+
+  const bgColor =
+    spec.level === 'red'
+      ? isRepairHovered
+        ? COLOR_RED_BRIGHT
+        : COLOR_RED
+      : spec.level === 'yellow'
+        ? COLOR_GOLD
+        : COLOR_GREEN;
+  const textColor = spec.level === 'red' ? COLOR_CREAM_TEXT : '#111216';
+
+  // Compact green downward chevron arrow for healthy running machines (keeps factory floor super clean!)
+  if (spec.compact || !spec.label) {
+    const w = Math.max(9.5, 11.5 * Math.min(1.2, zoom));
+    const h = Math.max(6.5, 7.5 * Math.min(1.2, zoom));
+
+    // Hard drop shadow
+    ctx.beginPath();
+    ctx.moveTo(cx + 1.5, tipY + 1.5);
+    ctx.lineTo(cx - w * 0.5 + 1.5, tipY - h + 1.5);
+    ctx.lineTo(cx + w * 0.5 + 1.5, tipY - h + 1.5);
+    ctx.closePath();
+    ctx.fillStyle = COLOR_FLOOR_SHADOW;
+    ctx.fill();
+
+    // Solid green downward triangle pointer
+    ctx.beginPath();
+    ctx.moveTo(cx, tipY);
+    ctx.lineTo(cx - w * 0.5, tipY - h);
+    ctx.lineTo(cx + w * 0.5, tipY - h);
+    ctx.closePath();
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.strokeStyle = COLOR_OUTLINE;
+    ctx.lineWidth = 1.25;
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+    return undefined;
+  }
+
+  // Full industrial pointer badge + integrated downward triangle arrow (▼)
+  const fontSize = Math.max(8.5, Math.round(9.5 * Math.min(1.12, Math.max(0.85, zoom))));
+  ctx.font = `800 ${fontSize}px "JetBrains Mono", monospace`;
+  const textW = ctx.measureText(spec.label).width;
+  const padX = Math.max(6, 7.5 * Math.min(1.1, zoom));
+  const pillW = textW + padX * 2;
+  const pillH = Math.max(17, fontSize + 8);
+  const arrowH = Math.max(6, 7 * Math.min(1.15, zoom));
+  const arrowHalfW = Math.max(5, 6 * Math.min(1.15, zoom));
+
+  const px = cx - pillW * 0.5;
+  const py = tipY - arrowH - pillH;
+
+  // Hard offset drop shadow (zero blur)
+  ctx.fillStyle = COLOR_FLOOR_SHADOW;
+  drawRoundedRectPath(ctx, px + 2, py + 2.5, pillW, pillH, 2.5);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx + 2, tipY + 2.5);
+  ctx.lineTo(cx - arrowHalfW + 2, py + pillH + 2.5);
+  ctx.lineTo(cx + arrowHalfW + 2, py + pillH + 2.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Unified pointer badge shape (pill + downward triangle pointer)
+  const r = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(px + r, py);
+  ctx.lineTo(px + pillW - r, py);
+  ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + r);
+  ctx.lineTo(px + pillW, py + pillH - r);
+  ctx.quadraticCurveTo(px + pillW, py + pillH, px + pillW - r, py + pillH);
+  ctx.lineTo(cx + arrowHalfW, py + pillH);
+  ctx.lineTo(cx, tipY);
+  ctx.lineTo(cx - arrowHalfW, py + pillH);
+  ctx.lineTo(px + r, py + pillH);
+  ctx.quadraticCurveTo(px, py + pillH, px, py + pillH - r);
+  ctx.lineTo(px, py + r);
+  ctx.quadraticCurveTo(px, py, px + r, py);
+  ctx.closePath();
+
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.strokeStyle = isRepairHovered ? COLOR_CREAM_TEXT : COLOR_OUTLINE;
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(spec.label, cx, py + pillH * 0.5 + 0.5);
+
+  if (spec.isRepairButton) {
+    return {
+      x: px - 2,
+      y: py - 2,
+      w: pillW + 4,
+      h: pillH + arrowH + 4,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Draws an opaque Factorio cargo crate or top-down articulated multi-container freight truck
+ * riding dead-center along its orthogonal conveyor belt polyline.
+ */
+function renderPacketOnBelt(
   ctx: CanvasRenderingContext2D,
   packet: TrafficPacket,
-  fromNode: CityNode,
-  toNode: CityNode,
-  cam: CameraTransform,
-  timeSec: number,
+  poly: BeltPolyline,
+  zoom: number,
 ): void {
-  const { originX: ox, originY: oy, zoom } = cam;
-  const p = 0.08 + Math.max(0, Math.min(1, packet.progress)) * 0.84;
-  const gx = fromNode.gridX + (toNode.gridX - fromNode.gridX) * p;
-  const gy = fromNode.gridY + (toNode.gridY - fromNode.gridY) * p;
+  const p = 0.05 + Math.max(0, Math.min(1, packet.progress)) * 0.9;
+  const head = samplePolyline(poly, p);
 
-  const pFrom = gridToScreen(fromNode.gridX, fromNode.gridY, 0.22, ox, oy, zoom);
-  const pTo = gridToScreen(toNode.gridX, toNode.gridY, 0.22, ox, oy, zoom);
-  const segLen = Math.max(0.001, Math.hypot(pTo.x - pFrom.x, pTo.y - pFrom.y));
-  const dirX = (pTo.x - pFrom.x) / segLen;
-  const dirY = (pTo.y - pFrom.y) / segLen;
-  const perpX = -dirY;
-  const perpY = dirX;
+  if (packet.kind === 'freight_truck') {
+    // Articulated top-down flatbed freight truck: matte putty-cream tractor cab + 3 solid orange/gold containers!
+    const trailerStep = Math.max(7.5, 10.6 * zoom);
+    const contL = Math.max(6.2, 8.8 * zoom);
+    const contW = Math.max(4.8, 6.8 * zoom);
+    const trailerColors = [COLOR_ORANGE, COLOR_GOLD, COLOR_ORANGE];
 
-  const pos = gridToScreen(gx, gy, 0.22, ox, oy, zoom);
-  const seed = hashString(packet.id);
-  const outlineW = Math.max(0.95, 1.15 * zoom);
+    // Sample cab + 3 trailing containers; smoothly extrapolate behind start port while emerging from bay
+    const startS = samplePolylineAtDist(poly, 0);
+    const samples: PolylineSample[] = [head];
+    for (let t = 1; t <= 3; t += 1) {
+      const targetDist = head.dist - t * trailerStep;
+      if (targetDist >= 0) {
+        samples.push(samplePolylineAtDist(poly, targetDist));
+      } else {
+        samples.push({
+          x: startS.x + startS.ux * targetDist,
+          y: startS.y + startS.uy * targetDist,
+          ux: startS.ux,
+          uy: startS.uy,
+          angle: startS.angle,
+          dist: targetDist,
+        });
+      }
+    }
+
+    // Steel articulated coupler bars connecting cab -> trailers
+    ctx.strokeStyle = '#3D4250';
+    ctx.lineWidth = Math.max(1.5, 2.1 * zoom);
+    ctx.beginPath();
+    for (let i = 0; i < samples.length - 1; i += 1) {
+      ctx.moveTo(samples[i].x, samples[i].y);
+      ctx.lineTo(samples[i + 1].x, samples[i + 1].y);
+    }
+    ctx.stroke();
+
+    // 3 ribbed shipping containers trailing behind the cab
+    for (let t = 3; t >= 1; t -= 1) {
+      const s = samples[t];
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+
+      // Hard drop shadow
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(-contL * 0.5 + 1.2, -contW * 0.5 + 1.5, contL, contW);
+
+      // Matte container body
+      ctx.fillStyle = trailerColors[t - 1];
+      ctx.fillRect(-contL * 0.5, -contW * 0.5, contL, contW);
+
+      // Rib lines
+      ctx.strokeStyle = 'rgba(17, 18, 22, 0.35)';
+      ctx.lineWidth = Math.max(0.7, 0.9 * zoom);
+      ctx.beginPath();
+      ctx.moveTo(-contL * 0.16, -contW * 0.48);
+      ctx.lineTo(-contL * 0.16, contW * 0.48);
+      ctx.moveTo(contL * 0.16, -contW * 0.48);
+      ctx.lineTo(contL * 0.16, contW * 0.48);
+      ctx.stroke();
+
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = Math.max(0.95, 1.15 * zoom);
+      ctx.strokeRect(-contL * 0.5, -contW * 0.5, contL, contW);
+      ctx.restore();
+    }
+
+    // Putty-cream tractor cab at front
+    const cabL = Math.max(6.8, 9.6 * zoom);
+    const cabW = Math.max(5.2, 7.4 * zoom);
+    ctx.save();
+    ctx.translate(head.x, head.y);
+    ctx.rotate(head.angle);
+
+    ctx.fillStyle = COLOR_FLOOR_SHADOW;
+    ctx.fillRect(-cabL * 0.5 + 1.2, -cabW * 0.5 + 1.5, cabL, cabW);
+
+    drawRoundedRectPath(ctx, -cabL * 0.5, -cabW * 0.5, cabL, cabW, 1.8 * zoom);
+    ctx.fillStyle = COLOR_CREAM_CHASSIS;
+    ctx.fill();
+    ctx.strokeStyle = COLOR_OUTLINE;
+    ctx.lineWidth = Math.max(1.0, 1.2 * zoom);
+    ctx.stroke();
+
+    // Dark windshield bar on cab front
+    ctx.fillStyle = '#181B22';
+    ctx.fillRect(cabL * 0.08, -cabW * 0.34, cabL * 0.24, cabW * 0.68);
+
+    // Crisp cream headlights on nose
+    ctx.fillStyle = COLOR_GOLD_BRIGHT;
+    ctx.fillRect(cabL * 0.42, -cabW * 0.36, Math.max(1.2, 1.5 * zoom), Math.max(1.4, 1.8 * zoom));
+    ctx.fillRect(cabL * 0.42, cabW * 0.36 - Math.max(1.4, 1.8 * zoom), Math.max(1.2, 1.5 * zoom), Math.max(1.4, 1.8 * zoom));
+    ctx.restore();
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(head.x, head.y);
+  ctx.rotate(head.angle);
+
+  const sz = Math.max(5.8, 8.2 * zoom);
+  const half = sz * 0.5;
+  const olw = Math.max(0.9, 1.15 * zoom);
 
   switch (packet.kind) {
     case 'read': {
-      // Solid crisp Signal Teal square (#1FBAC4)
-      const sz = 4.2 * zoom;
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(-half + 1, -half + 1.2, sz, sz);
       ctx.fillStyle = COLOR_TEAL;
+      ctx.fillRect(-half, -half, sz, sz);
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fillRect(-half + 1.2, -half + 1.2, sz * 0.32, sz * 0.32);
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.fillRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
-      ctx.strokeRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
+      ctx.lineWidth = olw;
+      ctx.strokeRect(-half, -half, sz, sz);
       break;
     }
 
     case 'write': {
-      // Solid crisp Industrial Orange square (#E86A24)
-      const sz = 4.3 * zoom;
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(-half + 1, -half + 1.2, sz, sz);
       ctx.fillStyle = COLOR_ORANGE;
+      ctx.fillRect(-half, -half, sz, sz);
+      ctx.fillStyle = '#181A22';
+      ctx.fillRect(-sz * 0.16, -sz * 0.16, sz * 0.32, sz * 0.32);
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.fillRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
-      ctx.strokeRect(pos.x - sz, pos.y - sz, sz * 2, sz * 2);
+      ctx.lineWidth = olw;
+      ctx.strokeRect(-half, -half, sz, sz);
       break;
     }
 
     case 'static': {
-      // Solid crisp Field Green diamond (#4FB26B)
-      const r = 5.4 * zoom;
+      const d = sz * 0.64;
       ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y - r);
-      ctx.lineTo(pos.x + r, pos.y);
-      ctx.lineTo(pos.x, pos.y + r);
-      ctx.lineTo(pos.x - r, pos.y);
+      ctx.moveTo(d, 0);
+      ctx.lineTo(0, d);
+      ctx.lineTo(-d, 0);
+      ctx.lineTo(0, -d);
       ctx.closePath();
       ctx.fillStyle = COLOR_GREEN;
       ctx.fill();
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-      break;
-    }
-
-    case 'freight_truck': {
-      // Chunky opaque industrial Freight Truck:
-      // Matte cream/gold tractor cab pulling 3 crisp solid Industrial Orange & Safety-Gold shipping containers!
-      const crateCount = 3;
-      const crateSpacing = 8.4 * zoom;
-      const halfW = 3.9 * zoom;
-      const halfL = 3.2 * zoom;
-      const elevH = 4.2 * zoom;
-
-      // Ground shadow strip directly under convoy
-      const rearX = pos.x - dirX * (crateSpacing * crateCount + halfL);
-      const rearY = pos.y - dirY * (crateSpacing * crateCount + halfL);
-      ctx.beginPath();
-      ctx.moveTo(rearX + 1.5 * zoom, rearY + 2.2 * zoom);
-      ctx.lineTo(pos.x + dirX * 5 * zoom + 1.5 * zoom, pos.y + dirY * 5 * zoom + 2.2 * zoom);
-      ctx.strokeStyle = 'rgba(10, 11, 15, 0.65)';
-      ctx.lineWidth = Math.max(5.5, 8.2 * zoom);
-      ctx.lineCap = 'butt';
-      ctx.stroke();
-
-      // Solid dark charcoal hitch coupler bar linking containers to tractor
-      ctx.beginPath();
-      ctx.moveTo(pos.x - dirX * (crateSpacing * crateCount), pos.y - dirY * (crateSpacing * crateCount));
-      ctx.lineTo(pos.x + dirX * 2 * zoom, pos.y + dirY * 2 * zoom);
-      ctx.strokeStyle = '#181A20';
-      ctx.lineWidth = Math.max(2.2, 3.0 * zoom);
-      ctx.stroke();
-      ctx.strokeStyle = '#6E7382';
-      ctx.lineWidth = Math.max(0.85, 1.1 * zoom);
-      ctx.stroke();
-
-      // 3 crisp solid shipping containers back-to-front (Industrial Orange & Safety-Gold)
-      for (let i = crateCount; i >= 1; i -= 1) {
-        const cx = pos.x - dirX * (crateSpacing * i);
-        const cy = pos.y - dirY * (crateSpacing * i);
-
-        const quad = [
-          { x: cx + dirX * halfL + perpX * halfW, y: cy + dirY * halfL + perpY * halfW },
-          { x: cx + dirX * halfL - perpX * halfW, y: cy + dirY * halfL - perpY * halfW },
-          { x: cx - dirX * halfL - perpX * halfW, y: cy - dirY * halfL - perpY * halfW },
-          { x: cx - dirX * halfL + perpX * halfW, y: cy - dirY * halfL + perpY * halfW },
-        ];
-
-        const topFill = i === 2 ? COLOR_GOLD : COLOR_ORANGE;
-        const leftWallFill = shadeHex(topFill, 0.78);
-        const rightWallFill = shadeHex(topFill, 0.58);
-
-        // Draw all forward/lower vertical container side walls cleanly from any compass heading
-        for (let e = 0; e < 4; e += 1) {
-          const a = quad[e];
-          const b = quad[(e + 1) % 4];
-          const midY = (a.y + b.y) * 0.5;
-          if (midY < cy - 0.05) {
-            continue;
-          }
-          const midX = (a.x + b.x) * 0.5;
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y - elevH);
-          ctx.lineTo(b.x, b.y - elevH);
-          ctx.lineTo(b.x, b.y);
-          ctx.lineTo(a.x, a.y);
-          ctx.closePath();
-          ctx.fillStyle = midX < cx ? leftWallFill : rightWallFill;
-          ctx.fill();
-          ctx.strokeStyle = COLOR_OUTLINE;
-          ctx.lineWidth = outlineW;
-          ctx.lineJoin = 'round';
-          ctx.stroke();
-        }
-
-        // Solid opaque container roof
-        ctx.beginPath();
-        ctx.moveTo(quad[0].x, quad[0].y - elevH);
-        ctx.lineTo(quad[1].x, quad[1].y - elevH);
-        ctx.lineTo(quad[2].x, quad[2].y - elevH);
-        ctx.lineTo(quad[3].x, quad[3].y - elevH);
-        ctx.closePath();
-        ctx.fillStyle = topFill;
-        ctx.fill();
-        ctx.strokeStyle = COLOR_OUTLINE;
-        ctx.lineWidth = outlineW;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-
-        // Crisp matte container rib line across top
-        ctx.beginPath();
-        ctx.moveTo(cx + perpX * (halfW * 0.78), cy + perpY * (halfW * 0.78) - elevH);
-        ctx.lineTo(cx - perpX * (halfW * 0.78), cy - perpY * (halfW * 0.78) - elevH);
-        ctx.strokeStyle = 'rgba(17, 18, 22, 0.35)';
-        ctx.lineWidth = Math.max(0.7, 0.9 * zoom);
-        ctx.stroke();
-      }
-
-      // Chunky matte cream & safety-gold tractor cab at (pos.x, pos.y)
-      const cabLen = 4.6 * zoom;
-      const cabW = 4.4 * zoom;
-      const cabH = 4.8 * zoom;
-      const nose = { x: pos.x + dirX * (cabLen * 1.18), y: pos.y + dirY * (cabLen * 1.18) };
-      const cFL = { x: pos.x + dirX * (cabLen * 0.45) + perpX * cabW, y: pos.y + dirY * (cabLen * 0.45) + perpY * cabW };
-      const cFR = { x: pos.x + dirX * (cabLen * 0.45) - perpX * cabW, y: pos.y + dirY * (cabLen * 0.45) - perpY * cabW };
-      const cBR = { x: pos.x - dirX * (cabLen * 0.75) - perpX * cabW, y: pos.y - dirY * (cabLen * 0.75) - perpY * cabW };
-      const cBL = { x: pos.x - dirX * (cabLen * 0.75) + perpX * cabW, y: pos.y - dirY * (cabLen * 0.75) + perpY * cabW };
-      const cabBase = [nose, cFR, cBR, cBL, cFL];
-      const cabTop = [
-        { x: nose.x, y: nose.y - cabH * 0.65 },
-        { x: cFR.x, y: cFR.y - cabH },
-        { x: cBR.x, y: cBR.y - cabH },
-        { x: cBL.x, y: cBL.y - cabH },
-        { x: cFL.x, y: cFL.y - cabH },
-      ];
-
-      // Draw forward/lower vertical walls of tractor cab
-      for (let e = 0; e < cabBase.length; e += 1) {
-        const next = (e + 1) % cabBase.length;
-        const midY = (cabBase[e].y + cabBase[next].y) * 0.5;
-        if (midY < pos.y - 0.5) {
-          continue;
-        }
-        const midX = (cabBase[e].x + cabBase[next].x) * 0.5;
-        ctx.beginPath();
-        ctx.moveTo(cabTop[e].x, cabTop[e].y);
-        ctx.lineTo(cabTop[next].x, cabTop[next].y);
-        ctx.lineTo(cabBase[next].x, cabBase[next].y);
-        ctx.lineTo(cabBase[e].x, cabBase[e].y);
-        ctx.closePath();
-        ctx.fillStyle = midX < pos.x ? COLOR_CREAM_LEFT : COLOR_CHARCOAL_LEFT;
-        ctx.fill();
-        ctx.strokeStyle = COLOR_OUTLINE;
-        ctx.lineWidth = outlineW;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-      }
-
-      // Matte cream upper tractor cab roof
-      ctx.beginPath();
-      ctx.moveTo(cabTop[0].x, cabTop[0].y);
-      for (let k = 1; k < cabTop.length; k += 1) {
-        ctx.lineTo(cabTop[k].x, cabTop[k].y);
-      }
-      ctx.closePath();
-      ctx.fillStyle = COLOR_CREAM_TOP;
-      ctx.fill();
-      ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-
-      // Crisp safety-gold cab roof stripe + dark windshield slit
-      ctx.beginPath();
-      ctx.moveTo(cFL.x * 0.55 + cBL.x * 0.45, cFL.y * 0.55 + cBL.y * 0.45 - cabH);
-      ctx.lineTo(cFR.x * 0.55 + cBR.x * 0.45, cFR.y * 0.55 + cBR.y * 0.45 - cabH);
-      ctx.strokeStyle = COLOR_GOLD;
-      ctx.lineWidth = Math.max(1.8, 2.3 * zoom);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(cFL.x * 0.8 + nose.x * 0.2, cFL.y * 0.8 + nose.y * 0.2 - cabH * 0.82);
-      ctx.lineTo(cFR.x * 0.8 + nose.x * 0.2, cFR.y * 0.8 + nose.y * 0.2 - cabH * 0.82);
-      ctx.strokeStyle = '#14161B';
-      ctx.lineWidth = Math.max(1.2, 1.6 * zoom);
+      ctx.lineWidth = olw;
       ctx.stroke();
       break;
     }
 
     case 'chunk': {
-      // Crisp solid Safety-Gold mini cargo squares (#F1AA1C) breaking off in micro-lanes
-      const laneOffset = (seed - 0.5) * 11 * zoom;
-      const cx = pos.x + perpX * laneOffset;
-      const cy = pos.y + perpY * laneOffset;
-      const sz = 3.0 * zoom;
-
+      const cs = Math.max(4.6, 6.4 * zoom);
+      const ch = cs * 0.5;
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(-ch + 0.9, -ch + 1.1, cs, cs);
       ctx.fillStyle = COLOR_GOLD;
+      ctx.fillRect(-ch, -ch, cs, cs);
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
-      ctx.fillRect(cx - sz, cy - sz, sz * 2, sz * 2);
-      ctx.strokeRect(cx - sz, cy - sz, sz * 2, sz * 2);
+      ctx.lineWidth = olw;
+      ctx.strokeRect(-ch, -ch, cs, cs);
       break;
     }
 
     case 'realtime': {
-      // Solid Signal Teal + Cream twin squares
-      const spread = (3.6 + 0.7 * Math.sin(timeSec * 10 + seed * 10)) * zoom;
-      const sz = 2.8 * zoom;
-      const aX = pos.x + perpX * spread;
-      const aY = pos.y + perpY * spread;
-      const bX = pos.x - perpX * spread;
-      const bY = pos.y - perpY * spread;
-
-      ctx.beginPath();
-      ctx.moveTo(aX, aY);
-      ctx.lineTo(bX, bY);
+      // Twin paired Teal + Cream crates
+      const tw = Math.max(4.0, 5.4 * zoom);
+      ctx.fillStyle = COLOR_WS_TEAL;
+      ctx.fillRect(-tw * 1.05, -tw * 0.5, tw, tw);
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = Math.max(1.4, 1.8 * zoom);
-      ctx.stroke();
+      ctx.lineWidth = Math.max(0.8, 1.0 * zoom);
+      ctx.strokeRect(-tw * 1.05, -tw * 0.5, tw, tw);
 
-      ctx.lineWidth = Math.max(0.85, 1.0 * zoom);
-      ctx.strokeStyle = COLOR_OUTLINE;
-
-      ctx.fillStyle = COLOR_TEAL;
-      ctx.fillRect(aX - sz, aY - sz, sz * 2, sz * 2);
-      ctx.strokeRect(aX - sz, aY - sz, sz * 2, sz * 2);
-
-      ctx.fillStyle = COLOR_CREAM_TOP;
-      ctx.fillRect(bX - sz, bY - sz, sz * 2, sz * 2);
-      ctx.strokeRect(bX - sz, bY - sz, sz * 2, sz * 2);
+      ctx.fillStyle = COLOR_CREAM_TEXT;
+      ctx.fillRect(tw * 0.08, -tw * 0.5, tw, tw);
+      ctx.strokeRect(tw * 0.08, -tw * 0.5, tw, tw);
       break;
     }
 
     case 'celebrity': {
-      // Solid Signal Rose star-square (#D95574)
-      const outer = 6.6 * zoom;
-      const inner = 3.0 * zoom;
+      // Signal Rose star-crate
+      const rOut = sz * 0.72;
+      const rIn = sz * 0.34;
       ctx.beginPath();
       for (let i = 0; i < 8; i += 1) {
-        const ang = (i * Math.PI) / 4 + Math.PI / 8;
-        const rad = i % 2 === 0 ? outer : inner;
-        const px = pos.x + Math.cos(ang) * rad;
-        const py = pos.y + Math.sin(ang) * rad;
-        if (i === 0) {
-          ctx.moveTo(px, py);
-        } else {
-          ctx.lineTo(px, py);
-        }
+        const a = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? rOut : rIn;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
       }
       ctx.closePath();
       ctx.fillStyle = COLOR_ROSE;
       ctx.fill();
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.lineJoin = 'round';
+      ctx.lineWidth = olw;
       ctx.stroke();
 
-      // Tiny crisp cream center square
-      const cSz = 1.6 * zoom;
       ctx.fillStyle = COLOR_CREAM_TEXT;
-      ctx.fillRect(pos.x - cSz, pos.y - cSz, cSz * 2, cSz * 2);
+      ctx.fillRect(-1.3 * zoom, -1.3 * zoom, 2.6 * zoom, 2.6 * zoom);
       break;
     }
 
     case 'payment': {
-      // Solid Cream square (#ECE2D0) with thick Safety-Gold border (#F1AA1C) + dark 1px outline
-      const outer = 5.4 * zoom;
-      const inner = 3.2 * zoom;
+      // Armored Cream crate with thick Safety-Gold trim band
+      const ps = Math.max(6.4, 8.8 * zoom);
+      const ph = ps * 0.5;
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(-ph + 1, -ph + 1.2, ps, ps);
 
       ctx.fillStyle = COLOR_GOLD;
-      ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.fillRect(pos.x - outer, pos.y - outer, outer * 2, outer * 2);
-      ctx.strokeRect(pos.x - outer, pos.y - outer, outer * 2, outer * 2);
-
+      ctx.fillRect(-ph, -ph, ps, ps);
       ctx.fillStyle = COLOR_CREAM_TEXT;
-      ctx.fillRect(pos.x - inner, pos.y - inner, inner * 2, inner * 2);
+      ctx.fillRect(-ph + 1.8 * zoom, -ph + 1.8 * zoom, ps - 3.6 * zoom, ps - 3.6 * zoom);
+      ctx.strokeStyle = COLOR_OUTLINE;
+      ctx.lineWidth = olw;
+      ctx.strokeRect(-ph, -ph, ps, ps);
       break;
     }
 
     case 'attack': {
-      // Sharp solid Vermilion red triangle (#DC3C32) oriented forward along conduit
-      const tip = 7.4 * zoom;
-      const back = 4.6 * zoom;
-      const wing = 5.0 * zoom;
-
+      // Sharp solid Vermilion-Red hazard arrowhead triangle
+      const as = sz * 0.8;
       ctx.beginPath();
-      ctx.moveTo(pos.x + dirX * tip, pos.y + dirY * tip);
-      ctx.lineTo(pos.x - dirX * back + perpX * wing, pos.y - dirY * back + perpY * wing);
-      ctx.lineTo(pos.x - dirX * back - perpX * wing, pos.y - dirY * back - perpY * wing);
+      ctx.moveTo(as * 0.85, 0);
+      ctx.lineTo(-as * 0.65, -as * 0.68);
+      ctx.lineTo(-as * 0.35, 0);
+      ctx.lineTo(-as * 0.65, as * 0.68);
       ctx.closePath();
       ctx.fillStyle = COLOR_RED;
       ctx.fill();
       ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = outlineW;
-      ctx.lineJoin = 'round';
+      ctx.lineWidth = olw;
       ctx.stroke();
       break;
     }
   }
-}
 
-function getDefaultBurstLabel(kind: VisualBurst['kind']): string | null {
-  switch (kind) {
-    case 'split':
-      return '4x CHUNK';
-    case 'block':
-      return 'BLOCKED';
-    case 'repair':
-      return 'REPAIRED';
-    case 'fault':
-      return 'FAULT!';
-    case 'drop':
-      return 'DROP';
-    case 'cache_hit':
-      return 'HIT';
-    case 'complete':
-      return null;
-  }
+  ctx.restore();
 }
 
 export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
@@ -2201,7 +2250,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Sync latest props into ref so the 60fps rAF loop stays decoupled from React renders
   const propsRef = useRef({
     state,
     mission,
@@ -2232,7 +2280,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   };
 
   const sizeRef = useRef({ width: 960, height: 640 });
-  const cameraRef = useRef<CameraTransform>({ originX: 480, originY: 220, zoom: 1 });
+  const cameraRef = useRef<CameraTransform>({ originX: 80, originY: 88, zoom: 0.85 });
   const targetCameraRef = useRef<CameraTransform | null>(null);
   const hasAutoFitRef = useRef(false);
 
@@ -2259,11 +2307,9 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     moved: false,
   });
 
-  // Hit caches refreshed each frame for crisp 2.5D clicking/hovering
   const nodeHitsRef = useRef<NodeHitArea[]>([]);
   const edgeHitsRef = useRef<EdgeHitSegment[]>([]);
 
-  // Local connect source so connect tool works seamlessly whether parent passes fromNodeId or null
   const localConnectFromRef = useRef<string | null>(
     tool.mode === 'connect' ? tool.fromNodeId : null,
   );
@@ -2333,7 +2379,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         hasAutoFitRef.current = true;
         fitCameraToMission(true);
       } else {
-        // Keep viewport centered proportionally on resize
         cameraRef.current.originX += (w - prevW) * 0.5;
         cameraRef.current.originY += (h - prevH) * 0.5;
       }
@@ -2354,7 +2399,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     };
   }, [fitCameraToMission]);
 
-  // Escape key clears canvas-local wire drag or connect anchor (App handles tool/modal priority)
+  // Escape key clears canvas-local wire drag or connect anchor
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') {
@@ -2390,7 +2435,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     let edgeId: string | null = null;
 
     const hits = nodeHitsRef.current;
-    // Check front-to-back (highest depth first!)
     for (let i = hits.length - 1; i >= 0; i -= 1) {
       const h = hits[i];
       if (h.repairPill && pointInRect(sx, sy, h.repairPill)) {
@@ -2398,7 +2442,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         nodeId = h.nodeId;
         break;
       }
-      if (h.wireHandle && Math.hypot(sx - h.wireHandle.x, sy - h.wireHandle.y) <= h.wireHandle.r + 3) {
+      if (h.wireHandle && Math.hypot(sx - h.wireHandle.x, sy - h.wireHandle.y) <= h.wireHandle.r + 4) {
         wireHandleNodeId = h.nodeId;
         nodeId = h.nodeId;
         break;
@@ -2414,7 +2458,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
     }
 
-    // Fallback to exact tile match if pointer is on base tile corners
     if (!nodeId && tile) {
       const tileNode = curState.nodes.find((n) => n.gridX === tile.gx && n.gridY === tile.gy);
       if (tileNode) {
@@ -2422,7 +2465,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
     }
 
-    // Edge hit test for delete mode (or fallback when not over a node)
+    // Edge hit test for delete mode
     if (!nodeId && curTool.mode === 'delete') {
       let bestDist = 12;
       const segs = edgeHitsRef.current;
@@ -2444,7 +2487,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     hoverRef.current.repairPillNodeId = repairPillNodeId;
     hoverRef.current.wireHandleNodeId = wireHandleNodeId;
 
-    // Update cursor cleanly
     let nextCursor = 'default';
     if (dragRef.current.active) {
       nextCursor = dragRef.current.mode === 'wire' ? 'crosshair' : 'grabbing';
@@ -2466,7 +2508,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     setCursorStyle((prev) => (prev === nextCursor ? prev : nextCursor));
   }, []);
 
-  // Zoom anchored around an arbitrary screen coordinate
+  // Cursor-anchored zoom
   const applyZoomAround = useCallback((factor: number, anchorX: number, anchorY: number) => {
     targetCameraRef.current = null;
     const cam = cameraRef.current;
@@ -2482,7 +2524,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     setZoomPercent(Math.round(nextZoom * 100));
   }, []);
 
-  // Non-passive wheel listener so preventDefault stops page scroll
+  // Non-passive wheel listener for cursor-anchored zoom
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -2556,7 +2598,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           wireFromId: null,
           moved: false,
         };
-        return;
       }
     },
     [updateHoverAt],
@@ -2641,7 +2682,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         return;
       }
 
-      // Right-click without dragging cancels active tool (place/connect/delete)
+      // Right-click without dragging cancels active tool
       if (event.button === 2 && !didMove) {
         if (localConnectFromRef.current) {
           localConnectFromRef.current = null;
@@ -2654,7 +2695,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         return;
       }
 
-      // Ignore left-up after an actual pan drag or middle-click
       if (event.button !== 0 || didMove) {
         updateHoverAt(sx, sy);
         return;
@@ -2714,7 +2754,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
 
       if (hover.nodeId) {
-        // Shift+click from an already selected node quickly wires them!
+        // Shift+click from an already selected node wires them immediately
         if (event.shiftKey && curSelectedId && curSelectedId !== hover.nodeId) {
           connectNodes(curSelectedId, hover.nodeId);
           return;
@@ -2740,8 +2780,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   );
 
   const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
-    // Single-click already triggers repair on down/degraded nodes and boosts on repairing nodes;
-    // prevent browser text selection on rapid clicks without firing a duplicate repair call.
     event.preventDefault();
   }, []);
 
@@ -2754,7 +2792,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     hoverRef.current.wireHandleNodeId = null;
   }, []);
 
-  // Main locked-60fps Canvas 2D requestAnimationFrame render loop
+  // Main 60fps Canvas 2D requestAnimationFrame render loop
   useEffect(() => {
     let rafId = 0;
     let lastTimestamp = performance.now();
@@ -2780,7 +2818,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         return;
       }
 
-      // Smooth camera interpolation (e.g., reset view button)
+      // Smooth camera interpolation for Reset View
       if (targetCameraRef.current) {
         const cam = cameraRef.current;
         const tgt = targetCameraRef.current;
@@ -2810,236 +2848,228 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const hover = hoverRef.current;
       const drag = dragRef.current;
       const wallTime = now * 0.001;
-      const speedMult = curState.running ? curState.speed : 0.22;
+      const speedMult = curState.running ? curState.speed : 0.16;
       simVisualTime += dt * speedMult;
 
       const dpr = canvas.width / width;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1. SOLID MATTE WARM DARK SLATE BACKDROP + SUBTLE WARM VIGNETTE (NO SCI-FI GLOW)
+      // =========================================================================
+      // LAYER 1: MATTE TACTICAL FACTORY FLOOR WITH EXPLICIT X & Y AXIS RULERS
+      // =========================================================================
       ctx.fillStyle = COLOR_BG;
       ctx.fillRect(0, 0, width, height);
 
-      const vignette = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.48,
-        Math.min(width, height) * 0.24,
-        width * 0.5,
-        height * 0.5,
-        Math.max(width, height) * 0.78,
-      );
-      vignette.addColorStop(0, 'rgba(22, 23, 28, 0.18)');
-      vignette.addColorStop(0.7, 'rgba(15, 16, 20, 0.42)');
-      vignette.addColorStop(1, COLOR_BG_VIGNETTE);
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, width, height);
+      // Subtle technical drafting dot matrix in outer void
+      const dotSpacing = Math.max(24, Math.round(32 * cam.zoom));
+      const dotOffX = ((cam.originX % dotSpacing) + dotSpacing) % dotSpacing;
+      const dotOffY = ((cam.originY % dotSpacing) + dotSpacing) % dotSpacing;
+      ctx.fillStyle = COLOR_BG_DOT;
+      for (let gx = dotOffX; gx < width; gx += dotSpacing) {
+        for (let gy = dotOffY; gy < height; gy += dotSpacing) {
+          ctx.fillRect(gx - 0.75, gy - 0.75, 1.5, 1.5);
+        }
+      }
 
-      // 2. GROUNDED MATTE TACTICAL BOARD SLAB (SIMON STÅLENHAG × EMBARK SPERANZA TABLE)
       const cols = curMission.gridCols;
       const rows = curMission.gridRows;
-      const pN = gridToScreen(-0.5, -0.5, 0, cam.originX, cam.originY, cam.zoom);
-      const pE = gridToScreen(cols - 0.5, -0.5, 0, cam.originX, cam.originY, cam.zoom);
-      const pS = gridToScreen(cols - 0.5, rows - 0.5, 0, cam.originX, cam.originY, cam.zoom);
-      const pW = gridToScreen(-0.5, rows - 0.5, 0, cam.originX, cam.originY, cam.zoom);
+      const tilePx = TILE_SIZE * cam.zoom;
+      const boardX = cam.originX;
+      const boardY = cam.originY;
+      const boardW = cols * tilePx;
+      const boardH = rows * tilePx;
 
-      const slabPx = SLAB_THICKNESS_Z * UNIT_Z * cam.zoom;
-      const boardCenter = gridToScreen((cols - 1) * 0.5, (rows - 1) * 0.5, 0, cam.originX, cam.originY, cam.zoom);
+      const rulerH = Math.max(19, Math.min(26, 23 * cam.zoom));
+      const rulerW = Math.max(24, Math.min(34, 30 * cam.zoom));
+      const plateX = boardX - rulerW;
+      const plateY = boardY - rulerH;
+      const plateW = boardW + rulerW;
+      const plateH = boardH + rulerH;
 
-      // Soft dark ambient occlusion shadow beneath the chunky table slab
-      drawMatteShadow(
-        ctx,
-        boardCenter.x + 8 * cam.zoom,
-        boardCenter.y + slabPx + 14 * cam.zoom,
-        (cols + rows) * TILE_W * 0.28 * cam.zoom,
-        (cols + rows) * TILE_H * 0.28 * cam.zoom,
-        0.55,
-      );
+      // Hard solid outer drop shadow beneath factory deck plate (ZERO blur)
+      ctx.fillStyle = COLOR_FLOOR_SHADOW;
+      ctx.fillRect(plateX + 7 * cam.zoom, plateY + 9 * cam.zoom, plateW, plateH);
 
-      // Crisp dropped slab shadow footprint
-      const dropX = 6 * cam.zoom;
-      const dropY = slabPx + 12 * cam.zoom;
-      ctx.beginPath();
-      ctx.moveTo(pN.x + dropX, pN.y + dropY);
-      ctx.lineTo(pE.x + dropX, pE.y + dropY);
-      ctx.lineTo(pS.x + dropX, pS.y + dropY);
-      ctx.lineTo(pW.x + dropX, pW.y + dropY);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(7, 8, 11, 0.58)';
-      ctx.fill();
+      // Matte industrial factory floor plate
+      ctx.fillStyle = COLOR_FLOOR;
+      ctx.fillRect(boardX, boardY, boardW, boardH);
 
-      // Solid Chunky Matte Left-Front Slab Bevel (West -> South)
-      ctx.beginPath();
-      ctx.moveTo(pW.x, pW.y);
-      ctx.lineTo(pS.x, pS.y);
-      ctx.lineTo(pS.x, pS.y + slabPx);
-      ctx.lineTo(pW.x, pW.y + slabPx);
-      ctx.closePath();
-      ctx.fillStyle = COLOR_DECK_LEFT;
-      ctx.fill();
-
-      // Solid Chunky Matte Right-Front Slab Bevel (South -> East)
-      ctx.beginPath();
-      ctx.moveTo(pS.x, pS.y);
-      ctx.lineTo(pE.x, pE.y);
-      ctx.lineTo(pE.x, pE.y + slabPx);
-      ctx.lineTo(pS.x, pS.y + slabPx);
-      ctx.closePath();
-      ctx.fillStyle = COLOR_DECK_RIGHT;
-      ctx.fill();
-
-      // Recessed dark machined bevel panel seam line
-      const seamY = slabPx * 0.56;
-      ctx.beginPath();
-      ctx.moveTo(pW.x, pW.y + seamY);
-      ctx.lineTo(pS.x, pS.y + seamY);
-      ctx.lineTo(pE.x, pE.y + seamY);
-      ctx.strokeStyle = '#0D0E12';
-      ctx.lineWidth = Math.max(1.0, 1.2 * cam.zoom);
-      ctx.stroke();
-
-      // Iconic tiny painted 4-color ARC Raiders signal stripe tab inlaid on the front-left bevel edge!
-      {
-        const tabT0 = 0.74;
-        const tabT1 = 0.91;
-        const tabPadTop = slabPx * 0.16;
-        const tabPadBot = slabPx * 0.84;
-
-        const lerpWS = (t: number, yOff: number): ScreenPoint => ({
-          x: pW.x + (pS.x - pW.x) * t,
-          y: pW.y + (pS.y - pW.y) * t + yOff,
-        });
-
-        // Recessed dark badge housing on the bevel
-        const h0 = lerpWS(tabT0 - 0.012, tabPadTop - 1.2 * cam.zoom);
-        const h1 = lerpWS(tabT1 + 0.012, tabPadTop - 1.2 * cam.zoom);
-        const h2 = lerpWS(tabT1 + 0.012, tabPadBot + 1.2 * cam.zoom);
-        const h3 = lerpWS(tabT0 - 0.012, tabPadBot + 1.2 * cam.zoom);
-        ctx.beginPath();
-        ctx.moveTo(h0.x, h0.y);
-        ctx.lineTo(h1.x, h1.y);
-        ctx.lineTo(h2.x, h2.y);
-        ctx.lineTo(h3.x, h3.y);
-        ctx.closePath();
-        ctx.fillStyle = '#0E1014';
-        ctx.fill();
-
-        // 4 crisp painted signal stripe bands side-by-side
-        const stripeSpan = (tabT1 - tabT0) / ARC_SIGNAL_STRIPES.length;
-        for (let s = 0; s < ARC_SIGNAL_STRIPES.length; s += 1) {
-          const st0 = tabT0 + s * stripeSpan;
-          const st1 = st0 + stripeSpan;
-          const a = lerpWS(st0, tabPadTop);
-          const b = lerpWS(st1, tabPadTop);
-          const c = lerpWS(st1, tabPadBot);
-          const d = lerpWS(st0, tabPadBot);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.lineTo(c.x, c.y);
-          ctx.lineTo(d.x, d.y);
-          ctx.closePath();
-          ctx.fillStyle = ARC_SIGNAL_STRIPES[s];
-          ctx.fill();
-        }
+      // Subtle hovered column & row guide highlight across the factory floor
+      if (hover.insideCanvas && hover.tile) {
+        ctx.fillStyle = 'rgba(241, 170, 28, 0.035)';
+        ctx.fillRect(boardX + hover.tile.gx * tilePx, boardY, tilePx, boardH);
+        ctx.fillRect(boardX, boardY + hover.tile.gy * tilePx, boardW, tilePx);
       }
 
-      // Crisp dark outer bevel outlines & vertical corner seams
-      ctx.beginPath();
-      ctx.moveTo(pW.x, pW.y);
-      ctx.lineTo(pW.x, pW.y + slabPx);
-      ctx.lineTo(pS.x, pS.y + slabPx);
-      ctx.lineTo(pE.x, pE.y + slabPx);
-      ctx.lineTo(pE.x, pE.y);
-      ctx.moveTo(pS.x, pS.y);
-      ctx.lineTo(pS.x, pS.y + slabPx);
-      ctx.strokeStyle = COLOR_OUTLINE;
-      ctx.lineWidth = Math.max(1.0, 1.25 * cam.zoom);
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-
-      // Solid Chunky Matte Industrial Concrete/Slate Top Deck (#21232A)
-      ctx.beginPath();
-      ctx.moveTo(pN.x, pN.y);
-      ctx.lineTo(pE.x, pE.y);
-      ctx.lineTo(pS.x, pS.y);
-      ctx.lineTo(pW.x, pW.y);
-      ctx.closePath();
-      ctx.fillStyle = COLOR_DECK_TOP;
-      ctx.fill();
-
-      // Clean Subtle Solid Hairline Isometric Grid (#2A2D37)
-      ctx.lineWidth = Math.max(0.8, 1.0 * cam.zoom);
+      // Clean orthogonal square grid lines (#252832)
       ctx.strokeStyle = COLOR_GRID_LINE;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       for (let c = 0; c <= cols; c += 1) {
-        const a = gridToScreen(c - 0.5, -0.5, 0, cam.originX, cam.originY, cam.zoom);
-        const b = gridToScreen(c - 0.5, rows - 0.5, 0, cam.originX, cam.originY, cam.zoom);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        const x = Math.round(boardX + c * tilePx) + 0.5;
+        ctx.moveTo(x, boardY);
+        ctx.lineTo(x, boardY + boardH);
       }
       for (let r = 0; r <= rows; r += 1) {
-        const a = gridToScreen(-0.5, r - 0.5, 0, cam.originX, cam.originY, cam.zoom);
-        const b = gridToScreen(cols - 0.5, r - 0.5, 0, cam.originX, cam.originY, cam.zoom);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        const y = Math.round(boardY + r * tilePx) + 0.5;
+        ctx.moveTo(boardX, y);
+        ctx.lineTo(boardX + boardW, y);
       }
       ctx.stroke();
 
-      // Crisp 1.5px Top Rim (#343844 normal; Safety Gold #F1AA1C when paused — no glow!)
-      ctx.lineWidth = Math.max(1.5, (!curState.running ? 2.0 : 1.5) * cam.zoom);
-      ctx.strokeStyle = !curState.running ? COLOR_GOLD : COLOR_DECK_RIM;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(pN.x, pN.y);
-      ctx.lineTo(pE.x, pE.y);
-      ctx.lineTo(pS.x, pS.y);
-      ctx.lineTo(pW.x, pW.y);
-      ctx.closePath();
-      ctx.stroke();
-
-      // Simple Crisp Corner Coordinates in muted stone (#6F6B63)
-      const cornerCoords: Array<{ pt: ScreenPoint; label: string; dx: number; dy: number }> = [
-        { pt: pN, label: '0,0', dx: 0, dy: -11 },
-        { pt: pE, label: `${cols - 1},0`, dx: 16, dy: 0 },
-        { pt: pS, label: `${cols - 1},${rows - 1}`, dx: 0, dy: slabPx + 14 },
-        { pt: pW, label: `0,${rows - 1}`, dx: -16, dy: 0 },
-      ];
-      for (let i = 0; i < cornerCoords.length; i += 1) {
-        const b = cornerCoords[i];
-        const pinSz = Math.max(2.2, 2.8 * cam.zoom);
-        ctx.fillStyle = !curState.running ? COLOR_GOLD : '#4A4F5E';
-        ctx.fillRect(b.pt.x - pinSz * 0.5, b.pt.y - pinSz * 0.5, pinSz, pinSz);
-
-        if (cam.zoom >= 0.7) {
-          ctx.font = `600 ${Math.round(9 * Math.min(1.12, cam.zoom))}px "JetBrains Mono", monospace`;
-          ctx.fillStyle = !curState.running ? COLOR_GOLD : COLOR_STONE_MUTED;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(b.label, b.pt.x + b.dx, b.pt.y + b.dy);
+      // Subtle machined '+' crosshair rivets at interior grid intersections
+      if (cam.zoom >= 0.52) {
+        const arm = Math.max(2.2, 3.2 * cam.zoom);
+        ctx.strokeStyle = COLOR_GRID_RIVET;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let c = 1; c < cols; c += 1) {
+          const ix = boardX + c * tilePx;
+          for (let r = 1; r < rows; r += 1) {
+            const iy = boardY + r * tilePx;
+            ctx.moveTo(ix - arm, iy);
+            ctx.lineTo(ix + arm, iy);
+            ctx.moveTo(ix, iy - arm);
+            ctx.lineTo(ix, iy + arm);
+          }
         }
+        ctx.stroke();
       }
 
-      // Build node lookup map for fast edge/packet indexing
+      // X-Axis Ruler Bar (Top edge: X 00, 01, 02, ...)
+      ctx.fillStyle = COLOR_RULER_BG;
+      ctx.fillRect(boardX, plateY, boardW, rulerH);
+      // Y-Axis Ruler Bar (Left edge: Y 00, 01, ...)
+      ctx.fillRect(plateX, boardY, rulerW, boardH);
+      // Top-left Origin Corner Block (X/Y)
+      ctx.fillStyle = '#12141A';
+      ctx.fillRect(plateX, plateY, rulerW, rulerH);
+
+      const rulerFontPx = Math.max(8, Math.min(10.5, Math.round(9.5 * Math.min(1.1, Math.max(0.82, cam.zoom)))));
+      ctx.font = `700 ${rulerFontPx}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Origin corner label
+      ctx.fillStyle = !curState.running ? COLOR_GOLD : '#8A857C';
+      ctx.fillText('X/Y', plateX + rulerW * 0.5, plateY + rulerH * 0.5 + 0.5);
+
+      // X-Axis Column Coordinates
+      for (let c = 0; c < cols; c += 1) {
+        const cx = boardX + c * tilePx;
+        const isColHovered = hover.insideCanvas && hover.tile?.gx === c;
+
+        if (isColHovered) {
+          ctx.fillStyle = COLOR_RULER_ACTIVE_BG;
+          ctx.fillRect(cx, plateY, tilePx, rulerH);
+          ctx.fillStyle = COLOR_GOLD;
+          ctx.fillRect(cx, boardY - 2, tilePx, 2);
+        }
+
+        // Ruler divider tick
+        ctx.fillStyle = COLOR_RULER_BORDER;
+        ctx.fillRect(Math.round(cx), plateY, 1, rulerH);
+
+        const colStr = c === 0 ? 'X 00' : String(c).padStart(2, '0');
+        ctx.fillStyle = isColHovered ? COLOR_GOLD : COLOR_RULER_TEXT;
+        ctx.fillText(colStr, cx + tilePx * 0.5, plateY + rulerH * 0.5 + 0.5);
+      }
+
+      // Y-Axis Row Coordinates
+      for (let r = 0; r < rows; r += 1) {
+        const ry = boardY + r * tilePx;
+        const isRowHovered = hover.insideCanvas && hover.tile?.gy === r;
+
+        if (isRowHovered) {
+          ctx.fillStyle = COLOR_RULER_ACTIVE_BG;
+          ctx.fillRect(plateX, ry, rulerW, tilePx);
+          ctx.fillStyle = COLOR_GOLD;
+          ctx.fillRect(boardX - 2, ry, 2, tilePx);
+        }
+
+        ctx.fillStyle = COLOR_RULER_BORDER;
+        ctx.fillRect(plateX, Math.round(ry), rulerW, 1);
+
+        const rowStr = r === 0 ? 'Y00' : String(r).padStart(2, '0');
+        ctx.fillStyle = isRowHovered ? COLOR_GOLD : COLOR_RULER_TEXT;
+        ctx.fillText(rowStr, plateX + rulerW * 0.5, ry + tilePx * 0.5 + 0.5);
+      }
+
+      // Inner separator between rulers and floor
+      ctx.strokeStyle = COLOR_RULER_BORDER;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plateX, boardY + 0.5);
+      ctx.lineTo(boardX + boardW, boardY + 0.5);
+      ctx.moveTo(boardX + 0.5, plateY);
+      ctx.lineTo(boardX + 0.5, boardY + boardH);
+      ctx.stroke();
+
+      // Crisp 2px outer steel frame (switches to Safety Gold #F1AA1C when paused)
+      ctx.strokeStyle = !curState.running ? COLOR_GOLD : COLOR_FRAME;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plateX, plateY, plateW, plateH);
+
+      // Iconic ARC Raiders 4-Color Cassette Stripe Bar inlaid cleanly along top-left border rim!
+      {
+        const stripeW = Math.max(10, 14 * Math.min(1.15, cam.zoom));
+        const stripeH = Math.max(4, 5 * Math.min(1.15, cam.zoom));
+        const tabW = stripeW * ARC_SIGNAL_STRIPES.length + 4;
+        const tabH = stripeH + 4;
+        const tabX = plateX + 2;
+        const tabY = plateY - tabH - 2;
+
+        ctx.fillStyle = '#0E1015';
+        ctx.fillRect(tabX, tabY, tabW, tabH);
+        ctx.strokeStyle = COLOR_FRAME;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tabX, tabY, tabW, tabH);
+
+        for (let s = 0; s < ARC_SIGNAL_STRIPES.length; s += 1) {
+          ctx.fillStyle = ARC_SIGNAL_STRIPES[s];
+          ctx.fillRect(tabX + 2 + s * stripeW, tabY + 2, stripeW, stripeH);
+        }
+
+        // Subtle industrial sector coordinate stamp on top-right rim
+        ctx.font = '600 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = !curState.running ? COLOR_GOLD : '#5E5B54';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        const coordText =
+          hover.insideCanvas && hover.tile
+            ? `CURSOR X:${String(hover.tile.gx).padStart(2, '0')} Y:${String(hover.tile.gy).padStart(2, '0')}  ·  FLOOR ${cols}×${rows}`
+            : `FACTORY FLOOR · ${cols}×${rows} GRID`;
+        ctx.fillText(coordText, plateX + plateW - 2, plateY - 4);
+      }
+
+      // Build node lookup & occupied tile set
       const nodeMap = new Map<string, CityNode>();
+      const occupiedTiles = new Set<string>();
       for (let i = 0; i < curState.nodes.length; i += 1) {
         const n = curState.nodes[i];
         nodeMap.set(n.id, n);
+        occupiedTiles.add(`${n.gridX},${n.gridY}`);
       }
 
-      // 3. GHOST BLUEPRINT OVERLAY (Crisp dashed warm-cream footprint outlines — NO neon blur)
+      // =========================================================================
+      // GHOST BLUEPRINT OVERLAY (Crisp dashed warm-cream footprints + orthogonal paths)
+      // =========================================================================
       if (curShowGhost && curMission.referenceBlueprint) {
         const bpNodes = curMission.referenceBlueprint.nodes;
         const bpEdges = curMission.referenceBlueprint.edges;
         const bpMap = new Map<string, BlueprintNodeSpec>();
+        const bpOccupied = new Set<string>();
         for (let i = 0; i < bpNodes.length; i += 1) {
           bpMap.set(bpNodes[i].id, bpNodes[i]);
+          bpOccupied.add(`${bpNodes[i].gridX},${bpNodes[i].gridY}`);
         }
 
         ctx.save();
-        // Blueprint dashed warm-cream connector paths on floor
+        // Dashed orthogonal belt routes
         ctx.setLineDash([5 * cam.zoom, 4 * cam.zoom]);
-        ctx.lineWidth = Math.max(1.1, 1.4 * cam.zoom);
-        ctx.strokeStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.34);
+        ctx.lineWidth = Math.max(1.3, 1.8 * cam.zoom);
+        ctx.strokeStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.36);
+
         for (let i = 0; i < bpEdges.length; i += 1) {
           const be = bpEdges[i];
           const f = bpMap.get(be.from);
@@ -3047,135 +3077,132 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           if (!f || !t) {
             continue;
           }
-          const a = gridToScreen(f.gridX, f.gridY, 0.03, cam.originX, cam.originY, cam.zoom);
-          const b = gridToScreen(t.gridX, t.gridY, 0.03, cam.originX, cam.originY, cam.zoom);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
+          const bpPoly = buildOrthogonalBeltRoute(
+            f.gridX,
+            f.gridY,
+            t.gridX,
+            t.gridY,
+            cam,
+            bpOccupied,
+            rows,
+            cols,
+            0,
+            1,
+            0,
+          );
+          strokePolylinePath(ctx, bpPoly.points);
           ctx.stroke();
+
+          const midS = samplePolyline(bpPoly, 0.55);
+          ctx.save();
+          ctx.setLineDash([]);
+          drawSolidArrowhead(
+            ctx,
+            midS.x,
+            midS.y,
+            midS.angle,
+            Math.max(4.5, 5.5 * cam.zoom),
+            hexWithAlpha(COLOR_CREAM_TEXT, 0.45),
+            COLOR_FLOOR,
+          );
+          ctx.restore();
         }
 
-        // Blueprint dashed warm-cream isometric footprint outlines
+        // Dashed warm-cream square machine footprints
         for (let i = 0; i < bpNodes.length; i += 1) {
           const bn = bpNodes[i];
           const existing = curState.nodes.find(
             (n) => n.gridX === bn.gridX && n.gridY === bn.gridY,
           );
           const matched = existing?.kind === bn.kind;
+          const pt = gridToScreen(bn.gridX, bn.gridY, 0, cam.originX, cam.originY, cam.zoom);
+          const half = CHASSIS_HALF * cam.zoom;
           const wireHex = matched ? COLOR_GREEN : COLOR_CREAM_TEXT;
-          const wireAlpha = matched ? 0.35 : 0.45;
-          const hZ = Math.min(1.0, NODE_CATALOG[bn.kind].heightUnits * 0.46);
 
-          ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
-          drawIsoDiamond(
-            ctx,
-            bn.gridX,
-            bn.gridY,
-            0.025,
-            0.42,
-            cam,
-            hexWithAlpha(wireHex, matched ? 0.06 : 0.05),
-            hexWithAlpha(wireHex, wireAlpha),
-            Math.max(1.0, 1.25 * cam.zoom),
-          );
+          ctx.setLineDash([5 * cam.zoom, 3.5 * cam.zoom]);
+          drawRoundedRectPath(ctx, pt.x - half, pt.y - half, half * 2, half * 2, 4 * cam.zoom);
+          ctx.fillStyle = hexWithAlpha(wireHex, matched ? 0.08 : 0.06);
+          ctx.fill();
+          ctx.strokeStyle = hexWithAlpha(wireHex, matched ? 0.42 : 0.56);
+          ctx.lineWidth = Math.max(1.2, 1.6 * cam.zoom);
+          ctx.stroke();
 
           if (!existing) {
-            // Simple clean dashed warm-cream roof guide + corner uprights
-            drawIsoDiamond(
-              ctx,
-              bn.gridX,
-              bn.gridY,
-              hZ,
-              0.34,
-              cam,
-              undefined,
-              hexWithAlpha(COLOR_CREAM_TEXT, 0.45),
-              Math.max(0.9, 1.1 * cam.zoom),
-            );
-            const corners: Array<[number, number]> = [
-              [-0.34, 0.34],
-              [0.34, 0.34],
-              [0.34, -0.34],
-            ];
-            ctx.strokeStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.32);
-            ctx.beginPath();
-            for (let c = 0; c < corners.length; c += 1) {
-              const [dx, dy] = corners[c];
-              const p0 = gridToScreen(bn.gridX + dx, bn.gridY + dy, 0.025, cam.originX, cam.originY, cam.zoom);
-              const p1 = gridToScreen(bn.gridX + dx, bn.gridY + dy, hZ, cam.originX, cam.originY, cam.zoom);
-              ctx.moveTo(p0.x, p0.y);
-              ctx.lineTo(p1.x, p1.y);
-            }
-            ctx.stroke();
-
-            // Crisp blueprint ghost tag
-            const tagPos = gridToScreen(bn.gridX, bn.gridY, hZ + 0.16, cam.originX, cam.originY, cam.zoom);
             const ghostMeta = getNodeDisplayMeta(bn.kind, curState.cloudProvider);
             ctx.setLineDash([]);
-            ctx.font = `600 ${Math.round(9.5 * Math.min(1.15, Math.max(0.85, cam.zoom)))}px "JetBrains Mono", monospace`;
-            ctx.fillStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.76);
+            ctx.font = `700 ${Math.max(8.5, Math.round(10 * Math.min(1.15, Math.max(0.85, cam.zoom))))}px "JetBrains Mono", monospace`;
+            ctx.fillStyle = hexWithAlpha(COLOR_CREAM_TEXT, 0.82);
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(ghostMeta.shortLabel, tagPos.x, tagPos.y);
+            ctx.fillText(ghostMeta.shortLabel, pt.x, pt.y);
           }
         }
         ctx.restore();
       }
 
-      // 4. HOVERED TILE GROUND INDICATOR
+      // =========================================================================
+      // HOVERED TILE GROUND INDICATOR (SELECT / PLACE PREVIEW)
+      // =========================================================================
       if (hover.insideCanvas && hover.tile) {
         const occupant = curState.nodes.find(
           (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
         );
+        const tCenter = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
+        const tHalf = tilePx * 0.47;
+
         if (curTool.mode === 'place') {
           const valid = !occupant;
           ctx.save();
-          ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
-          drawIsoDiamond(
-            ctx,
-            hover.tile.gx,
-            hover.tile.gy,
-            0.025,
-            0.46,
-            cam,
-            valid ? hexWithAlpha(COLOR_CREAM_TEXT, 0.1) : hexWithAlpha(COLOR_RED, 0.18),
-            valid ? hexWithAlpha(COLOR_CREAM_TEXT, 0.65) : COLOR_RED,
-            Math.max(1.3, 1.7 * cam.zoom),
-          );
+          ctx.fillStyle = valid ? 'rgba(79, 178, 107, 0.09)' : 'rgba(220, 60, 50, 0.16)';
+          ctx.fillRect(tCenter.x - tHalf, tCenter.y - tHalf, tHalf * 2, tHalf * 2);
+          ctx.setLineDash([5 * cam.zoom, 3.5 * cam.zoom]);
+          ctx.strokeStyle = valid ? COLOR_GOLD : COLOR_RED;
+          ctx.lineWidth = Math.max(1.6, 2.0 * cam.zoom);
+          ctx.strokeRect(tCenter.x - tHalf, tCenter.y - tHalf, tHalf * 2, tHalf * 2);
           ctx.restore();
         } else if (curTool.mode === 'select' && !occupant) {
-          drawIsoDiamond(
-            ctx,
-            hover.tile.gx,
-            hover.tile.gy,
-            0.02,
-            0.46,
-            cam,
-            'rgba(236, 226, 208, 0.04)',
-            '#3C414E',
-            Math.max(0.95, 1.1 * cam.zoom),
-          );
+          ctx.fillStyle = 'rgba(236, 226, 208, 0.035)';
+          ctx.fillRect(tCenter.x - tHalf, tCenter.y - tHalf, tHalf * 2, tHalf * 2);
+          ctx.strokeStyle = '#3C414E';
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(tCenter.x - tHalf, tCenter.y - tHalf, tHalf * 2, tHalf * 2);
         }
       }
 
-      // 4.5. DEDICATED HARD ISOMETRIC CAST SHADOW PASS ON DECK (clipped strictly to slab top)
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(pN.x, pN.y);
-      ctx.lineTo(pE.x, pE.y);
-      ctx.lineTo(pS.x, pS.y);
-      ctx.lineTo(pW.x, pW.y);
-      ctx.closePath();
-      ctx.clip();
-      for (let i = 0; i < curState.nodes.length; i += 1) {
-        const n = curState.nodes[i];
-        const spec = getBuildingShadowSpec(n.kind, n.tier);
-        drawIsoCastShadow(ctx, n.gridX, n.gridY, spec.hx, spec.hy, spec.h, cam);
+      // =========================================================================
+      // LAYER 2: FACTORIO ORTHOGONAL CONVEYOR BELTS WITH GREEN/YELLOW/RED ARROWS
+      // =========================================================================
+      // Pre-group outgoing edges per source node for crisp staggered parallel lanes
+      const outgoingByNode = new Map<string, CityEdge[]>();
+      const edgeKeySet = new Set<string>();
+      for (let i = 0; i < curState.edges.length; i += 1) {
+        const e = curState.edges[i];
+        edgeKeySet.add(`${e.from}->${e.to}`);
+        const list = outgoingByNode.get(e.from);
+        if (list) {
+          list.push(e);
+        } else {
+          outgoingByNode.set(e.from, [e]);
+        }
       }
-      ctx.restore();
 
-      // 5. SIMPLE SOLID MATTE DATA CONDUITS (EDGES)
+      // Sort sibling outgoing edges deterministically by target Y so belts never cross unnecessarily!
+      outgoingByNode.forEach((list) => {
+        list.sort((a, b) => {
+          const na = nodeMap.get(a.to);
+          const nb = nodeMap.get(b.to);
+          const ay = na ? na.gridY : 0;
+          const by = nb ? nb.gridY : 0;
+          if (ay !== by) return ay - by;
+          const ax = na ? na.gridX : 0;
+          const bx = nb ? nb.gridX : 0;
+          return ax - bx;
+        });
+      });
+
+      const beltRoutes = new Map<string, BeltPolyline>();
       const nextEdgeHits: EdgeHitSegment[] = [];
+
       for (let i = 0; i < curState.edges.length; i += 1) {
         const edge = curState.edges[i];
         const fromNode = nodeMap.get(edge.from);
@@ -3184,145 +3211,58 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           continue;
         }
 
-        const pA = gridToScreen(fromNode.gridX, fromNode.gridY, 0.06, cam.originX, cam.originY, cam.zoom);
-        const pB = gridToScreen(toNode.gridX, toNode.gridY, 0.06, cam.originX, cam.originY, cam.zoom);
-        const dx = pB.x - pA.x;
-        const dy = pB.y - pA.y;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        const ux = dx / len;
-        const uy = dy / len;
+        const siblings = outgoingByNode.get(edge.from) ?? [edge];
+        const laneSlot = siblings.indexOf(edge);
+        const hasReverse = edgeKeySet.has(`${edge.to}->${edge.from}`);
+        const reverseBias = hasReverse ? (edge.from < edge.to ? -1 : 1) : 0;
 
-        // Trim endpoints slightly so conduits cleanly connect to building bases
-        const trim = Math.min(len * 0.22, 16 * cam.zoom);
-        const ax = pA.x + ux * trim;
-        const ay = pA.y + uy * trim;
-        const bx = pB.x - ux * trim;
-        const by = pB.y - uy * trim;
-        const segLen = Math.max(1, Math.hypot(bx - ax, by - ay));
+        const poly = buildOrthogonalBeltRoute(
+          fromNode.gridX,
+          fromNode.gridY,
+          toNode.gridX,
+          toNode.gridY,
+          cam,
+          occupiedTiles,
+          rows,
+          cols,
+          laneSlot >= 0 ? laneSlot : 0,
+          siblings.length,
+          reverseBias,
+        );
+        beltRoutes.set(edge.id, poly);
 
-        nextEdgeHits.push({ edgeId: edge.id, ax, ay, bx, by });
+        for (let s = 0; s < poly.points.length - 1; s += 1) {
+          nextEdgeHits.push({
+            edgeId: edge.id,
+            ax: poly.points[s].x,
+            ay: poly.points[s].y,
+            bx: poly.points[s + 1].x,
+            by: poly.points[s + 1].y,
+          });
+        }
 
+        const health = evaluateBeltHealth(edge, fromNode, toNode);
         const isHoveredDelete = curTool.mode === 'delete' && hover.edgeId === edge.id;
         const isConnectedToSelected =
           curSelectedId !== null && (edge.from === curSelectedId || edge.to === curSelectedId);
 
-        // Recessed flat matte roadbed curb (#2B2F3B outer lip + #17191F flat roadbed, ~8px width)
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = isConnectedToSelected ? '#3D4250' : '#2A2E38';
-        ctx.lineWidth = Math.max(6.8, 9.6 * cam.zoom);
-        ctx.lineCap = 'butt';
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = COLOR_ROADBED;
-        ctx.lineWidth = Math.max(5.5, 8.0 * cam.zoom);
-        ctx.lineCap = 'butt';
-        ctx.stroke();
-
-        if (edge.severed) {
-          // Severed conduit: crisp dashed Vermilion Red (#DC3C32) hazard line
-          ctx.save();
-          ctx.setLineDash([6 * cam.zoom, 5 * cam.zoom]);
-          ctx.beginPath();
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-          ctx.strokeStyle = COLOR_RED;
-          ctx.lineWidth = Math.max(2.0, 2.6 * cam.zoom);
-          ctx.stroke();
-          ctx.restore();
-
-          // Crisp solid hazard severance mark at midpoint
-          const midX = (ax + bx) * 0.5;
-          const midY = (ay + by) * 0.5;
-          const mR = Math.max(5.5, 7 * cam.zoom);
-          ctx.fillStyle = COLOR_PLAQUE_BG;
-          ctx.strokeStyle = COLOR_RED;
-          ctx.lineWidth = 1.4;
-          ctx.fillRect(midX - mR, midY - mR, mR * 2, mR * 2);
-          ctx.strokeRect(midX - mR, midY - mR, mR * 2, mR * 2);
-
-          const xArm = mR * 0.52;
-          ctx.beginPath();
-          ctx.moveTo(midX - xArm, midY - xArm);
-          ctx.lineTo(midX + xArm, midY + xArm);
-          ctx.moveTo(midX + xArm, midY - xArm);
-          ctx.lineTo(midX - xArm, midY + xArm);
-          ctx.strokeStyle = COLOR_RED;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-          continue;
-        }
-
-        const signalColor = isHoveredDelete
-          ? COLOR_RED
-          : getConduitSignalColor(edge.utilization, edge.activePackets);
-
-        // Crisp painted 2.5px solid signal centerline
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = signalColor;
-        ctx.lineWidth = Math.max(2.0, 2.5 * cam.zoom);
-        ctx.lineCap = 'butt';
-        ctx.stroke();
-
-        // Simple moving warm cream chevron ticks gliding from -> to along the lane
-        const spacing = Math.max(22, 30 * cam.zoom);
-        const tickCount = Math.max(1, Math.floor(segLen / spacing));
-        const flowRate = 0.55 + edge.utilization * 1.15;
-        const phase = (simVisualTime * flowRate) % 1;
-        const chevSize = Math.max(2.8, 3.6 * cam.zoom);
-
-        ctx.strokeStyle = isHoveredDelete ? '#ECE2D0' : COLOR_CREAM_TEXT;
-        ctx.lineWidth = Math.max(1.25, 1.55 * cam.zoom);
-        ctx.lineCap = 'square';
-        ctx.lineJoin = 'miter';
-
-        for (let c = 0; c < tickCount; c += 1) {
-          const t = (c + phase) / tickCount;
-          if (t < 0.08 || t > 0.92) {
-            continue;
-          }
-          const cx = ax + (bx - ax) * t;
-          const cy = ay + (by - ay) * t;
-          ctx.beginPath();
-          ctx.moveTo(cx - ux * chevSize - uy * chevSize * 0.72, cy - uy * chevSize + ux * chevSize * 0.72);
-          ctx.lineTo(cx + ux * chevSize * 0.45, cy + uy * chevSize * 0.45);
-          ctx.lineTo(cx - ux * chevSize + uy * chevSize * 0.72, cy - uy * chevSize - ux * chevSize * 0.72);
-          ctx.stroke();
-        }
-
-        // Delete-edge solid matte badge on hover
-        if (isHoveredDelete) {
-          const midX = (ax + bx) * 0.5;
-          const midY = (ay + by) * 0.5;
-          const badgeR = Math.max(7.5, 8.5 * cam.zoom);
-          ctx.beginPath();
-          ctx.arc(midX, midY, badgeR, 0, Math.PI * 2);
-          ctx.fillStyle = COLOR_PLAQUE_BG;
-          ctx.fill();
-          ctx.strokeStyle = COLOR_RED;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-
-          ctx.beginPath();
-          const xR = 3.2 * cam.zoom;
-          ctx.moveTo(midX - xR, midY - xR);
-          ctx.lineTo(midX + xR, midY + xR);
-          ctx.moveTo(midX + xR, midY - xR);
-          ctx.lineTo(midX - xR, midY + xR);
-          ctx.strokeStyle = COLOR_CREAM_TEXT;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-        }
+        renderConveyorBelt(
+          ctx,
+          edge,
+          poly,
+          health,
+          isHoveredDelete,
+          isConnectedToSelected,
+          cam.zoom,
+          simVisualTime,
+          wallTime,
+        );
       }
       edgeHitsRef.current = nextEdgeHits;
 
-      // 6. CONNECT MODE / QUICK-WIRE LIVE RUBBER-BAND CONDUIT (CRISP SOLID DASHED, NO GLOW)
+      // =========================================================================
+      // CONNECT MODE / QUICK-WIRE RUBBER-BAND ORTHOGONAL BELT PREVIEW
+      // =========================================================================
       const liveWireFromId =
         drag.active && drag.mode === 'wire'
           ? drag.wireFromId
@@ -3333,326 +3273,281 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       if (liveWireFromId) {
         const srcNode = nodeMap.get(liveWireFromId);
         if (srcNode) {
-          const srcPt = gridToScreen(srcNode.gridX, srcNode.gridY, 0.35, cam.originX, cam.originY, cam.zoom);
           const hoveredTarget =
             hover.nodeId && hover.nodeId !== liveWireFromId ? nodeMap.get(hover.nodeId) : undefined;
-          const dstPt = hoveredTarget
-            ? gridToScreen(hoveredTarget.gridX, hoveredTarget.gridY, 0.35, cam.originX, cam.originY, cam.zoom)
-            : { x: hover.mouseX, y: hover.mouseY };
-
           const wireColor = hoveredTarget ? COLOR_GREEN : COLOR_GOLD;
+
+          let previewPoly: BeltPolyline;
+          if (hoveredTarget) {
+            previewPoly = buildOrthogonalBeltRoute(
+              srcNode.gridX,
+              srcNode.gridY,
+              hoveredTarget.gridX,
+              hoveredTarget.gridY,
+              cam,
+              occupiedTiles,
+              rows,
+              cols,
+              0,
+              1,
+              0,
+            );
+          } else {
+            const srcCenter = gridToScreen(srcNode.gridX, srcNode.gridY, 0, cam.originX, cam.originY, cam.zoom);
+            const dstX = hover.mouseX;
+            const dstY = hover.mouseY;
+            const midX = (srcCenter.x + dstX) * 0.5;
+            const pts =
+              Math.abs(dstY - srcCenter.y) < 12 * cam.zoom
+                ? [srcCenter, { x: dstX, y: dstY }]
+                : bevelPolylineCorners(
+                    [srcCenter, { x: midX, y: srcCenter.y }, { x: midX, y: dstY }, { x: dstX, y: dstY }],
+                    8 * cam.zoom,
+                  );
+            previewPoly = createPolyline(pts);
+          }
+
           ctx.save();
           ctx.setLineDash([7 * cam.zoom, 5 * cam.zoom]);
-          ctx.lineDashOffset = -wallTime * 30 * cam.zoom;
-          ctx.beginPath();
-          ctx.moveTo(srcPt.x, srcPt.y);
-          ctx.lineTo(dstPt.x, dstPt.y);
+          ctx.lineDashOffset = -wallTime * 34 * cam.zoom;
+          ctx.lineJoin = 'bevel';
+          strokePolylinePath(ctx, previewPoly.points);
           ctx.strokeStyle = COLOR_OUTLINE;
-          ctx.lineWidth = Math.max(3.6, 4.4 * cam.zoom);
+          ctx.lineWidth = Math.max(4.2, 5.2 * cam.zoom);
           ctx.stroke();
 
           ctx.strokeStyle = wireColor;
-          ctx.lineWidth = Math.max(2.0, 2.5 * cam.zoom);
+          ctx.lineWidth = Math.max(2.2, 2.8 * cam.zoom);
           ctx.stroke();
           ctx.restore();
 
-          // Crisp solid target dot
-          ctx.beginPath();
-          ctx.arc(dstPt.x, dstPt.y, Math.max(3.5, 4.5 * cam.zoom), 0, Math.PI * 2);
-          ctx.fillStyle = wireColor;
-          ctx.fill();
-          ctx.strokeStyle = COLOR_OUTLINE;
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
+          const endS = samplePolylineAtDist(previewPoly, previewPoly.totalLen);
+          drawSolidArrowhead(
+            ctx,
+            endS.x,
+            endS.y,
+            endS.angle,
+            Math.max(7, 9 * cam.zoom),
+            wireColor,
+            COLOR_OUTLINE,
+          );
 
           if (hoveredTarget) {
-            drawIsoDiamond(
+            const tc = gridToScreen(hoveredTarget.gridX, hoveredTarget.gridY, 0, cam.originX, cam.originY, cam.zoom);
+            drawTileCornerBrackets(
               ctx,
-              hoveredTarget.gridX,
-              hoveredTarget.gridY,
-              0.04,
-              0.52,
-              cam,
-              undefined,
+              tc.x,
+              tc.y,
+              (CHASSIS_HALF + 8) * cam.zoom,
+              12 * cam.zoom,
               COLOR_GREEN,
-              Math.max(1.8, 2.3 * cam.zoom),
+              Math.max(2.0, 2.5 * cam.zoom),
             );
           }
         }
       }
 
-      // 7. DEPTH-SORTED PAINTER'S PASS: BUILDINGS + TRAFFIC PACKETS + PLACE GHOST
-      type DepthRenderItem =
-        | { kind: 'node'; depth: number; tie: number; node: CityNode }
-        | { kind: 'packet'; depth: number; tie: number; packet: TrafficPacket; from: CityNode; to: CityNode }
-        | { kind: 'place_ghost'; depth: number; tie: number; tile: GridPoint; nodeKind: NodeKind; valid: boolean };
-
-      const depthQueue: DepthRenderItem[] = [];
-
-      for (let i = 0; i < curState.nodes.length; i += 1) {
-        const n = curState.nodes[i];
-        depthQueue.push({
-          kind: 'node',
-          depth: n.gridX + n.gridY,
-          tie: n.gridX,
-          node: n,
-        });
-      }
-
+      // =========================================================================
+      // LAYER 5 (ON BELTS): OPAQUE FACTORIO CARGO SQUARES & ARTICULATED TRUCKS
+      // =========================================================================
       for (let i = 0; i < curState.packets.length; i += 1) {
         const pkt = curState.packets[i];
-        const f = nodeMap.get(pkt.fromNodeId);
-        const t = nodeMap.get(pkt.toNodeId);
-        if (!f || !t) {
-          continue;
+        let poly = beltRoutes.get(pkt.edgeId);
+        if (!poly) {
+          const f = nodeMap.get(pkt.fromNodeId);
+          const t = nodeMap.get(pkt.toNodeId);
+          if (!f || !t) {
+            continue;
+          }
+          const pA = gridToScreen(f.gridX, f.gridY, 0, cam.originX, cam.originY, cam.zoom);
+          const pB = gridToScreen(t.gridX, t.gridY, 0, cam.originX, cam.originY, cam.zoom);
+          poly = createPolyline([pA, pB]);
         }
-        const p = 0.08 + Math.max(0, Math.min(1, pkt.progress)) * 0.84;
-        const gx = f.gridX + (t.gridX - f.gridX) * p;
-        const gy = f.gridY + (t.gridY - f.gridY) * p;
-        depthQueue.push({
-          kind: 'packet',
-          depth: gx + gy + 0.04,
-          tie: gx,
-          packet: pkt,
-          from: f,
-          to: t,
-        });
+        renderPacketOnBelt(ctx, pkt, poly, cam.zoom);
       }
 
-      if (curTool.mode === 'place' && hover.insideCanvas && hover.tile) {
-        const occupied = curState.nodes.some(
-          (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
-        );
-        depthQueue.push({
-          kind: 'place_ghost',
-          depth: hover.tile.gx + hover.tile.gy + 0.01,
-          tie: hover.tile.gx,
-          tile: hover.tile,
-          nodeKind: curTool.kind,
-          valid: !occupied,
-        });
-      }
-
-      depthQueue.sort((a, b) => {
-        if (Math.abs(a.depth - b.depth) > 0.0001) {
-          return a.depth - b.depth;
-        }
-        return a.tie - b.tie;
-      });
-
+      // =========================================================================
+      // LAYER 3: CHUNKY TOP-DOWN FACTORIO × ARC RAIDERS MACHINES
+      // =========================================================================
       const nextNodeHits: NodeHitArea[] = [];
-      const floatingOverlays: Array<{
+      const overlayQueue: Array<{
         node: CityNode;
-        topScreen: ScreenPoint;
-        baseScreen: ScreenPoint;
+        cx: number;
+        cy: number;
         isSelected: boolean;
         isHovered: boolean;
-        isConnectSource: boolean;
-        repairPill?: RectBox;
+        pointerSpec: PointerArrowSpec | null;
+        hitIndex: number;
       }> = [];
 
-      for (let i = 0; i < depthQueue.length; i += 1) {
-        const item = depthQueue[i];
-
-        if (item.kind === 'packet') {
-          renderPacket(ctx, item.packet, item.from, item.to, cam, wallTime);
-          continue;
-        }
-
-        if (item.kind === 'place_ghost') {
-          renderArchitecture(
-            ctx,
-            item.nodeKind,
-            item.tile.gx,
-            item.tile.gy,
-            1,
-            0.35,
-            0.4,
-            0.8,
-            0,
-            'healthy',
-            0,
-            cam,
-            wallTime,
-            true,
-            item.valid ? COLOR_CREAM_TEXT : COLOR_RED,
-          );
-          continue;
-        }
-
-        const node = item.node;
-        const catalog = NODE_CATALOG[node.kind];
+      for (let i = 0; i < curState.nodes.length; i += 1) {
+        const node = curState.nodes[i];
+        const pos = gridToScreen(node.gridX, node.gridY, 0, cam.originX, cam.originY, cam.zoom);
         const isSelected = curSelectedId === node.id;
         const isHovered = hover.nodeId === node.id;
         const isConnectSource = liveWireFromId === node.id;
         const isDeleteHover = curTool.mode === 'delete' && isHovered;
         const isDown = node.status === 'down' || node.status === 'degraded';
 
-        const baseScreen = gridToScreen(node.gridX, node.gridY, 0, cam.originX, cam.originY, cam.zoom);
+        const pointerSpec = getPointerArrowSpec(node, curState, isSelected, isHovered);
 
-        // Clean Matte Floor Load Warning Ring (Solid/Dashed, NO neon bloom!)
-        if (!isDown && node.loadRatio > 0.95) {
-          drawIsoEllipse(
+        // Tactical corner brackets around bottleneck / warning / selected tiles
+        const bracketHalf = (CHASSIS_HALF + 6.5) * cam.zoom;
+        const bracketArm = 11 * cam.zoom;
+        if (pointerSpec && pointerSpec.level === 'red') {
+          drawTileCornerBrackets(
             ctx,
-            node.gridX,
-            node.gridY,
-            0.03,
-            0.53,
-            cam,
+            pos.x,
+            pos.y,
+            bracketHalf,
+            bracketArm,
             COLOR_RED,
             Math.max(1.8, 2.4 * cam.zoom),
           );
-          const radarP = (wallTime * 1.5) % 1;
-          drawIsoEllipse(
+        } else if (pointerSpec && pointerSpec.level === 'yellow') {
+          drawTileCornerBrackets(
             ctx,
-            node.gridX,
-            node.gridY,
-            0.03,
-            0.53 + radarP * 0.34,
-            cam,
-            hexWithAlpha(COLOR_RED, (1 - radarP) * 0.85),
-            Math.max(1.2, 1.5 * cam.zoom),
-          );
-        } else if (!isDown && node.loadRatio > 0.75) {
-          ctx.save();
-          ctx.setLineDash([5 * cam.zoom, 4 * cam.zoom]);
-          drawIsoEllipse(
-            ctx,
-            node.gridX,
-            node.gridY,
-            0.03,
-            0.53,
-            cam,
+            pos.x,
+            pos.y,
+            bracketHalf,
+            bracketArm,
             COLOR_GOLD,
-            Math.max(1.6, 2.1 * cam.zoom),
+            Math.max(1.5, 2.0 * cam.zoom),
           );
-          ctx.restore();
-        } else if (isDown) {
-          ctx.save();
-          ctx.setLineDash([4 * cam.zoom, 3 * cam.zoom]);
-          drawIsoDiamond(
+        } else if (isSelected) {
+          drawTileCornerBrackets(
             ctx,
-            node.gridX,
-            node.gridY,
-            0.025,
-            0.49,
-            cam,
-            undefined,
-            COLOR_RED,
-            Math.max(1.5, 1.9 * cam.zoom),
-          );
-          ctx.restore();
-        }
-
-        // Crisp Selection / Hover / Connect-source / Delete Floor Reticle (NO glow!)
-        if (isSelected || isHovered || isConnectSource) {
-          const ringColor = isDeleteHover
-            ? node.locked
-              ? COLOR_GOLD
-              : COLOR_RED
-            : isConnectSource
-              ? COLOR_TEAL
-              : isSelected
-                ? COLOR_GOLD
-                : COLOR_CREAM_TEXT;
-          drawIsoDiamond(
-            ctx,
-            node.gridX,
-            node.gridY,
-            0.032,
-            0.5,
-            cam,
-            hexWithAlpha(ringColor, isSelected ? 0.1 : 0.05),
-            ringColor,
-            Math.max(1.4, (isSelected || isConnectSource || isDeleteHover ? 2.1 : 1.4) * cam.zoom),
+            pos.x,
+            pos.y,
+            bracketHalf,
+            bracketArm,
+            COLOR_GOLD,
+            Math.max(1.6, 2.0 * cam.zoom),
           );
         }
 
-        const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
-        const totalCacheReqs = node.cacheHits + node.cacheMisses;
-        const cacheHitRatio = totalCacheReqs > 0 ? node.cacheHits / totalCacheReqs : 0.8;
-
-        const roofZ = renderArchitecture(
+        renderMachineTile(
           ctx,
-          node.kind,
-          node.gridX,
-          node.gridY,
-          node.tier,
-          node.loadRatio,
-          queueRatio,
-          cacheHitRatio,
-          node.blockedCount,
-          node.status,
-          node.pulseIntensity,
-          cam,
-          wallTime,
-          false,
-        );
-
-        // Downed painted yellow/red hazard X OR Active Repair solid green ring + sweep line
-        if (isDown) {
-          drawDownedHazardX(ctx, node.gridX, node.gridY, roofZ, cam, wallTime);
-        } else if (node.status === 'repairing') {
-          drawRepairOverlay(ctx, node.gridX, node.gridY, roofZ, node.repairProgress, cam, wallTime);
-        }
-
-        const topScreen = gridToScreen(node.gridX, node.gridY, roofZ, cam.originX, cam.originY, cam.zoom);
-
-        // Compute clickable 2.5D hit box & optional quick-wire handle + repair pill box
-        const hitW = TILE_W * 0.72 * cam.zoom;
-        const hitTop = topScreen.y - 12 * cam.zoom;
-        const hitBot = baseScreen.y + TILE_H * 0.44 * cam.zoom;
-        const hitBox: RectBox = {
-          x: baseScreen.x - hitW * 0.5,
-          y: hitTop,
-          w: hitW,
-          h: Math.max(24 * cam.zoom, hitBot - hitTop),
-        };
-
-        let repairPill: RectBox | undefined;
-        if (isDown) {
-          const pillW = Math.max(58, 66 * Math.min(1.15, cam.zoom));
-          const pillH = Math.max(20, 22 * Math.min(1.15, cam.zoom));
-          repairPill = {
-            x: topScreen.x - pillW * 0.5,
-            y: topScreen.y - pillH - 10 * cam.zoom,
-            w: pillW,
-            h: pillH,
-          };
-        }
-
-        let wireHandle: { x: number; y: number; r: number } | undefined;
-        if (isSelected && curTool.mode === 'select' && !isDown) {
-          const handlePos = gridToScreen(node.gridX + 0.52, node.gridY - 0.15, 0.42, cam.originX, cam.originY, cam.zoom);
-          wireHandle = {
-            x: handlePos.x,
-            y: handlePos.y,
-            r: Math.max(7.5, 9 * Math.min(1.2, cam.zoom)),
-          };
-        }
-
-        nextNodeHits.push({
-          nodeId: node.id,
-          depth: node.gridX + node.gridY,
-          box: hitBox,
-          repairPill,
-          wireHandle,
-        });
-
-        floatingOverlays.push({
           node,
-          topScreen,
-          baseScreen,
+          pos.x,
+          pos.y,
+          cam.zoom,
+          wallTime,
           isSelected,
           isHovered,
           isConnectSource,
-          repairPill,
+          isDeleteHover,
+        );
+
+        const hitHalf = Math.max(22, (CHASSIS_HALF + 4) * cam.zoom);
+        const hitBox: RectBox = {
+          x: pos.x - hitHalf,
+          y: pos.y - hitHalf,
+          w: hitHalf * 2,
+          h: hitHalf * 2,
+        };
+
+        let wireHandle: { x: number; y: number; r: number } | undefined;
+        if (isSelected && curTool.mode === 'select' && !isDown) {
+          wireHandle = {
+            x: pos.x + (CHASSIS_HALF + 7) * cam.zoom,
+            y: pos.y,
+            r: Math.max(7.5, 9 * Math.min(1.18, cam.zoom)),
+          };
+        }
+
+        const hitIndex = nextNodeHits.length;
+        nextNodeHits.push({
+          nodeId: node.id,
+          box: hitBox,
+          wireHandle,
+        });
+
+        overlayQueue.push({
+          node,
+          cx: pos.x,
+          cy: pos.y,
+          isSelected,
+          isHovered,
+          pointerSpec,
+          hitIndex,
         });
       }
 
-      nodeHitsRef.current = nextNodeHits;
+      // =========================================================================
+      // PLACE MODE GHOST MACHINE PREVIEW
+      // =========================================================================
+      if (curTool.mode === 'place' && hover.insideCanvas && hover.tile) {
+        const occupied = occupiedTiles.has(`${hover.tile.gx},${hover.tile.gy}`);
+        const pt = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
+        const half = CHASSIS_HALF * cam.zoom;
+        const placeMeta = getNodeDisplayMeta(curTool.kind, curState.cloudProvider);
 
-      // 8. VISUAL BURSTS (Crisp expanding geometric rings + solid matte floating micro-tags)
+        ctx.save();
+        if (!occupied) {
+          ctx.globalAlpha = 0.78;
+          drawRoundedRectPath(ctx, pt.x - half, pt.y - half, half * 2, half * 2, 5 * cam.zoom);
+          ctx.fillStyle = CREAM_CHASSIS_KINDS.has(curTool.kind)
+            ? COLOR_CREAM_CHASSIS
+            : COLOR_GUNMETAL_CHASSIS;
+          ctx.fill();
+          ctx.strokeStyle = COLOR_GOLD;
+          ctx.lineWidth = Math.max(1.8, 2.2 * cam.zoom);
+          ctx.stroke();
+
+          // Top accent livery bar
+          ctx.fillStyle = NODE_CATALOG[curTool.kind].accentColor;
+          ctx.fillRect(pt.x - half + 1, pt.y - half + 1, half * 2 - 2, Math.max(4, 5.5 * cam.zoom));
+
+          renderMachineIcon(
+            ctx,
+            curTool.kind,
+            pt.x,
+            pt.y + 1 * cam.zoom,
+            half * 0.54,
+            cam.zoom,
+            1,
+            0.25,
+            0.35,
+            0.85,
+            0,
+            false,
+            wallTime,
+            true,
+          );
+
+          ctx.globalAlpha = 1;
+          ctx.font = '700 9.5px "JetBrains Mono", monospace';
+          const lbl = `${placeMeta.shortLabel} (${hover.tile.gx},${hover.tile.gy})`;
+          const lw = ctx.measureText(lbl).width + 12;
+          const ly = pt.y + half + 11;
+          drawRoundedRectPath(ctx, pt.x - lw * 0.5, ly - 8, lw, 16, 2.5);
+          ctx.fillStyle = COLOR_PLAQUE_BG;
+          ctx.fill();
+          ctx.strokeStyle = COLOR_GOLD;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = COLOR_GOLD;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, pt.x, ly + 0.5);
+        } else {
+          const xArm = half * 0.45;
+          ctx.strokeStyle = COLOR_RED;
+          ctx.lineWidth = Math.max(2.6, 3.2 * cam.zoom);
+          ctx.beginPath();
+          ctx.moveTo(pt.x - xArm, pt.y - xArm);
+          ctx.lineTo(pt.x + xArm, pt.y + xArm);
+          ctx.moveTo(pt.x + xArm, pt.y - xArm);
+          ctx.lineTo(pt.x - xArm, pt.y + xArm);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // VISUAL BURSTS (CRISP GEOMETRIC RINGS + SOLID MATTE MICRO-TAGS)
+      // =========================================================================
       for (let i = 0; i < curState.bursts.length; i += 1) {
         const burst = curState.bursts[i];
         const maxAge = Math.max(0.1, burst.maxAge);
@@ -3663,23 +3558,18 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           continue;
         }
 
-        const ringRadius = 0.25 + easeOut * (burst.kind === 'fault' || burst.kind === 'repair' ? 1.05 : 0.72);
-        drawIsoEllipse(
-          ctx,
-          burst.gridX,
-          burst.gridY,
-          0.12,
-          ringRadius,
-          cam,
-          hexWithAlpha(burst.color, fade * 0.9),
-          Math.max(1.2, (2.2 - progress * 1.1) * cam.zoom),
-        );
+        const center = gridToScreen(burst.gridX, burst.gridY, 0, cam.originX, cam.originY, cam.zoom);
+        const ringR = (18 + easeOut * (burst.kind === 'fault' || burst.kind === 'repair' ? 46 : 30)) * cam.zoom;
+        ctx.beginPath();
+        ctx.arc(center.x, center.y, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle = hexWithAlpha(burst.color, fade * 0.9);
+        ctx.lineWidth = Math.max(1.2, (2.4 - progress * 1.2) * cam.zoom);
+        ctx.stroke();
 
         const tagText = burst.label ?? getDefaultBurstLabel(burst.kind);
         if (tagText) {
-          const riseZ = 1.6 + easeOut * 1.15;
-          const tagPt = gridToScreen(burst.gridX, burst.gridY, riseZ, cam.originX, cam.originY, cam.zoom);
-          const fontSize = Math.max(9.5, Math.round(10.5 * Math.min(1.18, cam.zoom)));
+          const tagY = center.y - (CHASSIS_HALF + 14 + easeOut * 26) * cam.zoom;
+          const fontSize = Math.max(9, Math.round(10 * Math.min(1.15, cam.zoom)));
           ctx.save();
           ctx.globalAlpha = Math.min(1, fade * 1.25);
           ctx.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
@@ -3687,34 +3577,38 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           const pw = textW + 12;
           const ph = fontSize + 7;
 
-          drawRoundedRectPath(ctx, tagPt.x - pw * 0.5, tagPt.y - ph * 0.5, pw, ph, 3);
+          drawRoundedRectPath(ctx, center.x - pw * 0.5, tagY - ph * 0.5, pw, ph, 2.5);
           ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
           ctx.strokeStyle = burst.color;
-          ctx.lineWidth = 1.2;
+          ctx.lineWidth = 1.3;
           ctx.stroke();
 
           ctx.fillStyle = burst.color;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(tagText, tagPt.x, tagPt.y + 0.5);
+          ctx.fillText(tagText, center.x, tagY + 0.5);
           ctx.restore();
         }
       }
 
-      // 9. SOLID MATTE BUILDING PLAQUES, QUICK-WIRE HANDLE & OPAQUE SAFETY-GOLD REPAIR BADGES
-      for (let i = 0; i < floatingOverlays.length; i += 1) {
-        const ov = floatingOverlays[i];
-        const { node, baseScreen, isSelected, isHovered, repairPill } = ov;
+      // =========================================================================
+      // LAYER 4 + PLAQUES: GREEN/YELLOW/RED POINTER ARROWS, PLAQUES & QUICK-WIRE
+      // =========================================================================
+      // Pass A: plaques & quick-wire ports
+      for (let i = 0; i < overlayQueue.length; i += 1) {
+        const ov = overlayQueue[i];
+        const { node, cx, cy, isSelected, isHovered, hitIndex } = ov;
         const catalog = NODE_CATALOG[node.kind];
         const meta = getNodeDisplayMeta(node.kind, curState.cloudProvider);
         const isDown = node.status === 'down' || node.status === 'degraded';
+        const chassisHalfPx = CHASSIS_HALF * cam.zoom;
 
-        // Crisp 100% opaque dark charcoal plaque (#14161B + #323642 1px border + #ECE2D0 JetBrains Mono text)
-        const tagY = baseScreen.y + TILE_H * 0.52 * cam.zoom + 8;
+        const plaqueY = cy + chassisHalfPx + Math.max(9, 10.5 * cam.zoom);
+        const loadPct = Math.round(node.loadRatio * 100);
+
         if (isHovered || isSelected) {
           const displayTitle = node.label ?? meta.serviceName;
-          const loadPct = Math.round(node.loadRatio * 100);
           const statusSuffix = isDown
             ? node.status.toUpperCase()
             : node.status === 'repairing'
@@ -3726,60 +3620,74 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.font = '600 10px "JetBrains Mono", monospace';
           const tw = ctx.measureText(fullText).width;
           const pw = tw + 18;
-          const ph = 20;
-          const px = baseScreen.x - pw * 0.5;
-          const py = tagY - ph * 0.5;
+          const ph = 19;
+          const px = cx - pw * 0.5;
+          const py = plaqueY - ph * 0.5;
 
-          drawRoundedRectPath(ctx, px, py, pw, ph, 3);
+          drawRoundedRectPath(ctx, px, py, pw, ph, 2.5);
           ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
           ctx.strokeStyle = isDown ? COLOR_RED : isSelected ? COLOR_GOLD : COLOR_PLAQUE_BORDER;
-          ctx.lineWidth = 1.25;
+          ctx.lineWidth = 1.3;
           ctx.stroke();
 
-          // Crisp vertical status bar inside plaque
-          ctx.fillStyle = isDown ? COLOR_RED : getLoadColor(node.loadRatio);
-          ctx.fillRect(px + 5, py + 4, 3, ph - 8);
+          ctx.fillStyle = isDown ? COLOR_RED : getTrafficSignalColor(node.loadRatio);
+          ctx.fillRect(px + 4, py + 3.5, 3, ph - 7);
 
           ctx.fillStyle = COLOR_CREAM_TEXT;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fullText, px + 12, tagY + 0.5);
+          ctx.fillText(fullText, px + 11, plaqueY + 0.5);
 
           if (curTool.mode === 'delete' && isHovered && node.locked) {
             ctx.font = '700 9px "JetBrains Mono", monospace';
             ctx.fillStyle = COLOR_GOLD;
             ctx.textAlign = 'center';
-            ctx.fillText('LOCKED SOURCE', baseScreen.x, tagY + 17);
+            ctx.fillText('LOCKED SOURCE', cx, plaqueY + 16);
           }
-        } else if (cam.zoom >= 0.6) {
-          const shortText = node.tier > 1 ? `${meta.shortLabel}·T${node.tier}` : meta.shortLabel;
-          ctx.font = '600 9.5px "JetBrains Mono", monospace';
-          const tw = ctx.measureText(shortText).width;
-          const pw = tw + 14;
-          const ph = 16;
-          const px = baseScreen.x - pw * 0.5;
-          const py = tagY - ph * 0.5;
+        } else if (cam.zoom >= 0.48) {
+          const shortBase = node.tier > 1 ? `${meta.shortLabel}·T${node.tier}` : meta.shortLabel;
+          const showPct = !catalog.isSource && (loadPct > 0 || isDown);
+          const pctText = isDown ? 'ERR' : `${loadPct}%`;
 
-          drawRoundedRectPath(ctx, px, py, pw, ph, 2.5);
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          const baseW = ctx.measureText(shortBase).width;
+          const pctW = showPct ? ctx.measureText(pctText).width + 6 : 0;
+          const pw = baseW + pctW + 13;
+          const ph = 15.5;
+          const px = cx - pw * 0.5;
+          const py = plaqueY - ph * 0.5;
+
+          drawRoundedRectPath(ctx, px, py, pw, ph, 2);
           ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
-          ctx.strokeStyle = isDown ? COLOR_RED : COLOR_PLAQUE_BORDER;
+          ctx.strokeStyle = isDown
+            ? COLOR_RED
+            : node.loadRatio >= 0.9
+              ? COLOR_RED
+              : node.loadRatio >= 0.65
+                ? COLOR_GOLD
+                : COLOR_PLAQUE_BORDER;
           ctx.lineWidth = 1;
           ctx.stroke();
 
-          // Crisp 2.5px painted unit color swatch tab on left edge of plaque
+          // Left painted unit accent tab
           ctx.fillStyle = isDown ? COLOR_RED : catalog.accentColor;
-          ctx.fillRect(px + 3, py + 3, 2.5, ph - 6);
+          ctx.fillRect(px + 2.5, py + 2.5, 2.5, ph - 5);
 
           ctx.fillStyle = isDown ? '#F2A39E' : COLOR_CREAM_TEXT;
-          ctx.textAlign = 'center';
+          ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(shortText, baseScreen.x + 2, tagY + 0.5);
+          ctx.fillText(shortBase, px + 7.5, plaqueY + 0.5);
+
+          if (showPct) {
+            ctx.fillStyle = isDown ? COLOR_RED : getTrafficSignalColor(node.loadRatio);
+            ctx.fillText(pctText, px + 7.5 + baseW + 5, plaqueY + 0.5);
+          }
         }
 
-        // Crisp matte quick-wire handle on selected node (NO glow)
-        const hitInfo = nextNodeHits[i];
+        // Quick-wire '+' output handle on selected node
+        const hitInfo = nextNodeHits[hitIndex];
         if (hitInfo?.wireHandle) {
           const { x: hx, y: hy, r: hr } = hitInfo.wireHandle;
           const handleHover = hover.wireHandleNodeId === node.id;
@@ -3788,45 +3696,53 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.fillStyle = handleHover ? COLOR_TEAL : COLOR_PLAQUE_BG;
           ctx.fill();
           ctx.strokeStyle = handleHover ? COLOR_OUTLINE : COLOR_TEAL;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.7;
           ctx.stroke();
 
-          const plus = hr * 0.46;
+          const plus = hr * 0.45;
           ctx.beginPath();
           ctx.moveTo(hx - plus, hy);
           ctx.lineTo(hx + plus, hy);
           ctx.moveTo(hx, hy - plus);
           ctx.lineTo(hx, hy + plus);
           ctx.strokeStyle = handleHover ? COLOR_OUTLINE : COLOR_CREAM_TEXT;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.7;
           ctx.stroke();
-        }
-
-        // Opaque Safety-Gold REPAIR button badge above crashed/degraded nodes (NO glow)
-        if (repairPill) {
-          const pillHover = hover.repairPillNodeId === node.id;
-          const cx = repairPill.x + repairPill.w * 0.5;
-          const cy = repairPill.y + repairPill.h * 0.5;
-
-          // Hard drop shadow under tactile button badge
-          drawRoundedRectPath(ctx, repairPill.x + 1.5, repairPill.y + 2, repairPill.w, repairPill.h, 3);
-          ctx.fillStyle = COLOR_OUTLINE;
-          ctx.fill();
-
-          drawRoundedRectPath(ctx, repairPill.x, repairPill.y, repairPill.w, repairPill.h, 3);
-          ctx.fillStyle = pillHover ? '#FBC348' : COLOR_GOLD;
-          ctx.fill();
-          ctx.strokeStyle = pillHover ? COLOR_CREAM_TEXT : COLOR_OUTLINE;
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-
-          ctx.font = '800 9.5px "JetBrains Mono", monospace';
-          ctx.fillStyle = '#121317';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('REPAIR', cx, cy + 0.5);
         }
       }
+
+      // Pass B: Floating Green / Yellow / Red Bottleneck Pointer Arrows (sorted so RED is always on top!)
+      const pointerPriority: Record<'green' | 'yellow' | 'red', number> = {
+        green: 0,
+        yellow: 1,
+        red: 2,
+      };
+      const sortedPointers = overlayQueue
+        .filter((ov) => ov.pointerSpec !== null)
+        .sort((a, b) => pointerPriority[a.pointerSpec!.level] - pointerPriority[b.pointerSpec!.level]);
+
+      for (let i = 0; i < sortedPointers.length; i += 1) {
+        const ov = sortedPointers[i];
+        if (!ov.pointerSpec) {
+          continue;
+        }
+        const chassisTopY = ov.cy - CHASSIS_HALF * cam.zoom;
+        const isRepairHovered = hover.repairPillNodeId === ov.node.id;
+        const repairBox = renderPointerArrowBadge(
+          ctx,
+          ov.pointerSpec,
+          ov.cx,
+          chassisTopY,
+          cam.zoom,
+          wallTime,
+          isRepairHovered,
+        );
+        if (repairBox) {
+          nextNodeHits[ov.hitIndex].repairPill = repairBox;
+        }
+      }
+
+      nodeHitsRef.current = nextNodeHits;
     };
 
     rafId = window.requestAnimationFrame(renderFrame);
@@ -3913,7 +3829,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex min-w-0 items-center gap-1.5 rounded border border-[#DC3C32] bg-[#17191F] px-2.5 py-1">
             <Trash2 className="h-3 w-3 shrink-0 text-[#DC3C32]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#ECE2D0]">
-              Delete · Click node or conduit · Esc
+              Delete · Click node or belt · Esc
             </span>
           </div>
         )}
@@ -3951,7 +3867,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           type="button"
           onClick={handleResetView}
           aria-label="Reset camera view"
-          title="Fit city to viewport"
+          title="Fit factory floor to viewport"
           className="flex h-7 w-7 items-center justify-center rounded-sm text-[#ECE2D0] transition hover:bg-[#252832] hover:text-[#F1AA1C] cursor-pointer"
         >
           <Maximize2 className="h-3.5 w-3.5" />

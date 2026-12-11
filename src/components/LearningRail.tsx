@@ -25,9 +25,11 @@ import {
   X,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS } from '../data/cloudProviders';
+import { getMissionFleetPlan, getNextStepAdvice } from '../data/componentGuides';
 import type {
   MissionAct,
   MissionDefinition,
+  NodeKind,
   ObjectiveContext,
   SimulationState,
 } from '../types/game';
@@ -46,6 +48,7 @@ export interface LearningRailProps {
   hasNextMission: boolean;
   onOpenCampaignModal: () => void;
   onSelectMission: (missionId: string) => void;
+  onPickNodeKind?: (kind: NodeKind) => void;
 }
 
 type RailTab = 'mission' | 'staff';
@@ -103,6 +106,7 @@ export function LearningRail({
   onNextMission,
   hasNextMission,
   onOpenCampaignModal,
+  onPickNodeKind,
 }: LearningRailProps) {
   const [activeTab, setActiveTab] = useState<RailTab>('mission');
   const [conceptExpanded, setConceptExpanded] = useState<boolean>(true);
@@ -157,6 +161,21 @@ export function LearningRail({
   const isAlreadyCompleted = completedMissionIds.includes(mission.id);
   const totalHints = mission.hints.length;
   const activeCloud = CLOUD_PROVIDERS[state.cloudProvider];
+
+  const fleetPlan = useMemo(
+    () => getMissionFleetPlan(mission, state.nodes),
+    [mission, state.nodes],
+  );
+
+  const nextStepAdvice = useMemo(
+    () => getNextStepAdvice(mission, state.nodes, state.edges),
+    [mission, state.nodes, state.edges],
+  );
+
+  const nextStepTargetName = useMemo(() => {
+    if (!nextStepAdvice.targetKind) return null;
+    return fleetPlan.find((item) => item.kind === nextStepAdvice.targetKind)?.name ?? null;
+  }, [fleetPlan, nextStepAdvice.targetKind]);
 
   const clampedSustainSec =
     mission.sustainSeconds > 0
@@ -488,6 +507,134 @@ export function LearningRail({
                 </p>
               </div>
             </section>
+
+            {/* Step-by-Step Build Plan & Expected Fleet Coach */}
+            {mission.act !== 'sandbox' && fleetPlan.length > 0 && (
+              <section
+                aria-label="Build plan and expected fleet"
+                className="rounded-[3px] border border-[#2C303C] bg-[#181B22] p-2 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Layers className="h-3 w-3 shrink-0 text-[#F1AA1C]" />
+                    <h2 className="font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.11em] text-[#ECE2D0] truncate">
+                      Build Plan · Expected Fleet
+                    </h2>
+                  </div>
+                  <span
+                    className={`font-mono-tech tabular-nums shrink-0 rounded-[2px] border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                      nextStepAdvice.allFleetPlaced
+                        ? 'border-[#4FB26B] bg-[#16221B] text-[#4FB26B]'
+                        : 'border-[#3B3322] bg-[#241F15] text-[#F1AA1C]'
+                    }`}
+                  >
+                    {nextStepAdvice.stepLabel}
+                  </span>
+                </div>
+
+                {/* Live Next Step Coach */}
+                <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#2A2E3A] border-l-[3px] border-l-[#F1AA1C] bg-[#13151B] px-2 py-1.5">
+                  <div className="min-w-0 flex-1 text-[11px] leading-snug text-[#ECE2D0]">
+                    <span className="font-mono-tech mr-1 text-[9.5px] font-bold uppercase tracking-wider text-[#F1AA1C]">
+                      NEXT STEP →
+                    </span>
+                    <span className="text-[#DDD6C7]">{nextStepAdvice.actionText}</span>
+                  </div>
+                  {nextStepAdvice.targetKind && onPickNodeKind && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (nextStepAdvice.targetKind) {
+                          onPickNodeKind(nextStepAdvice.targetKind);
+                        }
+                      }}
+                      title={
+                        nextStepTargetName
+                          ? `Select ${nextStepTargetName} to drop onto the grid`
+                          : 'Select recommended component'
+                      }
+                      className="font-mono-tech shrink-0 rounded-[2px] bg-[#F1AA1C] px-2 py-1 text-[9.5px] font-bold uppercase tracking-wider text-[#111216] transition-colors hover:bg-[#F5BC42] active:bg-[#E09B12] cursor-pointer select-none"
+                    >
+                      Select
+                    </button>
+                  )}
+                </div>
+
+                {/* Clickable Expected Fleet Pills */}
+                <div className="flex flex-wrap gap-1">
+                  {fleetPlan.map((item) => {
+                    const isNeeded = item.status === 'needed';
+                    const isMet = item.status === 'met';
+                    const isCapped = item.status === 'capped';
+                    const isOver = item.status === 'over';
+                    const canPick = Boolean(onPickNodeKind) && !isCapped;
+                    const countLabel =
+                      item.expectedCount > 0
+                        ? `${item.currentCount}/${item.expectedCount}`
+                        : `${item.currentCount}`;
+
+                    const pillTone = isCapped
+                      ? 'border-[#DC3C32] bg-[#251819] text-[#F28C85]'
+                      : isNeeded
+                        ? 'border-[#3E3726] bg-[#211E17] text-[#ECE2D0] hover:border-[#F1AA1C] hover:bg-[#2A251B]'
+                        : isOver
+                          ? 'border-[#4A3B23] bg-[#201C16] text-[#F1AA1C] hover:border-[#F1AA1C]'
+                          : 'border-[#274231] bg-[#15211B] text-[#4FB26B] hover:border-[#4FB26B]';
+
+                    return (
+                      <button
+                        key={item.kind}
+                        type="button"
+                        disabled={!canPick}
+                        onClick={() => {
+                          if (canPick && onPickNodeKind) {
+                            onPickNodeKind(item.kind);
+                          }
+                        }}
+                        title={
+                          isCapped
+                            ? `${item.name}: at engineering cap (${item.currentCount}/${item.maxCount} max)`
+                            : item.expectedCount > 0
+                              ? `Click to place ${item.name} (${item.currentCount}/${item.expectedCount} expected · sweet spot ${item.sweetSpot} · max ${item.maxCount})`
+                              : `${item.name}: ${item.currentCount} placed (max ${item.maxCount})`
+                        }
+                        className={`font-mono-tech tabular-nums inline-flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide transition-colors select-none ${pillTone} ${
+                          canPick ? 'cursor-pointer' : 'cursor-not-allowed opacity-85'
+                        }`}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-[1px]"
+                          style={{ backgroundColor: item.accentColor }}
+                          aria-hidden="true"
+                        />
+                        <span>{item.shortName}</span>
+                        <span
+                          className={
+                            isNeeded
+                              ? 'text-[#F1AA1C]'
+                              : isCapped
+                                ? 'text-[#F28C85]'
+                                : isOver
+                                  ? 'text-[#F1AA1C]'
+                                  : 'text-[#4FB26B]'
+                          }
+                        >
+                          {countLabel}
+                        </span>
+                        {isMet && item.expectedCount > 0 && (
+                          <Check className="h-2.5 w-2.5 shrink-0 text-[#4FB26B]" />
+                        )}
+                        {isCapped && (
+                          <span className="text-[8.5px] uppercase text-[#DC3C32]">
+                            MAX
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Live Objective Checklist */}
             <section className="space-y-1.5">

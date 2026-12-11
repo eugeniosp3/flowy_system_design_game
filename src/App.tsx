@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ALL_MISSIONS, getMissionById } from './data/missions';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from './data/cloudProviders';
+import { COMPONENT_GUIDES, checkPlacementCap } from './data/componentGuides';
 import { NODE_CATALOG } from './data/nodeCatalog';
 import {
   applyBlueprintToState,
@@ -72,6 +73,7 @@ const FIXED_STEP_SEC = 1 / 25; // 25 Hz fixed simulation timestep
 const MAX_FRAME_DELTA_SEC = 0.12;
 const MAX_SUBSTEPS_PER_FRAME = 2;
 const TOAST_DURATION_MS = 3200;
+const CAP_ALERT_DURATION_MS = 8000;
 
 interface TopologySnapshot {
   nodes: CityNode[];
@@ -84,6 +86,15 @@ interface ToastMessage {
   id: number;
   text: string;
   tone: ToastTone;
+}
+
+interface CapAlertState {
+  kind: NodeKind;
+  title: string;
+  reason: string;
+  alternative: string;
+  currentCount: number;
+  maxCount: number;
 }
 
 function isCloudProviderId(value: unknown): value is CloudProviderId {
@@ -223,12 +234,14 @@ export function App() {
   const [campaignOpen, setCampaignOpen] = useState<boolean>(false);
   const [debriefOpen, setDebriefOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [capAlert, setCapAlert] = useState<CapAlertState | null>(null);
 
   // Undo topology history stack (last 25 edits)
   const historyRef = useRef<TopologySnapshot[]>([]);
   const nodeCounterRef = useRef<number>(1);
   const toastCounterRef = useRef<number>(1);
   const toastTimerRef = useRef<number | null>(null);
+  const capAlertTimerRef = useRef<number | null>(null);
 
   // Track already-processed burst/chaos IDs so sound effects & auto-chaos toasts trigger once
   const seenBurstIdsRef = useRef<Set<string>>(new Set());
@@ -260,8 +273,45 @@ export function App() {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
+      if (capAlertTimerRef.current !== null) {
+        window.clearTimeout(capAlertTimerRef.current);
+      }
     };
   }, []);
+
+  const dismissCapAlert = useCallback(() => {
+    if (capAlertTimerRef.current !== null) {
+      window.clearTimeout(capAlertTimerRef.current);
+      capAlertTimerRef.current = null;
+    }
+    setCapAlert(null);
+  }, []);
+
+  const triggerCapAlert = useCallback(
+    (kind: NodeKind, nodesSnapshot?: CityNode[]) => {
+      const cap = checkPlacementCap(
+        kind,
+        nodesSnapshot ?? simStateRef.current.nodes
+      );
+      soundEngine.playFault();
+      setCapAlert({
+        kind,
+        title: cap.guide.capTitle,
+        reason: cap.guide.capReason,
+        alternative: cap.guide.recommendedAlternative,
+        currentCount: cap.currentCount,
+        maxCount: cap.maxCount,
+      });
+      if (capAlertTimerRef.current !== null) {
+        window.clearTimeout(capAlertTimerRef.current);
+      }
+      capAlertTimerRef.current = window.setTimeout(() => {
+        setCapAlert(null);
+        capAlertTimerRef.current = null;
+      }, CAP_ALERT_DURATION_MS);
+    },
+    []
+  );
 
   const showToast = useCallback((text: string, tone: ToastTone = 'info') => {
     toastCounterRef.current += 1;
@@ -437,6 +487,7 @@ export function App() {
       setChaosOpen(false);
       setCampaignOpen(false);
       setDebriefOpen(false);
+      dismissCapAlert();
 
       const fresh = createInitialSimulationState(nextMission, cloudProvider, false);
       syncSeenTrackers(fresh);
@@ -445,7 +496,7 @@ export function App() {
 
       showToast(`Mission Loaded: ${nextMission.code} · ${nextMission.title}`, 'info');
     },
-    [cloudProvider, showToast, syncSeenTrackers]
+    [cloudProvider, dismissCapAlert, showToast, syncSeenTrackers]
   );
 
   const currentMissionIndex = useMemo(
@@ -529,6 +580,12 @@ export function App() {
       }
 
       const prev = simStateRef.current;
+      const cap = checkPlacementCap(kind, prev.nodes);
+      if (!cap.allowed) {
+        triggerCapAlert(kind, prev.nodes);
+        return;
+      }
+
       const occupied = prev.nodes.some(
         (n) => n.gridX === gridX && n.gridY === gridY
       );
@@ -536,6 +593,7 @@ export function App() {
         return;
       }
 
+      dismissCapAlert();
       pushUndoSnapshot(prev);
 
       nodeCounterRef.current += 1;
@@ -561,6 +619,16 @@ export function App() {
 
       soundEngine.playPlace();
 
+      // Instant Learn-On-Drop: open Node Inspector immediately for components with
+      // configurable variants (e.g. L4 Network vs L7 Application LB) or first placement of a kind
+      const guide = COMPONENT_GUIDES[kind];
+      const hasConfigurableVariants = Boolean(guide.variants?.length);
+      const isFirstOfKind = cap.currentCount === 0;
+      if (hasConfigurableVariants || isFirstOfKind) {
+        setSelectedNodeId(created.id);
+        setChaosOpen(false);
+      }
+
       // Gentle Lesson 01 onboarding prompt right when both core buildings are placed
       if (
         activeMission.id === 'L1' &&
@@ -576,9 +644,15 @@ export function App() {
           );
         }
       }
-      // Deliberately keep `place` tool active so placing multiple replicas is effortless
+      // Deliberately keep `place` tool active smoothly so multi-drop remains effortless
     },
-    [commitSimState, pushUndoSnapshot, showToast]
+    [
+      commitSimState,
+      dismissCapAlert,
+      pushUndoSnapshot,
+      showToast,
+      triggerCapAlert,
+    ]
   );
 
   const handleConnectNodes = useCallback(
@@ -866,9 +940,10 @@ export function App() {
 
     setSelectedNodeId(null);
     setTool({ mode: 'select' });
+    dismissCapAlert();
     soundEngine.playDelete();
     showToast('Map Reset to Starter Topology', 'info');
-  }, [pushUndoSnapshot, showToast, syncSeenTrackers]);
+  }, [dismissCapAlert, pushUndoSnapshot, showToast, syncSeenTrackers]);
 
   const handleUndo = useCallback(() => {
     const snapshot = historyRef.current.pop();
@@ -977,6 +1052,10 @@ export function App() {
           setDebriefOpen(false);
           return;
         }
+        if (capAlert !== null) {
+          dismissCapAlert();
+          return;
+        }
         if (tool.mode !== 'select') {
           setTool({ mode: 'select' });
           return;
@@ -1062,8 +1141,10 @@ export function App() {
     };
   }, [
     campaignOpen,
+    capAlert,
     chaosOpen,
     debriefOpen,
+    dismissCapAlert,
     handleDeleteNode,
     handleToggleGhostBlueprint,
     handleToggleRunning,
@@ -1183,6 +1264,7 @@ export function App() {
           hasNextMission={hasNextMission}
           onOpenCampaignModal={() => setCampaignOpen(true)}
           onSelectMission={handleSelectMission}
+          onPickNodeKind={(kind) => setTool({ mode: 'place', kind })}
         />
 
         {/* Primary 2.5D Isometric Canvas & Floating HUD Layer */}
@@ -1205,8 +1287,57 @@ export function App() {
           {/* Floating Top-Left Collapsible Traffic Key */}
           <TrafficLegend packets={simState.packets} traffic={activeTraffic} />
 
+          {/* ARC Raiders Engineering Cap Guardrail Banner (top-center, 100% solid opaque matte) */}
+          {capAlert && (
+            <div className="pointer-events-none absolute top-3 left-1/2 z-40 w-[min(496px,calc(100%-2rem))] -translate-x-1/2">
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="pointer-events-auto relative overflow-hidden rounded-[4px] border border-[#472A2A] border-l-[3px] border-l-[#DC3C32] bg-[#1A1718] shadow-[0_16px_34px_rgba(0,0,0,0.82)]"
+              >
+                <div className="arc-stripes h-[3px] w-full" aria-hidden="true" />
+                <div className="p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#F1AA1C]" />
+                      <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] border border-[#F1AA1C] bg-[#F1AA1C] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#111216]">
+                        ENGINEERING CAP · {capAlert.currentCount}/{capAlert.maxCount} MAX
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={dismissCapAlert}
+                      aria-label="Dismiss engineering cap warning"
+                      className="font-mono-tech inline-flex shrink-0 items-center gap-1 rounded-[3px] border border-[#3B3940] bg-[#242124] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#ECE2D0] transition-colors hover:border-[#F1AA1C] hover:text-[#F1AA1C] cursor-pointer"
+                    >
+                      <span>Got it</span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <h3 className="font-display text-[14.5px] font-bold uppercase leading-tight tracking-[0.02em] text-[#ECE2D0]">
+                      {capAlert.title}
+                    </h3>
+                    <p className="mt-1 text-[12px] leading-snug text-[#D6CFC2]">
+                      {capAlert.reason}
+                    </p>
+                  </div>
+
+                  <div className="rounded-[3px] border border-[#283F30] border-l-[3px] border-l-[#4FB26B] bg-[#131C17] px-2.5 py-1.5 text-[11.5px] leading-snug text-[#ECE2D0]">
+                    <span className="font-mono-tech mr-1 text-[10px] font-bold uppercase tracking-wider text-[#4FB26B]">
+                      Try instead:
+                    </span>
+                    <span>{capAlert.alternative}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* First-Run Lesson 01 Quickstart Pill (self-dismisses once wired; only shown when top-center slot is free) */}
-          {l1Guide && tool.mode === 'select' && simState.running && (
+          {!capAlert && l1Guide && tool.mode === 'select' && simState.running && (
             <div className="pointer-events-none absolute top-3 left-1/2 z-20 max-w-[min(336px,calc(100%-34rem))] -translate-x-1/2">
               {l1Guide.step === 'place' ? (
                 <div className="flex items-center gap-2 rounded-[3px] border border-[#F1AA1C] bg-[#17191F] px-2.5 py-1.5 text-[#ECE2D0]">
@@ -1259,7 +1390,7 @@ export function App() {
           </div>
 
           {/* Interactive Toast Banner (clear of canvas top-center pill) */}
-          {toast && (
+          {toast && !capAlert && (
             <div className="pointer-events-none absolute top-14 left-1/2 z-40 -translate-x-1/2 px-3">
               <div
                 role="status"
@@ -1313,6 +1444,8 @@ export function App() {
           {selectedNode && (
             <NodeInspector
               node={selectedNode}
+              mission={currentMission}
+              allNodes={simState.nodes}
               cloudProvider={simState.cloudProvider}
               onClose={() => setSelectedNodeId(null)}
               onUpgradeNode={handleUpgradeNode}
@@ -1337,6 +1470,7 @@ export function App() {
           {/* Floating Bottom Build Dock */}
           <BuildDock
             mission={currentMission}
+            nodes={simState.nodes}
             cloudProvider={simState.cloudProvider}
             tool={tool}
             chaosOpen={chaosOpen}
@@ -1345,6 +1479,7 @@ export function App() {
             highlightWire={Boolean(l1Guide?.needsWiring)}
             onSetTool={setTool}
             onToggleChaos={handleToggleChaos}
+            onCapBlocked={(kind) => triggerCapAlert(kind)}
           />
         </main>
       </div>

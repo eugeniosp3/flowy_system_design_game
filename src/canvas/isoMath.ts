@@ -1,6 +1,7 @@
-export const TILE_W = 84;
-export const TILE_H = 42;
-export const UNIT_Z = 22;
+export const TILE_SIZE = 92;
+export const TILE_W = TILE_SIZE;
+export const TILE_H = TILE_SIZE;
+export const UNIT_Z = 0;
 
 export interface ScreenPoint {
   x: number;
@@ -19,29 +20,30 @@ export interface CameraTransform {
 }
 
 /**
- * Classic 2:1 pixel-crisp isometric projection.
- * Tile (gx, gy) is centered at (gx, gy) in continuous grid space;
- * elevation gz rises vertically along -Y in screen space.
+ * Pure top-down 2D orthogonal X/Y grid projection.
+ * Maps tile center (gx, gy) directly onto flat screen coordinates where
+ * tile (0, 0) occupies [originX, originX + TILE_SIZE * zoom] x
+ * [originY, originY + TILE_SIZE * zoom].
+ * The `_gz` parameter is retained for signature compatibility.
  */
 export function gridToScreen(
   gx: number,
   gy: number,
-  gz: number,
+  _gz: number,
   originX: number,
   originY: number,
   zoom: number,
 ): ScreenPoint {
-  const halfW = TILE_W * 0.5 * zoom;
-  const halfH = TILE_H * 0.5 * zoom;
+  const step = TILE_SIZE * zoom;
   return {
-    x: originX + (gx - gy) * halfW,
-    y: originY + (gx + gy) * halfH - gz * UNIT_Z * zoom,
+    x: originX + (gx + 0.5) * step,
+    y: originY + (gy + 0.5) * step,
   };
 }
 
 /**
- * Inverse projection from screen coordinates to continuous grid coordinates on the gz = 0 plane.
- * Use Math.round(gx) / Math.round(gy) (or screenToTile) to snap to the enclosing tile center.
+ * Exact inverse projection from screen coordinates to continuous 2D grid coordinates,
+ * where integer (gx, gy) corresponds to the center of tile (gx, gy).
  */
 export function screenToGrid(
   sx: number,
@@ -51,12 +53,9 @@ export function screenToGrid(
   zoom: number,
 ): GridPoint {
   const safeZoom = Math.max(zoom, 0.001);
-  const halfW = TILE_W * 0.5 * safeZoom;
-  const halfH = TILE_H * 0.5 * safeZoom;
-  const dx = sx - originX;
-  const dy = sy - originY;
-  const gx = 0.5 * (dx / halfW + dy / halfH);
-  const gy = 0.5 * (dy / halfH - dx / halfW);
+  const step = TILE_SIZE * safeZoom;
+  const gx = (sx - originX) / step - 0.5;
+  const gy = (sy - originY) / step - 0.5;
   return {
     gx: Object.is(gx, -0) ? 0 : gx,
     gy: Object.is(gy, -0) ? 0 : gy,
@@ -64,7 +63,7 @@ export function screenToGrid(
 }
 
 /**
- * Snaps screen coordinates to the nearest integer tile coordinates.
+ * Snaps screen coordinates to the enclosing integer tile index (gx, gy).
  */
 export function screenToTile(
   sx: number,
@@ -73,9 +72,10 @@ export function screenToTile(
   originY: number,
   zoom: number,
 ): GridPoint {
-  const raw = screenToGrid(sx, sy, originX, originY, zoom);
-  const gx = Math.round(raw.gx);
-  const gy = Math.round(raw.gy);
+  const safeZoom = Math.max(zoom, 0.001);
+  const step = TILE_SIZE * safeZoom;
+  const gx = Math.floor((sx - originX) / step);
+  const gy = Math.floor((sy - originY) / step);
   return {
     gx: gx === 0 ? 0 : gx,
     gy: gy === 0 ? 0 : gy,
@@ -114,38 +114,41 @@ export function isInsideGrid(
 }
 
 /**
- * Computes an auto-fit camera transform that cleanly frames the entire isometric plinth
- * with vertical headroom for tall architecture and slab depth.
+ * Computes an auto-fit camera transform that frames the rectangular cols x rows
+ * 2D factory floor cleanly inside the viewport with breathing room for the
+ * X/Y axis rulers, top HUD bar (Traffic Key / Status / Zoom), and bottom BuildDock.
  */
 export function computeAutoFitCamera(
   cols: number,
   rows: number,
   viewportW: number,
   viewportH: number,
-  paddingX = 56,
-  paddingY = 54,
+  paddingX = 52,
+  paddingY = 74,
 ): CameraTransform {
-  const halfW = TILE_W * 0.5;
-  const halfH = TILE_H * 0.5;
+  const boardW = Math.max(1, cols * TILE_SIZE);
+  const boardH = Math.max(1, rows * TILE_SIZE);
 
-  // Plinth top boundary spans [-0.5, cols - 0.5] x [-0.5, rows - 0.5]
-  const minX = -rows * halfW;
-  const maxX = cols * halfW;
-  const minY = -halfH - 3.6 * UNIT_Z; // headroom for tier-3 monoliths and beacons
-  const maxY = (cols + rows - 1) * halfH + 38; // plinth bevel + bottom labels
+  // Reserve explicit clearance for left/top X-Y axis rulers, top floating controls, and bottom BuildDock
+  const leftPad = Math.max(paddingX, 56);
+  const rightPad = Math.max(Math.round(paddingX * 0.72), 36);
+  const topPad = Math.max(paddingY, 78);
+  const bottomPad = Math.max(paddingY + 34, 112);
 
-  const boardW = Math.max(1, maxX - minX);
-  const boardH = Math.max(1, maxY - minY);
-  const availW = Math.max(120, viewportW - paddingX * 2);
-  const availH = Math.max(120, viewportH - paddingY * 2);
+  const availW = Math.max(120, viewportW - leftPad - rightPad);
+  const availH = Math.max(120, viewportH - topPad - bottomPad);
 
-  const zoom = Math.max(0.45, Math.min(1.45, Math.min(availW / boardW, availH / boardH)));
-  const centerX = (minX + maxX) * 0.5;
-  const centerY = (minY + maxY) * 0.5;
+  const zoom = Math.max(
+    0.42,
+    Math.min(1.38, Math.min(availW / boardW, availH / boardH)),
+  );
+
+  const scaledW = boardW * zoom;
+  const scaledH = boardH * zoom;
 
   return {
-    originX: viewportW * 0.5 - centerX * zoom,
-    originY: viewportH * 0.5 - centerY * zoom,
+    originX: leftPad + (availW - scaledW) * 0.5,
+    originY: topPad + (availH - scaledH) * 0.5,
     zoom,
   };
 }

@@ -5,13 +5,19 @@ import {
   createInitialSimulationState,
   getEffectiveTrafficMix,
   getNodeEffectiveCapacity,
+  getNodeEffectiveLatency,
   getNodeHourlyCost,
+  getNodeMaxQueue,
   repairNode,
   stepSimulation,
   triggerChaosEvent,
 } from './simulation';
 import { ALL_MISSIONS, getMissionById } from '../data/missions';
 import { NODE_CATALOG } from '../data/nodeCatalog';
+import {
+  checkPlacementCap,
+  getMissionFleetPlan,
+} from '../data/componentGuides';
 import type {
   BlueprintEdgeSpec,
   BlueprintNodeSpec,
@@ -943,6 +949,451 @@ describe('STRATA Core Physics & Mechanics', () => {
     expect(applied.edges.length).toBe(l1.referenceBlueprint.edges.length);
     expect(applied.missionComplete).toBe(false);
     expect(applied.telemetry.elapsedSec).toBe(0);
+  });
+});
+
+// ============================================================================
+// 1b. Architectural Variant Physics (L4/L7, Event-Log, Sliding-Window, etc.)
+// ============================================================================
+
+describe('STRATA NodeConfig Variant Physics', () => {
+  it('gives load_balancer l4-network strictly higher capacity, lower latency (clamped >= 1ms), and lower cost than l7-application', () => {
+    const l7 = createCityNode({
+      id: 'lb-l7',
+      kind: 'load_balancer',
+      gridX: 2,
+      gridY: 3,
+      tier: 1,
+      config: { lbMode: 'l7-application' },
+    });
+    const l4 = createCityNode({
+      id: 'lb-l4',
+      kind: 'load_balancer',
+      gridX: 2,
+      gridY: 4,
+      tier: 1,
+      config: { lbMode: 'l4-network' },
+    });
+
+    expect(getNodeEffectiveCapacity(l4)).toBeGreaterThan(getNodeEffectiveCapacity(l7));
+    expect(getNodeEffectiveCapacity(l4)).toBeCloseTo(
+      getNodeEffectiveCapacity(l7) * 1.55,
+      5
+    );
+    expect(getNodeEffectiveLatency(l4, 'generic')).toBeLessThan(
+      getNodeEffectiveLatency(l7, 'generic')
+    );
+    expect(getNodeEffectiveLatency(l4, 'generic')).toBe(
+      getNodeEffectiveLatency(l7, 'generic') - 3
+    );
+    expect(getNodeHourlyCost(l4, 'generic')).toBeCloseTo(
+      getNodeHourlyCost(l7, 'generic') * 0.9,
+      5
+    );
+
+    // Clamped >= 1ms even at tier 3 across all cloud providers
+    const l4Tier3 = createCityNode({
+      id: 'lb-l4-t3',
+      kind: 'load_balancer',
+      gridX: 2,
+      gridY: 5,
+      tier: 3,
+      config: { lbMode: 'l4-network' },
+    });
+    for (const provider of ALL_CLOUD_PROVIDERS) {
+      expect(getNodeEffectiveLatency(l4Tier3, provider)).toBeGreaterThanOrEqual(1);
+    }
+
+    // End-to-end simulation check: L4 handles high WebSocket/TCP load with lower LB load & latency
+    const buildLbMission = (lbMode: 'l7-application' | 'l4-network') =>
+      makeTestMission({
+        id: `lb-${lbMode}`,
+        traffic: { realtime: 600 },
+        nodes: [
+          { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+          { id: 'lb', kind: 'load_balancer', gridX: 3, gridY: 3, tier: 1, config: { lbMode } },
+          { id: 'ws1', kind: 'ws_gateway', gridX: 7, gridY: 2, tier: 2 },
+          { id: 'ws2', kind: 'ws_gateway', gridX: 7, gridY: 4, tier: 2 },
+        ],
+        edges: [
+          { from: 'net', to: 'lb' },
+          { from: 'lb', to: 'ws1' },
+          { from: 'lb', to: 'ws2' },
+        ],
+      });
+
+    const l7State = advance(
+      createInitialSimulationState(buildLbMission('l7-application'), 'generic'),
+      buildLbMission('l7-application'),
+      3,
+      0.1
+    );
+    const l4State = advance(
+      createInitialSimulationState(buildLbMission('l4-network'), 'generic'),
+      buildLbMission('l4-network'),
+      3,
+      0.1
+    );
+
+    expect(l4State.nodes.find((n) => n.id === 'lb')!.loadRatio).toBeLessThan(
+      l7State.nodes.find((n) => n.id === 'lb')!.loadRatio
+    );
+    expect(l4State.telemetry.p50LatencyMs).toBeLessThan(l7State.telemetry.p50LatencyMs);
+  });
+
+  it('increases queue effective capacity (1.30x), buffer depth (1.40x), and append latency (+2ms) for event-log vs task-queue', () => {
+    const taskQueue = createCityNode({
+      id: 'q-task',
+      kind: 'queue',
+      gridX: 4,
+      gridY: 3,
+      tier: 1,
+      config: { queueMode: 'task-queue' },
+    });
+    const eventLog = createCityNode({
+      id: 'q-log',
+      kind: 'queue',
+      gridX: 4,
+      gridY: 4,
+      tier: 1,
+      config: { queueMode: 'event-log' },
+    });
+
+    expect(getNodeEffectiveCapacity(eventLog)).toBeGreaterThan(
+      getNodeEffectiveCapacity(taskQueue)
+    );
+    expect(getNodeEffectiveCapacity(eventLog)).toBeCloseTo(
+      getNodeEffectiveCapacity(taskQueue) * 1.3,
+      5
+    );
+    expect(getNodeMaxQueue(eventLog)).toBe(Math.round(getNodeMaxQueue(taskQueue) * 1.4));
+    expect(getNodeEffectiveLatency(eventLog, 'generic')).toBe(
+      getNodeEffectiveLatency(taskQueue, 'generic') + 2
+    );
+  });
+
+  it('applies gateway sliding-window durability bonus & +2ms latency, sharded_db key-range read speed vs write skew, app_server serverless tradeoffs, and chunker gop-video efficiency', () => {
+    // 1. Gateway: sliding-window (+2ms latency, +15% strict rate-limit/idempotency durability bonus)
+    const gwBucket = createCityNode({
+      id: 'gw-tb',
+      kind: 'gateway',
+      gridX: 2,
+      gridY: 2,
+      tier: 1,
+      config: { gatewayMode: 'token-bucket' },
+    });
+    const gwSliding = createCityNode({
+      id: 'gw-sw',
+      kind: 'gateway',
+      gridX: 2,
+      gridY: 4,
+      tier: 1,
+      config: { gatewayMode: 'sliding-window' },
+    });
+    expect(getNodeEffectiveLatency(gwSliding, 'generic')).toBe(
+      getNodeEffectiveLatency(gwBucket, 'generic') + 2
+    );
+
+    const buildGwMission = (gatewayMode: 'token-bucket' | 'sliding-window') =>
+      makeTestMission({
+        id: `gw-${gatewayMode}`,
+        traffic: { payment: 60, attack: 120 },
+        nodes: [
+          { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+          { id: 'gw', kind: 'gateway', gridX: 2, gridY: 3, tier: 1, config: { gatewayMode } },
+          { id: 'app', kind: 'app_server', gridX: 5, gridY: 3, tier: 1 },
+          { id: 'db', kind: 'sql_db', gridX: 9, gridY: 3, tier: 1 },
+        ],
+        edges: [
+          { from: 'net', to: 'gw' },
+          { from: 'gw', to: 'app' },
+          { from: 'app', to: 'db' },
+        ],
+      });
+
+    const tbState = advance(
+      createInitialSimulationState(buildGwMission('token-bucket'), 'generic'),
+      buildGwMission('token-bucket'),
+      3,
+      0.1
+    );
+    const swState = advance(
+      createInitialSimulationState(buildGwMission('sliding-window'), 'generic'),
+      buildGwMission('sliding-window'),
+      3,
+      0.1
+    );
+    expect(swState.telemetry.durabilityPct).toBeGreaterThan(
+      tbState.telemetry.durabilityPct
+    );
+    expect(swState.telemetry.p50LatencyMs).toBeGreaterThan(tbState.telemetry.p50LatencyMs);
+
+    // 2. Sharded DB: key-range (-3ms read latency, -10% write capacity)
+    const buildShardMission = (
+      shardMode: 'consistent-hash' | 'key-range',
+      traffic: Partial<TrafficMix>
+    ) =>
+      makeTestMission({
+        id: `shard-${shardMode}`,
+        traffic,
+        nodes: [
+          { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+          { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 2 },
+          {
+            id: 'sh',
+            kind: 'sharded_db',
+            gridX: 8,
+            gridY: 3,
+            tier: 1,
+            config: { shardMode, storageEngine: 'b-tree', shardCount: 4 },
+          },
+        ],
+        edges: [
+          { from: 'net', to: 'app' },
+          { from: 'app', to: 'sh' },
+        ],
+      });
+
+    const hashRead = advance(
+      createInitialSimulationState(buildShardMission('consistent-hash', { read: 120 }), 'generic'),
+      buildShardMission('consistent-hash', { read: 120 }),
+      3,
+      0.1
+    );
+    const rangeRead = advance(
+      createInitialSimulationState(buildShardMission('key-range', { read: 120 }), 'generic'),
+      buildShardMission('key-range', { read: 120 }),
+      3,
+      0.1
+    );
+    expect(rangeRead.telemetry.p50LatencyMs).toBeLessThan(hashRead.telemetry.p50LatencyMs);
+
+    const hashWrite = advance(
+      createInitialSimulationState(buildShardMission('consistent-hash', { write: 180 }), 'generic'),
+      buildShardMission('consistent-hash', { write: 180 }),
+      3,
+      0.1
+    );
+    const rangeWrite = advance(
+      createInitialSimulationState(buildShardMission('key-range', { write: 180 }), 'generic'),
+      buildShardMission('key-range', { write: 180 }),
+      3,
+      0.1
+    );
+    expect(rangeWrite.nodes.find((n) => n.id === 'sh')!.loadRatio).toBeGreaterThan(
+      hashWrite.nodes.find((n) => n.id === 'sh')!.loadRatio
+    );
+
+    // 3. App Server: serverless (+12% capacity, -10% cost, +5ms cold-start tail latency)
+    const appContainers = createCityNode({
+      id: 'app-c',
+      kind: 'app_server',
+      gridX: 4,
+      gridY: 2,
+      tier: 1,
+      config: { computeMode: 'containers' },
+    });
+    const appServerless = createCityNode({
+      id: 'app-s',
+      kind: 'app_server',
+      gridX: 4,
+      gridY: 4,
+      tier: 1,
+      config: { computeMode: 'serverless' },
+    });
+    expect(getNodeEffectiveCapacity(appServerless)).toBeCloseTo(
+      getNodeEffectiveCapacity(appContainers) * 1.12,
+      5
+    );
+    expect(getNodeHourlyCost(appServerless, 'generic')).toBeCloseTo(
+      getNodeHourlyCost(appContainers, 'generic') * 0.9,
+      5
+    );
+
+    const buildAppMission = (computeMode: 'containers' | 'serverless') =>
+      makeTestMission({
+        id: `app-${computeMode}`,
+        traffic: { read: 60 },
+        nodes: [
+          { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+          { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 1, config: { computeMode } },
+          { id: 'db', kind: 'sql_db', gridX: 8, gridY: 3, tier: 1 },
+        ],
+        edges: [
+          { from: 'net', to: 'app' },
+          { from: 'app', to: 'db' },
+        ],
+      });
+    const containersState = advance(
+      createInitialSimulationState(buildAppMission('containers'), 'generic'),
+      buildAppMission('containers'),
+      3,
+      0.1
+    );
+    const serverlessState = advance(
+      createInitialSimulationState(buildAppMission('serverless'), 'generic'),
+      buildAppMission('serverless'),
+      3,
+      0.1
+    );
+    expect(serverlessState.telemetry.p99LatencyMs).toBeGreaterThan(
+      containersState.telemetry.p99LatencyMs + 3
+    );
+
+    // 4. Chunker: gop-video (+20% chunker throughput & faster downstream transcode efficiency)
+    const chunkTus = createCityNode({
+      id: 'ch-tus',
+      kind: 'chunker',
+      gridX: 4,
+      gridY: 2,
+      tier: 1,
+      config: { chunkMode: 'multipart-tus' },
+    });
+    const chunkGop = createCityNode({
+      id: 'ch-gop',
+      kind: 'chunker',
+      gridX: 4,
+      gridY: 4,
+      tier: 1,
+      config: { chunkMode: 'gop-video' },
+    });
+    expect(getNodeEffectiveCapacity(chunkGop)).toBeCloseTo(
+      getNodeEffectiveCapacity(chunkTus) * 1.2,
+      5
+    );
+
+    const buildChunkMission = (chunkMode: 'multipart-tus' | 'gop-video') =>
+      makeTestMission({
+        id: `chunk-${chunkMode}`,
+        traffic: { freight_truck: 80 },
+        nodes: [
+          { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+          { id: 'ch', kind: 'chunker', gridX: 3, gridY: 3, tier: 1, config: { chunkMode } },
+          { id: 'q', kind: 'queue', gridX: 6, gridY: 3, tier: 1 },
+          { id: 'xc', kind: 'transcoder', gridX: 9, gridY: 3, tier: 1 },
+          { id: 'blob', kind: 'object_storage', gridX: 12, gridY: 3, tier: 1 },
+        ],
+        edges: [
+          { from: 'net', to: 'ch' },
+          { from: 'ch', to: 'q' },
+          { from: 'q', to: 'xc' },
+          { from: 'xc', to: 'blob' },
+        ],
+      });
+    const tusState = advance(
+      createInitialSimulationState(buildChunkMission('multipart-tus'), 'generic'),
+      buildChunkMission('multipart-tus'),
+      3,
+      0.1
+    );
+    const gopState = advance(
+      createInitialSimulationState(buildChunkMission('gop-video'), 'generic'),
+      buildChunkMission('gop-video'),
+      3,
+      0.1
+    );
+    expect(gopState.nodes.find((n) => n.id === 'xc')!.loadRatio).toBeLessThan(
+      tusState.nodes.find((n) => n.id === 'xc')!.loadRatio
+    );
+    expect(gopState.telemetry.p50LatencyMs).toBeLessThan(tusState.telemetry.p50LatencyMs);
+  });
+});
+
+// ============================================================================
+// 1c. Architectural Placement Caps & Mission Fleet Planner
+// ============================================================================
+
+describe('STRATA Placement Caps & Mission Fleet Plans', () => {
+  it('allows up to 8 read_replicas and blocks the 9th with educational capReason, and enforces caps for load_balancer (3), sql_db (2), dns (2)', () => {
+    const replicas: ReturnType<typeof createCityNode>[] = [];
+    for (let i = 0; i < 8; i += 1) {
+      const check = checkPlacementCap('read_replica', replicas);
+      expect(check.allowed).toBe(true);
+      expect(check.currentCount).toBe(i);
+      expect(check.maxCount).toBe(8);
+      replicas.push(
+        createCityNode({
+          id: `rep-${i + 1}`,
+          kind: 'read_replica',
+          gridX: i % 8,
+          gridY: 4,
+        })
+      );
+    }
+
+    // 9th read_replica MUST be blocked with an educational capReason
+    const blockedReplica = checkPlacementCap('read_replica', replicas);
+    expect(blockedReplica.allowed).toBe(false);
+    expect(blockedReplica.currentCount).toBe(8);
+    expect(blockedReplica.maxCount).toBe(8);
+    expect(blockedReplica.guide.capReason.trim().length).toBeGreaterThan(20);
+    expect(blockedReplica.guide.capReason.toLowerCase()).toMatch(/wal|binlog|replica|lag/);
+
+    // Verify hard caps for load_balancer (3), sql_db (2), dns (2)
+    const capCases: Array<{ kind: 'load_balancer' | 'sql_db' | 'dns'; max: number }> = [
+      { kind: 'load_balancer', max: 3 },
+      { kind: 'sql_db', max: 2 },
+      { kind: 'dns', max: 2 },
+    ];
+
+    for (const { kind, max } of capCases) {
+      const nodes: ReturnType<typeof createCityNode>[] = [];
+      for (let i = 0; i < max; i += 1) {
+        const res = checkPlacementCap(kind, nodes);
+        expect(res.allowed).toBe(true);
+        expect(res.maxCount).toBe(max);
+        nodes.push(
+          createCityNode({
+            id: `${kind}-${i + 1}`,
+            kind,
+            gridX: i,
+            gridY: 2,
+          })
+        );
+      }
+
+      const blocked = checkPlacementCap(kind, nodes);
+      expect(blocked.allowed).toBe(false);
+      expect(blocked.currentCount).toBe(max);
+      expect(blocked.maxCount).toBe(max);
+      expect(blocked.guide.capReason.trim().length).toBeGreaterThan(20);
+    }
+  });
+
+  it('returns valid getMissionFleetPlan recommendations across all 15 missions with every expectedCount <= maxCount', () => {
+    expect(ALL_MISSIONS).toHaveLength(15);
+
+    for (const mission of ALL_MISSIONS) {
+      const starterNodes = mission.starterNodes.map(createCityNode);
+      const starterPlan = getMissionFleetPlan(mission, starterNodes);
+
+      expect(
+        starterPlan.length,
+        `${mission.id} fleet plan should not be empty`
+      ).toBeGreaterThan(0);
+
+      for (const item of starterPlan) {
+        expect(item.expectedCount).toBeGreaterThanOrEqual(0);
+        expect(item.maxCount).toBeGreaterThan(0);
+        expect(
+          item.expectedCount,
+          `${mission.id} expectedCount (${item.expectedCount}) for ${item.kind} exceeds maxCount (${item.maxCount})`
+        ).toBeLessThanOrEqual(item.maxCount);
+      }
+
+      // With the referenceBlueprint placed, every expected item must satisfy currentCount >= expectedCount
+      const refNodes = mission.referenceBlueprint.nodes.map(createCityNode);
+      const refPlan = getMissionFleetPlan(mission, refNodes);
+      for (const item of refPlan) {
+        expect(item.expectedCount).toBeLessThanOrEqual(item.maxCount);
+        if (item.expectedCount > 0) {
+          expect(
+            item.currentCount,
+            `${mission.id} referenceBlueprint should meet expectedCount for ${item.kind}`
+          ).toBeGreaterThanOrEqual(item.expectedCount);
+        }
+      }
+    }
   });
 });
 
