@@ -5,6 +5,7 @@ import {
   computeAutoFitCamera,
   computeSmartFitCamera,
   gridToScreen,
+  preserveCameraOnContainerResize,
   screenToTile,
 } from './isoMath';
 
@@ -121,5 +122,47 @@ describe('50x20 default grid and computeSmartFitCamera', () => {
         gy: node.gridY,
       });
     }
+  });
+
+  it('keeps tiles locked at the exact same viewport pixel when inspector or side panels resize the canvas', () => {
+    const userCamera = { originX: -142, originY: 38, zoom: 0.92 };
+    const node = { gx: 6, gy: 3 };
+
+    // 1. Opening right-side NodeInspector shrinks canvas width (left/top unchanged) -> zero shift
+    const beforeInspector = gridToScreen(node.gx, node.gy, 0, userCamera.originX, userCamera.originY, userCamera.zoom);
+    const camAfterRightInspector = preserveCameraOnContainerResize(
+      userCamera,
+      { left: 360, top: 56 },
+      { left: 360, top: 56 },
+    );
+    expect(camAfterRightInspector).toEqual(userCamera);
+    const afterInspector = gridToScreen(
+      node.gx,
+      node.gy,
+      0,
+      camAfterRightInspector.originX,
+      camAfterRightInspector.originY,
+      camAfterRightInspector.zoom,
+    );
+    expect(afterInspector).toEqual(beforeInspector);
+
+    // 2. Collapsing left Lesson rail shifts container left from 360 -> 0 -> viewport X stays identical!
+    const viewportXBefore = 360 + beforeInspector.x;
+    const camAfterCollapseLeft = preserveCameraOnContainerResize(
+      userCamera,
+      { left: 360, top: 56 },
+      { left: 0, top: 56 },
+    );
+    expect(camAfterCollapseLeft.zoom).toBe(userCamera.zoom);
+    const afterCollapseLeft = gridToScreen(
+      node.gx,
+      node.gy,
+      0,
+      camAfterCollapseLeft.originX,
+      camAfterCollapseLeft.originY,
+      camAfterCollapseLeft.zoom,
+    );
+    expect(0 + afterCollapseLeft.x).toBeCloseTo(viewportXBefore, 6);
+    expect(afterCollapseLeft.y).toBeCloseTo(beforeInspector.y, 6);
   });
 });

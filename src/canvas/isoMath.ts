@@ -296,3 +296,21 @@ export function computeSmartFitCamera(
     zoom,
   };
 }
+
+/**
+ * Preserves the user's exact visual viewport placement of every grid tile when the canvas
+ * container resizes (e.g. opening/closing the right-side NodeInspector or toggling the left
+ * Lesson panel). Zoom never changes, and `originX`/`originY` only compensate for shifts in the
+ * container's top-left viewport offset so tiles stay locked to the exact same screen pixel.
+ */
+export function preserveCameraOnContainerResize(
+  camera: CameraTransform,
+  prevOffset: { left: number; top: number },
+  nextOffset: { left: number; top: number },
+): CameraTransform {
+  return {
+    originX: camera.originX - (nextOffset.left - prevOffset.left),
+    originY: camera.originY - (nextOffset.top - prevOffset.top),
+    zoom: camera.zoom,
+  };
+}

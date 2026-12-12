@@ -36,6 +36,7 @@ import {
   computeSmartFitCamera,
   gridToScreen,
   isInsideGrid,
+  preserveCameraOnContainerResize,
   screenToGrid,
   screenToTile,
   type CameraTransform,
@@ -2327,11 +2328,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     onCancelTool,
   };
 
-  const sizeRef = useRef({ width: 0, height: 0 });
+  const sizeRef = useRef({ width: 0, height: 0, left: 0, top: 0 });
   const cameraRef = useRef<CameraTransform>({ originX: 80, originY: 88, zoom: 0.85 });
   const targetCameraRef = useRef<CameraTransform | null>(null);
   const hasAutoFitRef = useRef(false);
-  const userModifiedCameraRef = useRef(false);
 
   const activePointersRef = useRef<Map<number, ActivePointer>>(new Map());
   const pinchRef = useRef<PinchState | null>(null);
@@ -2522,14 +2522,13 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     }
   }, []);
 
-  // Auto-fit when switching mission or grid dimensions
+  // Initial fit ONLY when switching to a different mission — never when resizing grid or editing
   useEffect(() => {
-    userModifiedCameraRef.current = false;
     hasAutoFitRef.current = false;
     fitCameraToMission(true);
-  }, [mission.id, mission.gridCols, mission.gridRows, fitCameraToMission]);
+  }, [mission.id, fitCameraToMission]);
 
-  // High-DPI ResizeObserver with adaptive DPR cap and Fold/rotation camera re-fit
+  // High-DPI ResizeObserver: fit once on initial mount, then keep camera strictly under user control
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -2541,55 +2540,45 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       if (w < 2 || h < 2) {
         return;
       }
+      const liveRect = container.getBoundingClientRect();
+      const nextLeft = liveRect.left;
+      const nextTop = liveRect.top;
       const maxDpr = w * h > 1_100_000 ? 2 : 2.5;
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      const prevW = sizeRef.current.width;
-      const prevH = sizeRef.current.height;
+      const prev = sizeRef.current;
       const targetPixelW = Math.max(1, Math.round(w * dpr));
       const targetPixelH = Math.max(1, Math.round(h * dpr));
 
       if (
         hasAutoFitRef.current &&
-        Math.abs(w - prevW) < 0.5 &&
-        Math.abs(h - prevH) < 0.5 &&
+        Math.abs(w - prev.width) < 0.5 &&
+        Math.abs(h - prev.height) < 0.5 &&
+        Math.abs(nextLeft - prev.left) < 0.5 &&
+        Math.abs(nextTop - prev.top) < 0.5 &&
         canvas.width === targetPixelW &&
         canvas.height === targetPixelH
       ) {
         return;
       }
 
-      sizeRef.current = { width: w, height: h };
+      const hadValidPrev = prev.width >= 40 && prev.height >= 40;
+      sizeRef.current = { width: w, height: h, left: nextLeft, top: nextTop };
 
       if (canvas.width !== targetPixelW || canvas.height !== targetPixelH) {
         canvas.width = targetPixelW;
         canvas.height = targetPixelH;
       }
 
-      const hadValidPrev = prevW >= 40 && prevH >= 40;
-      const aspectFlipped = hadValidPrev && (prevW > prevH) !== (w > h);
-      const deltaW = Math.abs(w - prevW);
-      const deltaH = Math.abs(h - prevH);
-      const relDeltaW = hadValidPrev ? deltaW / prevW : 1;
-      const relDeltaH = hadValidPrev ? deltaH / prevH : 1;
-      const isFoldOrLayoutJump =
-        hadValidPrev &&
-        (aspectFlipped || deltaW > 120 || deltaH > 120 || relDeltaW > 0.22 || relDeltaH > 0.22);
-
-      if (
-        !hasAutoFitRef.current ||
-        !hadValidPrev ||
-        !userModifiedCameraRef.current ||
-        isFoldOrLayoutJump
-      ) {
-        if (isFoldOrLayoutJump) {
-          userModifiedCameraRef.current = false;
-        }
+      if (!hasAutoFitRef.current || !hadValidPrev) {
         targetCameraRef.current = null;
         fitCameraToMission(true);
       } else {
         targetCameraRef.current = null;
-        cameraRef.current.originX += (w - prevW) * 0.5;
-        cameraRef.current.originY += (h - prevH) * 0.5;
+        cameraRef.current = preserveCameraOnContainerResize(
+          cameraRef.current,
+          { left: prev.left, top: prev.top },
+          { left: nextLeft, top: nextTop },
+        );
       }
     };
 
@@ -2807,7 +2796,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   // Cursor-anchored zoom
   const applyZoomAround = useCallback((factor: number, anchorX: number, anchorY: number) => {
     targetCameraRef.current = null;
-    userModifiedCameraRef.current = true;
     const cam = cameraRef.current;
     const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * factor));
     if (Math.abs(nextZoom - cam.zoom) < 0.0005) {
@@ -3038,7 +3026,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           cam.originX = midX - (pinch.startWorldX + 0.5) * step;
           cam.originY = midY - (pinch.startWorldY + 0.5) * step;
           targetCameraRef.current = null;
-          userModifiedCameraRef.current = true;
           const nextPct = Math.round(nextZoom * 100);
           setZoomPercent((prev) => (prev === nextPct ? prev : nextPct));
         }
@@ -3062,7 +3049,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         if (drag.mode === 'pan' && drag.moved) {
           cameraRef.current.originX = drag.startOriginX + dx;
           cameraRef.current.originY = drag.startOriginY + dy;
-          userModifiedCameraRef.current = true;
           setCursorStyle('grabbing');
         }
       }
@@ -4432,7 +4418,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   }, [applyZoomAround]);
 
   const handleResetView = useCallback(() => {
-    userModifiedCameraRef.current = false;
     fitCameraToMission(false);
   }, [fitCameraToMission]);
 
