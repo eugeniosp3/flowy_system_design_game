@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDownToLine,
@@ -21,6 +22,12 @@ import type {
   SimulationState,
   TrafficMix,
 } from '../types/game';
+import { ScaleLab } from './ScaleLab';
+import {
+  formatInt,
+  getChannelSliderStep,
+  getExpandedSliderMax,
+} from '../utils/scaleEstimate';
 
 export interface ChaosDeckProps {
   mission: MissionDefinition;
@@ -122,7 +129,7 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     tag: 'MEDIA',
     textClass: 'text-ok',
     bgClass: 'bg-ok',
-    maxQps: 220,
+    maxQps: 300,
     step: 5,
     icon: Image,
   },
@@ -256,6 +263,16 @@ function mixesMatch(a: TrafficMix, b: TrafficMix): boolean {
   );
 }
 
+function buildFittedSliderCeilings(
+  mix: TrafficMix
+): Record<keyof TrafficMix, number> {
+  const ceilings = {} as Record<keyof TrafficMix, number>;
+  for (const ch of TRAFFIC_CHANNELS) {
+    ceilings[ch.key] = getExpandedSliderMax(ch.maxQps, mix[ch.key]);
+  }
+  return ceilings;
+}
+
 function ActiveChaosCard({ event }: { event: ActiveChaosEvent }) {
   const ratio =
     event.durationSeconds > 0
@@ -323,6 +340,27 @@ export function ChaosDeck({
     state.activeChaos.map((ev) => ev.type)
   );
 
+  const [sliderCeilings, setSliderCeilings] = useState<
+    Record<keyof TrafficMix, number>
+  >(() => buildFittedSliderCeilings(activeMix));
+
+  // Keep high-water slider ceilings above externally updated traffic rates
+  // without shrinking the track under the user's pointer while dragging down.
+  useEffect(() => {
+    setSliderCeilings((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const ch of TRAFFIC_CHANNELS) {
+        const val = Math.max(0, activeMix[ch.key]);
+        if (val > next[ch.key]) {
+          next[ch.key] = getExpandedSliderMax(ch.maxQps, val);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [activeMix]);
+
   const totalConfiguredQps = TRAFFIC_CHANNELS.reduce(
     (sum, ch) => sum + Math.max(0, activeMix[ch.key]),
     0
@@ -335,21 +373,34 @@ export function ChaosDeck({
     });
   };
 
+  const handleApplyMixAndFitSliders = (nextMix: TrafficMix) => {
+    setSliderCeilings(buildFittedSliderCeilings(nextMix));
+    onUpdateSandboxTraffic({ ...nextMix });
+  };
+
   return (
     <aside
-      aria-label="Stress Tests and Traffic Mix"
+      aria-label={
+        isSandbox
+          ? 'Scale Lab, Stress Tests, and Traffic Mix'
+          : 'Stress Tests and Traffic Mix'
+      }
       className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[72dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(60dvh,450px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-3 md:z-30 md:w-[356px] xl:w-[376px] 2xl:w-[404px] md:max-h-[calc(100%-8.5rem-env(safe-area-inset-bottom,0px))]"
     >
-      {/* Top 2px Marathon crimson accent bar */}
-      <div className="h-[2px] w-full shrink-0 bg-danger" />
+      {/* Top 2px Marathon accent bar */}
+      <div
+        className={`h-[2px] w-full shrink-0 ${
+          activeChaosCount > 0 || !isSandbox ? 'bg-danger' : 'marathon-signal-bar'
+        }`}
+      />
 
       {/* Header */}
-      <header className="shrink-0 border-b border-line bg-panel px-3 sm:px-4 py-2.5 sm:py-3.5">
+      <header className="shrink-0 border-b border-line bg-panel px-3 sm:px-4 py-2.5 sm:py-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Flame className="h-4 w-4 shrink-0 text-danger" />
             <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-ink">
-              Stress Tests
+              {isSandbox ? 'Scale Lab & Stress Tests' : 'Stress Tests'}
             </h2>
             {activeChaosCount > 0 && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-danger px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-panel">
@@ -369,9 +420,11 @@ export function ChaosDeck({
           </button>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] leading-none">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] leading-none">
           <span className="uppercase tracking-[0.14em] text-ink-muted">
-            Failure Tests · Traffic Mix
+            {isSandbox
+              ? '1M-User Lab · Failure Tests · Traffic Mix'
+              : 'Failure Tests · Traffic Mix'}
           </span>
           <span className="inline-flex items-center gap-1 font-semibold text-ok tabular-nums">
             <ShieldCheck className="h-3 w-3" />
@@ -381,7 +434,18 @@ export function ChaosDeck({
       </header>
 
       {/* Scrollable Body */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 overscroll-contain">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 overscroll-contain">
+        {/* SANDBOX FEATURED: 1M-USER SCALE LAB */}
+        {isSandbox && (
+          <>
+            <ScaleLab
+              state={state}
+              onApplyTraffic={handleApplyMixAndFitSliders}
+              onTriggerChaos={onTriggerChaos}
+            />
+            <div className="border-t border-line" />
+          </>
+        )}
         {/* SECTION A: FAULT INJECTION */}
         <section aria-labelledby="chaos-injector-heading" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -476,7 +540,7 @@ export function ChaosDeck({
                 {isSandbox ? 'Custom' : 'Fixed'}
               </span>
               <span className="font-mono-tech text-[11px] font-bold text-ink tabular-nums">
-                {Math.round(totalConfiguredQps)} req/s
+                {formatInt(totalConfiguredQps)} req/s
               </span>
             </div>
           </div>
@@ -507,7 +571,7 @@ export function ChaosDeck({
               <div className="flex items-center justify-between font-mono-tech text-[10px] font-semibold text-warn">
                 <span>Live traffic with active stress tests</span>
                 <span className="tabular-nums">
-                  {Math.round(state.telemetry.incomingQps)} req/s
+                  {formatInt(state.telemetry.incomingQps)} req/s
                 </span>
               </div>
             )}
@@ -522,7 +586,7 @@ export function ChaosDeck({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => onUpdateSandboxTraffic({ ...preset.mix })}
+                    onClick={() => handleApplyMixAndFitSliders(preset.mix)}
                     className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] border px-2 py-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       isPresetActive
                         ? 'border-volt bg-volt text-volt-on'
@@ -542,11 +606,26 @@ export function ChaosDeck({
               {TRAFFIC_CHANNELS.map((ch) => {
                 const Icon = ch.icon;
                 const value = Math.max(0, activeMix[ch.key]);
+                const effectiveMax = Math.max(
+                  ch.maxQps,
+                  sliderCeilings[ch.key] ?? ch.maxQps,
+                  getExpandedSliderMax(ch.maxQps, value)
+                );
+                const effectiveStep = getChannelSliderStep(
+                  ch.maxQps,
+                  ch.step,
+                  effectiveMax,
+                  value
+                );
+                const isExpandedScale = effectiveMax > ch.maxQps;
                 const sharePct =
                   totalConfiguredQps > 0
                     ? Math.round((value / totalConfiguredQps) * 100)
                     : 0;
-                const sliderPct = Math.min(100, (value / ch.maxQps) * 100);
+                const sliderPct =
+                  effectiveMax > 0
+                    ? Math.min(100, (value / effectiveMax) * 100)
+                    : 0;
 
                 return (
                   <div
@@ -567,9 +646,13 @@ export function ChaosDeck({
                       </div>
                       <div className="flex shrink-0 items-baseline gap-1 font-mono-tech text-[11px] tabular-nums">
                         <span className="font-bold text-ink">
-                          {value}
+                          {formatInt(value)}
                         </span>
-                        <span className="text-[9.5px] text-ink-muted">req/s</span>
+                        <span className="text-[9.5px] text-ink-muted">
+                          {isExpandedScale
+                            ? `/ ${formatInt(effectiveMax)}`
+                            : 'req/s'}
+                        </span>
                       </div>
                     </div>
 
@@ -578,9 +661,10 @@ export function ChaosDeck({
                         <input
                           type="range"
                           aria-label={`${ch.label} requests per second`}
+                          aria-valuetext={`${formatInt(value)} requests per second`}
                           min={0}
-                          max={ch.maxQps}
-                          step={ch.step}
+                          max={effectiveMax}
+                          step={effectiveStep}
                           value={value}
                           onChange={(e) =>
                             handleSliderChange(ch.key, Number(e.target.value))
@@ -651,7 +735,7 @@ export function ChaosDeck({
             <p className="rounded-[2px] border border-line border-l-2 border-l-warn bg-card px-3 py-2 text-[11px] leading-snug text-ink-secondary">
               Traffic levels are locked in lessons so scoring stays fair. Switch
               to <span className="font-semibold text-volt-ink">Sandbox</span>{' '}
-              to unlock custom traffic sliders.
+              to unlock the 1M-User Scale Lab and custom traffic sliders.
             </p>
           )}
         </section>

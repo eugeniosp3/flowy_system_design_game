@@ -1726,7 +1726,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     order: 15,
     tier: 'Staff',
     title: 'Free-Build Sandbox',
-    subtitle: 'Build Any Setup, Switch Clouds & Test Custom Traffic',
+    subtitle: 'Test a million daily users or try your own traffic',
     companyTag: 'Sandbox',
     gridCols: 14,
     gridRows: 9,
@@ -1734,7 +1734,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 4,
     conceptTitle: 'Open Architecture Playground & Cloud Trade-Off Lab',
     conceptBrief:
-      'All 16 building blocks are unlocked with a huge $9,999/hr test budget and live traffic sliders! Prototype your own startup, rebuild any Big Tech system from scratch, switch between AWS, GCP, Azure, and Vercel+Supabase service names, trigger Chaos drills anytime, and experiment until your city earns an A or S Grade.',
+      'Open Stress Test to size a photo feed for a million daily users. Try the busiest part of the day, find the first overloaded building and change one thing at a time. You can also set your own traffic.',
     ddiaReference: 'DDIA Ch. 1–12 · Reliability, Scalability & Maintainability',
     interviewRule:
       'Great engineers do not over-build on day one. Measure the real bottleneck, state your trade-offs clearly, and add complexity only when traffic actually demands it.',
@@ -2082,9 +2082,11 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Start from the sample setup and add specialized lanes for whichever traffic sliders you raise: Chunker + Transcoder + Object Storage for big uploads, WebSockets for live chat, and Fan-Out for viral spikes.',
-      'Add an Auto-Healer Monitor and backup Gateways, Load Balancers, and App Servers so your Maintainability and Reliability scores climb into Grade A or S.',
-      'Use the Cloud Provider switcher (AWS, GCP, Azure, Vercel+Supabase) to see how real cloud managed services map onto every building in your diagram.',
+      'For the million-user exercise, use the starting city, not the sample solution. At 20 requests per person per day, the average is about 231 per second. A fivefold peak needs room for 1,158.',
+      'Photo feed: where can the CDN find a missing image? Where should uploads go instead of your main database?',
+      'Photo feed: add Object Storage. Wire Edge CDN → Object Storage and Gateway → File Splitter → Object Storage. Let the city recover. Compare cost and speed, then try losing one app server.',
+      'API only: all 1,158 requests now need the app. Add a second Internet → Gateway → Load Balancer path. Try tier 3 for the load balancer, cache and database. Which upgrade helps most?',
+      'For other workloads, try a Chunker, Transcoder and Object Storage for video, WebSockets for live chat, or Fan-Out for viral posts.',
     ],
     staffProbes: [
       {

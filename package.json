@@ -1,9 +1,9 @@
 {
-  "name": "strata-system-design",
+  "name": "system-design",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "STRATA — Futuristic 2.5D System Design City Builder for Beginner-to-Staff Interview Mastery",
+  "description": "Learn system design by building and testing small systems in your browser.",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "tsc -b && vite build",

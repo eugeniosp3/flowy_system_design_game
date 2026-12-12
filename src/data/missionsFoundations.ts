@@ -140,10 +140,10 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 2.5,
     conceptTitle: 'Keep Your App Code Separate from Your Database',
     conceptBrief:
-      'Every web app starts with two core parts: an App Server that runs your code and a Database that safely saves your data on disk. Send incoming traffic from the Internet into an App Server (optionally through a DNS address book first), then connect the App Server to a SQL Database so reads and writes work end-to-end.',
+      'Imagine opening a saved post. The App Server asks the Database for the post and sends it back to you. Build that path, then try saving a new post along the same wires.',
     ddiaReference: 'DDIA Ch. 1 & Ch. 3 · Basics of App Servers & Databases',
     interviewRule:
-      'Keep your App Server separate from your Database right from day one. App servers are easy to multiply later, while databases need special care to keep data safe.',
+      'A small app can run on one machine. Separate the work of answering requests from saving records so you can add more app servers later without making separate copies of user data.',
     sqlBoltChecklistTip:
       'Place an App Server and a SQL Database (plus optional DNS), then press W to wire Global Internet -> App Server -> SQL Database.',
     unlockedKinds: ['dns', 'app_server', 'sql_db'],
@@ -179,14 +179,6 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           label: 'Global Internet',
         },
         {
-          id: 'l1-dns',
-          kind: 'dns',
-          gridX: 3,
-          gridY: 3,
-          tier: 1,
-          label: 'DNS Router',
-        },
-        {
           id: 'l1-app',
           kind: 'app_server',
           gridX: 6,
@@ -205,8 +197,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         },
       ],
       edges: [
-        { from: 'l1-net', to: 'l1-dns' },
-        { from: 'l1-dns', to: 'l1-app' },
+        { from: 'l1-net', to: 'l1-app' },
         { from: 'l1-app', to: 'l1-db' },
       ],
     },
@@ -254,7 +245,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       {
         id: 'l1-p99',
         label: 'Keep Responses Fast',
-        detail: 'Keep your slowest responses at or below 160ms from start to finish.',
+        detail: 'Aim for 99 in 100 responses within 160 milliseconds (p99).',
         evaluate: ({ telemetry }) => ({
           passed:
             telemetry.totalCompleted > 0 &&
@@ -276,23 +267,23 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Your map starts with a locked Global Internet entry at (1, 3) sending 55 reads/sec and 20 writes/sec (75 requests/sec total). One App Server (140 req/s) and one SQL Database (130 req/s) handle this easily.',
-      'Select App Server and SQL Database from the bottom Build Dock to place them on the grid, then press W (Wire) to connect nodes left-to-right.',
-      'Example layout: Global Internet (1, 3) -> DNS (3, 3) -> App Server (6, 3) -> SQL Database (9, 3). Total cost is about $32/hr.',
+      'The Internet is already on the grid. Place one App Server to its right, then a Database farther right. Skip DNS for now.',
+      'Choose Wire. Tap Internet, then App Server. Connect App Server to Database the same way. Check that both arrows point toward the Database.',
+      'Look for 75 of 75 requests handled each second: 55 reads and 20 writes. If traffic stays at zero, check the arrows and make sure the game is playing.',
     ],
     staffProbes: [
       {
         question:
-          'Why should you put your app code and your database on separate servers even when traffic is only 75 requests/sec and both could fit on one machine?',
+          'At 75 requests a second, why might you keep the app and database on one machine? When would you split them?',
         staffAnswer:
-          'Think of your app server as a replaceable waiter and your database as the kitchen vault—they grow and fail in completely different ways. App servers do not keep permanent user records, so you can restart, redeploy, or multiply them all day long. Databases hold irreplaceable data on disk and depend heavily on memory and fast storage, so separating them lets you upgrade disk speed, tighten security, and later add load balancers or database copies without rewriting your app.',
+          'One machine is cheaper and simpler, but one crash stops both jobs. If app traffic grows, separate the database so several app servers can share the same records. That adds a network trip and another machine to manage.',
         ddiaTag: 'DDIA Ch. 1 · Clean Separation & Maintainability',
       },
       {
         question:
           'How does a SQL database find records so quickly while also protecting those 20 writes/sec if the power suddenly cuts out?',
         staffAnswer:
-          'A SQL database stores data like an organized multi-level book index (called a B-Tree) and jots every change into a crash-proof diary before editing the main file. Because a B-Tree groups data into tidy 4–16 KB disk pages, looking up any record takes just 3–4 jumps even across hundreds of millions of rows. Before changing a page in place, the database first appends the update to a sequential write-ahead log on disk, so if power fails mid-write, it replays the log on restart without corrupting data.',
+          'A B-tree index works like a book index: it points to the right records without reading every row. With durable commits, a database can save changes in a write-ahead log before confirming success. After a crash it can replay the log. A lost disk still calls for a separate copy or backup.',
         ddiaTag: 'DDIA Ch. 3 · B-Trees & Crash-Safe Logging',
       },
     ],

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Info,
   X,
@@ -15,7 +16,6 @@ import {
 } from './data/componentGuides';
 import { NODE_CATALOG } from './data/nodeCatalog';
 import {
-  applyBlueprintToState,
   createCityNode,
   createInitialSimulationState,
   getNodeHourlyCost,
@@ -23,7 +23,17 @@ import {
   stepSimulation,
   triggerChaosEvent,
 } from './engine/simulation';
+import {
+  clearMissionDesign,
+  createRestoredSimulationState,
+  hasAnySavedDesign,
+  loadMobileLessonSeen,
+  saveMissionDesign,
+  saveMobileLessonSeen,
+  shouldStartLessonRailCollapsed,
+} from './engine/designPersistence';
 import { soundEngine } from './engine/sound';
+import { createWorkedExample } from './engine/workedExample';
 import { IsoCityCanvas } from './canvas/IsoCityCanvas';
 import { TelemetryBar } from './components/TelemetryBar';
 import { TriangleRadar } from './components/TriangleRadar';
@@ -233,8 +243,8 @@ export function App() {
   );
 
   // Core simulation state (mirrored in ref for glitch-free fixed-timestep RAF ticking)
-  const [simState, setSimState] = useState<SimulationState>(() =>
-    createInitialSimulationState(currentMission, cloudProvider, false)
+  const [simState, setSimState] = useState<SimulationState>(
+    () => createRestoredSimulationState(currentMission, cloudProvider).state
   );
   const simStateRef = useRef<SimulationState>(simState);
   const missionRef = useRef<MissionDefinition>(currentMission);
@@ -257,9 +267,12 @@ export function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showGhostBlueprint, setShowGhostBlueprint] = useState<boolean>(false);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? !window.matchMedia('(min-width: 1024px)').matches
-      : false
+    shouldStartLessonRailCollapsed({
+      isDesktopDock,
+      completedMissionCount: completedMissionIds.length,
+      hasSavedDesign: hasAnySavedDesign(ALL_MISSIONS),
+      mobileLessonSeen: loadMobileLessonSeen(),
+    })
   );
   const [showTriangleOverlay, setShowTriangleOverlay] = useState<boolean>(false);
   const [chaosOpen, setChaosOpen] = useState<boolean>(false);
@@ -300,8 +313,25 @@ export function App() {
     };
   }, []);
 
+  // Remember once a mobile learner has dismissed the initial lesson drawer
+  const wasMobileRailOpenRef = useRef<boolean>(!isDesktopDock && !railCollapsed);
+  useEffect(() => {
+    if (!isDesktopDock && !railCollapsed) {
+      wasMobileRailOpenRef.current = true;
+    } else if (!isDesktopDock && railCollapsed && wasMobileRailOpenRef.current) {
+      saveMobileLessonSeen(true);
+      wasMobileRailOpenRef.current = false;
+    }
+  }, [isDesktopDock, railCollapsed]);
+
   // Undo topology history stack (last 25 edits)
   const historyRef = useRef<TopologySnapshot[]>([]);
+  const practiceRef = useRef<{
+    state: SimulationState;
+    history: TopologySnapshot[];
+    ghost: boolean;
+  } | null>(null);
+  const [inSolution, setInSolution] = useState(false);
   const nodeCounterRef = useRef<number>(1);
   const toastCounterRef = useRef<number>(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -425,6 +455,19 @@ export function App() {
     []
   );
 
+  // Persist static design edits only (never called on simulation ticks or transient chaos/repairs)
+  const commitDesignState = useCallback(
+    (updater: (prev: SimulationState) => SimulationState): SimulationState => {
+      const prev = simStateRef.current;
+      const next = commitSimState(updater);
+      if (next !== prev && !practiceRef.current) {
+        saveMissionDesign(missionRef.current, next);
+      }
+      return next;
+    },
+    [commitSimState]
+  );
+
   const pushUndoSnapshot = useCallback((state: SimulationState) => {
     const snapshot = cloneTopology(state.nodes, state.edges);
     historyRef.current.push(snapshot);
@@ -528,7 +571,7 @@ export function App() {
       seenChaosIdsRef.current = nextChaosIds;
 
       // Celebrate first-time completion on this run
-      if (!current.missionComplete && working.missionComplete) {
+      if (!practiceRef.current && !current.missionComplete && working.missionComplete) {
         soundEngine.playMissionComplete();
         setCompletedMissionIds((prevIds) =>
           prevIds.includes(activeMission.id)
@@ -555,25 +598,37 @@ export function App() {
   const handleSelectMission = useCallback(
     (missionId: string) => {
       const nextMission = getMissionById(missionId);
+      practiceRef.current = null;
+      setInSolution(false);
+      setShowTriangleOverlay(false);
       missionRef.current = nextMission;
       setCurrentMissionId(nextMission.id);
       historyRef.current = [];
       setSelectedNodeId(null);
       setTool({ mode: 'select' });
       setShowGhostBlueprint(false);
-      setChaosOpen(false);
+      setChaosOpen(nextMission.act === 'sandbox');
+      setRailCollapsed(!isDesktopDock && nextMission.act === 'sandbox');
       setCampaignOpen(false);
       setDebriefOpen(false);
       dismissCapAlert();
 
-      const fresh = createInitialSimulationState(nextMission, cloudProvider, false);
-      syncSeenTrackers(fresh);
-      simStateRef.current = fresh;
-      setSimState(fresh);
+      const { state: nextState, restored } = createRestoredSimulationState(
+        nextMission,
+        cloudProvider
+      );
+      syncSeenTrackers(nextState);
+      simStateRef.current = nextState;
+      setSimState(nextState);
 
-      showToast(`Lesson Loaded: ${nextMission.code} · ${nextMission.title}`, 'info');
+      showToast(
+        restored
+          ? `Restored Design: ${nextMission.code} · ${nextMission.title}`
+          : `Lesson Loaded: ${nextMission.code} · ${nextMission.title}`,
+        'info'
+      );
     },
-    [cloudProvider, dismissCapAlert, showToast, syncSeenTrackers]
+    [cloudProvider, dismissCapAlert, isDesktopDock, showToast, syncSeenTrackers]
   );
 
   const currentMissionIndex = useMemo(
@@ -696,7 +751,7 @@ export function App() {
         gridY,
       });
 
-      const updatedState = commitSimState((cur) => {
+      const updatedState = commitDesignState((cur) => {
         const nextNodes = [...cur.nodes, created];
         return {
           ...cur,
@@ -744,7 +799,7 @@ export function App() {
         const hasSql = updatedState.nodes.some((n) => n.kind === 'sql_db');
         if (hasApp && hasSql) {
           showToast(
-            'Nice! Click Wire (W) below to connect Internet → App Server → Database',
+            'Nice! Choose Wire below to connect Internet → App Server → Database',
             'info'
           );
         }
@@ -753,7 +808,7 @@ export function App() {
     },
     [
       canDualRightPanels,
-      commitSimState,
+      commitDesignState,
       dismissCapAlert,
       isDesktopDock,
       pushUndoSnapshot,
@@ -798,7 +853,7 @@ export function App() {
         activePackets: 0,
       };
 
-      commitSimState((cur) => ({
+      commitDesignState((cur) => ({
         ...cur,
         edges: [...cur.edges, newEdge],
       }));
@@ -811,7 +866,7 @@ export function App() {
 
       soundEngine.playConnect();
     },
-    [commitSimState, pushUndoSnapshot, showToast]
+    [commitDesignState, pushUndoSnapshot, showToast]
   );
 
   const handleDeleteNode = useCallback(
@@ -833,7 +888,7 @@ export function App() {
           .map((e) => e.id)
       );
 
-      commitSimState((cur) => {
+      commitDesignState((cur) => {
         const nextNodes = cur.nodes.filter((n) => n.id !== nodeId);
         const nextEdges = cur.edges.filter(
           (e) => e.from !== nodeId && e.to !== nodeId
@@ -863,7 +918,7 @@ export function App() {
       );
       soundEngine.playDelete();
     },
-    [commitSimState, pushUndoSnapshot, showToast]
+    [commitDesignState, pushUndoSnapshot, showToast]
   );
 
   const handleDeleteEdge = useCallback(
@@ -875,7 +930,7 @@ export function App() {
 
       pushUndoSnapshot(prev);
 
-      commitSimState((cur) => ({
+      commitDesignState((cur) => ({
         ...cur,
         edges: cur.edges.filter((e) => e.id !== edgeId),
         packets: cur.packets.filter((p) => p.edgeId !== edgeId),
@@ -883,7 +938,7 @@ export function App() {
 
       soundEngine.playDelete();
     },
-    [commitSimState, pushUndoSnapshot]
+    [commitDesignState, pushUndoSnapshot]
   );
 
   const handleUpgradeNode = useCallback(
@@ -896,7 +951,7 @@ export function App() {
       pushUndoSnapshot(prev);
 
       const nextTier: 1 | 2 | 3 = target.tier === 1 ? 2 : 3;
-      commitSimState((cur) => {
+      commitDesignState((cur) => {
         const nextNodes = cur.nodes.map((n) =>
           n.id === nodeId
             ? {
@@ -920,7 +975,7 @@ export function App() {
       soundEngine.playPlace();
       showToast(`Upgraded ${meta.serviceName} to Level ${nextTier}`, 'success');
     },
-    [commitSimState, pushUndoSnapshot, showToast]
+    [commitDesignState, pushUndoSnapshot, showToast]
   );
 
   const handleUpdateNodeConfig = useCallback(
@@ -930,7 +985,7 @@ export function App() {
 
       pushUndoSnapshot(prev);
 
-      commitSimState((cur) => {
+      commitDesignState((cur) => {
         const nextNodes = cur.nodes.map((n) =>
           n.id === nodeId
             ? {
@@ -955,7 +1010,7 @@ export function App() {
 
       soundEngine.playPlace();
     },
-    [commitSimState, pushUndoSnapshot]
+    [commitDesignState, pushUndoSnapshot]
   );
 
   const handleRepairNode = useCallback(
@@ -1000,42 +1055,46 @@ export function App() {
 
   const handleUpdateSandboxTraffic = useCallback(
     (mix: TrafficMix) => {
-      commitSimState((cur) => ({
+      commitDesignState((cur) => ({
         ...cur,
         sandboxTraffic: { ...mix },
       }));
     },
-    [commitSimState]
+    [commitDesignState]
   );
 
-  const handleApplyBlueprint = useCallback(() => {
-    const activeMission = missionRef.current;
-    pushUndoSnapshot(simStateRef.current);
-
-    const updated = commitSimState((cur) => ({
-      ...applyBlueprintToState(cur, activeMission.referenceBlueprint),
-      running: true,
-    }));
-    syncSeenTrackers(updated);
-
+  const handleToggleSolution = useCallback(() => {
+    const practice = practiceRef.current;
+    const current = simStateRef.current;
+    if (!practice) {
+      practiceRef.current = { state: current, history: historyRef.current, ghost: showGhostBlueprint };
+    } else {
+      practiceRef.current = null;
+    }
+    historyRef.current = practice?.history ?? [];
+    const next = practice?.state ?? createWorkedExample(missionRef.current, current.cloudProvider);
+    syncSeenTrackers(next);
+    commitSimState(() => next);
+    setInSolution(!practice);
+    setRailCollapsed(false);
+    setShowGhostBlueprint(practice?.ghost ?? false);
+    setShowTriangleOverlay(false);
     setSelectedNodeId(null);
     setChaosOpen(false);
     setTool({ mode: 'select' });
-    setShowGhostBlueprint(false);
-    soundEngine.playConnect();
-    showToast(`Sample Solution Loaded (${activeMission.code})`, 'success');
-  }, [commitSimState, pushUndoSnapshot, showToast, syncSeenTrackers]);
+    dismissToast();
+    dismissCapAlert();
+  }, [commitSimState, dismissCapAlert, dismissToast, showGhostBlueprint, syncSeenTrackers]);
 
   const handleResetMission = useCallback(() => {
     const activeMission = missionRef.current;
     const prev = simStateRef.current;
     pushUndoSnapshot(prev);
+    if (!practiceRef.current) clearMissionDesign(activeMission.id);
 
-    const fresh = createInitialSimulationState(
-      activeMission,
-      prev.cloudProvider,
-      false
-    );
+    const fresh = practiceRef.current
+      ? createWorkedExample(activeMission, prev.cloudProvider)
+      : createInitialSimulationState(activeMission, prev.cloudProvider);
     const preserved: SimulationState = {
       ...fresh,
       running: true,
@@ -1062,7 +1121,7 @@ export function App() {
     const restoredEdgeIds = new Set(snapshot.edges.map((e) => e.id));
     const restoredNodeIds = new Set(snapshot.nodes.map((n) => n.id));
 
-    commitSimState((cur) => ({
+    commitDesignState((cur) => ({
       ...cur,
       nodes: snapshot.nodes,
       edges: snapshot.edges,
@@ -1086,7 +1145,7 @@ export function App() {
 
     soundEngine.playDelete();
     showToast('Undid last change', 'info');
-  }, [commitSimState, showToast]);
+  }, [commitDesignState, showToast]);
 
   const handleToggleGhostBlueprint = useCallback(() => {
     setShowGhostBlueprint((prev) => !prev);
@@ -1185,6 +1244,9 @@ export function App() {
     const handleKeyDown = (event: KeyboardEvent) => {
       const key = event.key;
       const lower = key.toLowerCase();
+      if (document.querySelector('header :popover-open')) return;
+      if (event.target instanceof Element && event.target.closest('button, summary, a') &&
+          (key === 'Enter' || key === ' ')) return;
 
       // Escape works even when a modal or control is focused; capture phase prevents double-closing
       if (key === 'Escape') {
@@ -1277,7 +1339,7 @@ export function App() {
         return;
       }
 
-      if (key === 'Enter' && simStateRef.current.missionComplete && hasNextMission) {
+      if (key === 'Enter' && !practiceRef.current && simStateRef.current.missionComplete && hasNextMission) {
         event.preventDefault();
         handleNextMission();
         return;
@@ -1357,11 +1419,6 @@ export function App() {
     [currentMission, simState]
   );
 
-  const completedStepsCount = useMemo(
-    () => guidedSteps.filter((step) => step.passed).length,
-    [guidedSteps]
-  );
-
   const activeGuidedStep = useMemo(() => {
     if (simState.missionComplete) {
       return null;
@@ -1389,8 +1446,6 @@ export function App() {
     return activeKindCount > 2;
   }, [activeTraffic, currentMission.act, currentMission.order]);
 
-  const isCurrentMissionCleared = completedMissionIds.includes(currentMission.id);
-
   const toastToneStyle = (() => {
     if (!toast) return '';
     switch (toast.tone) {
@@ -1410,16 +1465,17 @@ export function App() {
     <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-void text-ink">
       {/* Top Telemetry Bar */}
       <TelemetryBar
+        inSolution={inSolution}
+        onToggleSolution={handleToggleSolution}
+        onUndo={handleUndo}
+        canUndo={historyRef.current.length > 0}
         mission={currentMission}
         state={simState}
         soundEnabled={soundEnabled}
         theme={theme}
         showTriangleOverlay={showTriangleOverlay}
         isSyllabusOpen={campaignOpen}
-        isCleared={isCurrentMissionCleared}
         isLessonRailOpen={!railCollapsed}
-        completedStepsCount={completedStepsCount}
-        totalStepsCount={guidedSteps.length}
         onToggleLessonRail={handleToggleLessonRail}
         onToggleTriangleOverlay={handleToggleTriangleOverlay}
         onChangeCloud={handleChangeCloud}
@@ -1432,14 +1488,61 @@ export function App() {
         onToggleChaos={handleToggleChaos}
       />
 
+      {/* Mobile / Tablet Lesson & Help Entry Strip (discoverable when overlay drawer is closed) */}
+      {!isDesktopDock && railCollapsed && (
+        <div
+          role="region"
+          aria-label="Lesson guide and help"
+          className="lg:hidden shrink-0 border-b border-line bg-panel py-1.5 pl-[calc(0.625rem+env(safe-area-inset-left,0px))] pr-[calc(0.625rem+env(safe-area-inset-right,0px))] flex items-center justify-between gap-2"
+        >
+          <button
+            type="button"
+            onClick={handleToggleLessonRail}
+            title={
+              activeGuidedStep
+                ? `Next step: ${activeGuidedStep.title}`
+                : currentMission.title
+            }
+            aria-label={`Open lesson guide: ${currentMission.title}`}
+            className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer group min-h-[32px]"
+          >
+            <span className="shrink-0 inline-flex h-5 items-center rounded-[2px] border border-line bg-card px-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.06em] text-volt-ink">
+              {currentMission.code}
+            </span>
+            <span className="min-w-0 truncate text-[12px] font-medium text-ink transition-colors group-hover:text-volt-ink">
+              {inSolution ? 'Solution · Temporary build' : activeGuidedStep
+                ? activeGuidedStep.title
+                : simState.missionComplete
+                  ? `${currentMission.title} · Complete`
+                  : currentMission.title}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleLessonRail}
+            aria-label="Open lesson guide and help"
+            className="shrink-0 inline-flex min-h-[34px] items-center gap-1.5 rounded-[2px] border border-volt-ink/70 bg-card px-2.5 py-1 font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.06em] text-volt-ink transition-colors hover:border-line-strong/40 hover:bg-volt hover:text-volt-on cursor-pointer whitespace-nowrap"
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{inSolution ? 'Why it works' : 'Lesson'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Main Workspace Body */}
       <div className="flex-1 flex relative overflow-hidden min-h-0">
         {/* Left Pedagogical Learning Rail */}
         <LearningRail
+          key={currentMission.id}
+          inSolution={inSolution}
+          steps={guidedSteps}
+          onToggleRunning={handleToggleRunning}
           mission={currentMission}
           state={simState}
           lessonNumber={currentMissionIndex + 1}
-          totalLessons={ALL_MISSIONS.length}
+          totalLessons={ALL_MISSIONS.filter(mission => mission.act !== 'sandbox').length}
+          onOpenScaleLab={() => { if (!chaosOpen) handleToggleChaos(); }}
           nextMissionTitle={nextMission?.title}
           completedMissionIds={completedMissionIds}
           showGhostBlueprint={showGhostBlueprint}
@@ -1447,7 +1550,7 @@ export function App() {
           isOverlayMode={!isDesktopDock}
           onToggleCollapse={handleToggleLessonRail}
           onToggleGhostBlueprint={handleToggleGhostBlueprint}
-          onApplyBlueprint={handleApplyBlueprint}
+          onToggleSolution={handleToggleSolution}
           onResetMission={handleResetMission}
           onPrevMission={handlePrevMission}
           hasPrevMission={hasPrevMission}
@@ -1461,8 +1564,9 @@ export function App() {
         />
 
         {/* Primary 2D Orthogonal Canvas & Floating HUD Layer */}
-        <main className="flex-1 relative overflow-hidden min-w-0">
+        <main inert={!isDesktopDock && !railCollapsed} className="flex-1 relative overflow-hidden min-w-0">
           <IsoCityCanvas
+            key={`${currentMission.id}-${inSolution}`}
             state={simState}
             mission={currentMission}
             tool={tool}
@@ -1537,7 +1641,7 @@ export function App() {
           )}
 
           {/* Non-blocking Floating Completion Payoff Bar (above BuildDock + safe area) */}
-          {simState.missionComplete && !capAlert && (
+          {!inSolution && railCollapsed && simState.missionComplete && !capAlert && (
             <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-30 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(560px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
@@ -1579,7 +1683,7 @@ export function App() {
           )}
 
           {/* Calm Transient Toast (above BuildDock + safe area, hidden when completion bar is up) */}
-          {toast && !capAlert && !simState.missionComplete && (
+          {toast && !capAlert && (inSolution || !simState.missionComplete) && (
             <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(540px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
@@ -1650,14 +1754,16 @@ export function App() {
           )}
 
           {/* Floating GameDay Chaos & Traffic Deck */}
-          {chaosOpen && (
-            <ChaosDeck
-              mission={currentMission}
-              state={simState}
-              onTriggerChaos={handleTriggerChaos}
-              onUpdateSandboxTraffic={handleUpdateSandboxTraffic}
-              onClose={() => setChaosOpen(false)}
-            />
+          {(chaosOpen || currentMission.act === 'sandbox') && (
+            <div hidden={!chaosOpen} key={`${currentMission.id}-${inSolution}`}>
+              <ChaosDeck
+                mission={currentMission}
+                state={simState}
+                onTriggerChaos={handleTriggerChaos}
+                onUpdateSandboxTraffic={handleUpdateSandboxTraffic}
+                onClose={() => setChaosOpen(false)}
+              />
+            </div>
           )}
 
           {/* Floating Bottom Build Dock */}

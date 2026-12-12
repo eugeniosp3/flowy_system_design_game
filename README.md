@@ -1,14 +1,29 @@
-# FLOWY (STRATA) — System Design City Builder
+# System Design
 
-> A Factorio-inspired, ARC Raiders–styled interactive system design game to prepare from Beginner to Staff-level engineering interviews.
+Learn system design by building a city, watching requests travel through it and fixing what breaks. The lessons are free and run in your browser. No account or cloud credentials needed. Your builds and progress stay in this browser.
 
-![Flowy Live Gameplay Demo](docs/media/flowy-demo.gif)
+**Run it locally:** Download the ZIP from GitHub and unzip it, or clone the repository. With Node.js and npm installed, open a terminal in the project folder and run:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173` in your browser.
+
+## Start a lesson
+
+Pick any lesson from **Lessons**. Follow one step at a time, or choose **Show solution** immediately. The example runs in a separate, editable city. Read **Why it works**, change a connection, then choose **Try it yourself** to resume your own build. Example edits are temporary and never count toward course completion. On phones, **Explore the city** switches from the explanation to the map.
+
+Start with **Your First Web App**. Place an app server and a database, wire them to the Internet, and watch 75 requests a second move through your design. Use the **Traffic** info button to learn what the numbers mean.
+
+Practice nine building blocks, then tackle five product challenges. Finish with **Sandbox → Stress Test**: turn one million daily users into a peak workload, try a failure and explain your trade-offs. The game models decisions, not real cloud capacity or prices. See the [learning review and graduation exercise](docs/learning-review.md).
+
+![System Design gameplay](docs/media/flowy-demo.gif)
 
 **[Watch Full HD Demo Video (MP4)](docs/media/flowy-linkedin-hd.mp4)**
 
 ---
-
-**FLOWY (STRATA)** turns distributed-systems theory into a live, tactile topology on a top-down 2D orthogonal X/Y industrial blueprint grid. Styled with matte composite plating and crisp retro-industrial telemetry instead of static whiteboard boxes, it lets you wire live traffic graphs, spot congestion instantly via Green/Yellow/Red bottleneck conveyor arrows, watch packets and multi-crate freight payloads flow across conduits, survive injected production faults, and tune consistency, latency, and cost in real time.
 
 Grounded in:
 - ***Designing Data-Intensive Applications*** (Martin Kleppmann) — reliability, scalability, maintainability, replication, partitioning, storage engines, and stream processing.
@@ -96,17 +111,9 @@ Switching providers dynamically remaps service names, hourly cost multipliers, l
 
 ---
 
-## Quick Start
-
-**Prerequisites:** Node.js 18+ and npm.
+## Tests and builds
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Start the local dev server (http://localhost:5173)
-npm run dev
-
 # 3. Run the test suite (Vitest)
 npm test
 

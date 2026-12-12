@@ -28,7 +28,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { CLOUD_PROVIDER_LIST, getNodeDisplayMeta } from '../data/cloudProviders';
+import { getInterviewPracticeForMission } from '../data/interviewPractice';
 import { NODE_CATALOG } from '../data/nodeCatalog';
+import { InterviewPracticeCard } from './InterviewPracticeCard';
 import type {
   CityNode,
   CloudProviderId,
@@ -435,8 +437,19 @@ export function InterviewDebriefModal({
 }: InterviewDebriefModalProps) {
   const [copied, setCopied] = useState<boolean>(false);
   const [expandedKind, setExpandedKind] = useState<NodeKind | null>(null);
-  const [openProbeIdx, setOpenProbeIdx] = useState<number | null>(0);
+  const [openProbeIdx, setOpenProbeIdx] = useState<number | null>(null);
+  const [practiceNote, setPracticeNote] = useState<string>('');
   const copyTimerRef = useRef<number | null>(null);
+
+  const practiceDrill = useMemo(
+    () => getInterviewPracticeForMission(mission.id),
+    [mission.id],
+  );
+
+  useEffect(() => {
+    setOpenProbeIdx(null);
+    setPracticeNote('');
+  }, [mission.id]);
 
   const { telemetry } = state;
   const activeMix: TrafficMix =
@@ -977,6 +990,25 @@ export function InterviewDebriefModal({
       `- **Active Cloud Trade-off (${activeCloudProfile.name})**: ${activeCloudProfile.caveat}`,
     );
 
+    if (practiceDrill) {
+      lines.push(
+        '',
+        `### Think-Before-Reveal Drill (${practiceDrill.focusLabel})`,
+        '',
+        `- **Product Action**: ${practiceDrill.productAction}`,
+        `- **Prompt**: ${practiceDrill.prompt}`,
+      );
+      const trimmedNote = practiceNote.trim();
+      if (trimmedNote.length > 0) {
+        lines.push(`- **Your Stance**: ${trimmedNote}`);
+      }
+      lines.push(
+        `- **Concrete Spec**: \`${practiceDrill.concreteSpec}\``,
+        `- **Worked Answer**: ${practiceDrill.workedAnswer}`,
+        `- **Key Trade-Off**: ${practiceDrill.tradeoff}`,
+      );
+    }
+
     if (mission.staffProbes.length > 0) {
       lines.push('', '### Practice Follow-Up Questions', '');
       for (const probe of mission.staffProbes) {
@@ -1000,6 +1032,8 @@ export function InterviewDebriefModal({
     cloudSummaries,
     groupedBuildings,
     comparisonClouds,
+    practiceDrill,
+    practiceNote,
   ]);
 
   const handleCopyBrief = useCallback(async () => {
@@ -1713,7 +1747,136 @@ export function InterviewDebriefModal({
             </section>
           </div>
 
-          {/* 3. CLOUD PLATFORM & COST COMPARISON TABLE */}
+          {/* 3. KEY FINDINGS & INTERVIEW PRACTICE */}
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
+            {/* Key Findings & Cloud Trade-Off */}
+            <section className="rounded-[2px] border border-line bg-card p-3.5 sm:p-5 lg:col-span-5">
+              <div className="flex items-center gap-2 pb-3.5 border-b border-line">
+                <Sparkles className="h-4 w-4 text-volt-ink" />
+                <h3 className="font-display text-base font-bold uppercase tracking-[-0.01em] text-ink">
+                  Key Findings
+                </h3>
+              </div>
+
+              <div className="mt-3.5 space-y-2">
+                {architectureHighlights.map((item, idx) => (
+                  <div
+                    key={`${item.tone}-${idx}`}
+                    className={`flex items-start gap-2 rounded-[2px] border border-l-[2px] px-3 py-2.5 text-xs leading-snug ${
+                      item.tone === 'good'
+                        ? 'border-line border-l-ok bg-panel text-ink'
+                        : 'border-line border-l-warn bg-panel text-ink'
+                    }`}
+                  >
+                    {item.tone === 'good' ? (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
+                    )}
+                    <span>{item.text}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Active Cloud Caveat + DDIA Rule */}
+              <div className="mt-3.5 space-y-2.5 border-t border-line pt-3.5 text-[11.5px]">
+                <div className="rounded-[2px] border border-line bg-panel p-3">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-orange">
+                    <Server className="h-3 w-3" />
+                    <span>{activeCloudProfile.name} Watch-Out</span>
+                  </div>
+                  <p className="mt-1 leading-relaxed text-ink-secondary">
+                    {activeCloudProfile.caveat}
+                  </p>
+                </div>
+
+                <div className="rounded-[2px] border border-line border-l-[2px] border-l-volt-ink bg-panel p-3">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-volt-ink">
+                    <BookOpen className="h-3 w-3" />
+                    <span>{mission.ddiaReference}</span>
+                  </div>
+                  <p className="mt-1 leading-relaxed text-ink">
+                    {mission.interviewRule}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Mission-Specific Think-Before-Reveal Drill + Follow-Up Questions */}
+            <div className="flex flex-col gap-4 sm:gap-5 lg:col-span-7">
+              {practiceDrill && (
+                <InterviewPracticeCard
+                  drill={practiceDrill}
+                  onNoteChange={setPracticeNote}
+                />
+              )}
+
+              {/* Practice Follow-Up Questions */}
+              <section className="rounded-[2px] border border-line bg-card p-3.5 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-line">
+                  <div className="flex items-center gap-2">
+                    <Database className="h-4 w-4 text-cyan" />
+                    <h3 className="font-display text-base font-bold uppercase tracking-[-0.01em] text-ink">
+                      Practice Follow-Up Questions
+                    </h3>
+                  </div>
+                  <span className="font-mono-tech text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                    {mission.staffProbes.length} question{mission.staffProbes.length === 1 ? '' : 's'} · tap to reveal
+                  </span>
+                </div>
+
+                {mission.staffProbes.length === 0 ? (
+                  <p className="mt-3.5 text-xs text-ink-secondary">
+                    Use Copy Summary above to export your live Sandbox design and scale estimates.
+                  </p>
+                ) : (
+                  <div className="mt-3.5 space-y-2.5">
+                    {mission.staffProbes.map((probe, idx) => {
+                      const isOpen = openProbeIdx === idx;
+                      return (
+                        <div
+                          key={`${probe.ddiaTag}-${idx}`}
+                          className="overflow-hidden rounded-[2px] border border-line bg-panel"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setOpenProbeIdx(isOpen ? null : idx)}
+                            aria-expanded={isOpen}
+                            className="flex w-full items-start justify-between gap-3 px-3.5 py-3 sm:px-4 text-left transition-colors hover:bg-hover cursor-pointer"
+                          >
+                            <div className="space-y-1.5 min-w-0">
+                              <span className="inline-block rounded-[2px] border border-line bg-card px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.1em] text-volt-ink">
+                                {probe.ddiaTag}
+                              </span>
+                              <div className="text-xs sm:text-[13px] font-semibold text-ink leading-snug">
+                                {probe.question}
+                              </div>
+                            </div>
+                            {isOpen ? (
+                              <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-volt-ink" />
+                            ) : (
+                              <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-ink-muted" />
+                            )}
+                          </button>
+
+                          {isOpen && (
+                            <div className="border-t border-line bg-bar px-4 py-3 text-xs leading-relaxed text-ink-secondary">
+                              <span className="mr-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em] text-ok">
+                                Sample Answer:
+                              </span>
+                              {probe.staffAnswer}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+
+          {/* 4. CLOUD PLATFORM & COST COMPARISON TABLE */}
           <section
             aria-labelledby="multi-cloud-heading"
             className="rounded-[2px] border border-line bg-card p-3.5 sm:p-5"
@@ -2239,125 +2402,6 @@ export function InterviewDebriefModal({
               )}
             </div>
           </section>
-
-          {/* 4. KEY FINDINGS & PRACTICE FOLLOW-UP QUESTIONS */}
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
-            {/* Key Findings & Cloud Trade-Off */}
-            <section className="rounded-[2px] border border-line bg-card p-3.5 sm:p-5 lg:col-span-5">
-              <div className="flex items-center gap-2 pb-3.5 border-b border-line">
-                <Sparkles className="h-4 w-4 text-volt-ink" />
-                <h3 className="font-display text-base font-bold uppercase tracking-[-0.01em] text-ink">
-                  Key Findings
-                </h3>
-              </div>
-
-              <div className="mt-3.5 space-y-2">
-                {architectureHighlights.map((item, idx) => (
-                  <div
-                    key={`${item.tone}-${idx}`}
-                    className={`flex items-start gap-2 rounded-[2px] border border-l-[2px] px-3 py-2.5 text-xs leading-snug ${
-                      item.tone === 'good'
-                        ? 'border-line border-l-ok bg-panel text-ink'
-                        : 'border-line border-l-warn bg-panel text-ink'
-                    }`}
-                  >
-                    {item.tone === 'good' ? (
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ok" />
-                    ) : (
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
-                    )}
-                    <span>{item.text}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Active Cloud Caveat + DDIA Rule */}
-              <div className="mt-3.5 space-y-2.5 border-t border-line pt-3.5 text-[11.5px]">
-                <div className="rounded-[2px] border border-line bg-panel p-3">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-orange">
-                    <Server className="h-3 w-3" />
-                    <span>{activeCloudProfile.name} Watch-Out</span>
-                  </div>
-                  <p className="mt-1 leading-relaxed text-ink-secondary">
-                    {activeCloudProfile.caveat}
-                  </p>
-                </div>
-
-                <div className="rounded-[2px] border border-line border-l-[2px] border-l-volt-ink bg-panel p-3">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.12em] text-volt-ink">
-                    <BookOpen className="h-3 w-3" />
-                    <span>{mission.ddiaReference}</span>
-                  </div>
-                  <p className="mt-1 leading-relaxed text-ink">
-                    {mission.interviewRule}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* Practice Follow-Up Questions */}
-            <section className="rounded-[2px] border border-line bg-card p-3.5 sm:p-5 lg:col-span-7">
-              <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-line">
-                <div className="flex items-center gap-2">
-                  <Database className="h-4 w-4 text-cyan" />
-                  <h3 className="font-display text-base font-bold uppercase tracking-[-0.01em] text-ink">
-                    Practice Follow-Up Questions
-                  </h3>
-                </div>
-                <span className="font-mono-tech text-[10px] uppercase tracking-[0.1em] text-ink-muted">
-                  {mission.staffProbes.length} question{mission.staffProbes.length === 1 ? '' : 's'}
-                </span>
-              </div>
-
-              {mission.staffProbes.length === 0 ? (
-                <p className="mt-3.5 text-xs text-ink-secondary">
-                  Use Copy Summary above to export your live Sandbox design and scale estimates.
-                </p>
-              ) : (
-                <div className="mt-3.5 space-y-2.5">
-                  {mission.staffProbes.map((probe, idx) => {
-                    const isOpen = openProbeIdx === idx;
-                    return (
-                      <div
-                        key={`${probe.ddiaTag}-${idx}`}
-                        className="overflow-hidden rounded-[2px] border border-line bg-panel"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setOpenProbeIdx(isOpen ? null : idx)}
-                          aria-expanded={isOpen}
-                          className="flex w-full items-start justify-between gap-3 px-3.5 py-3 sm:px-4 text-left transition-colors hover:bg-hover cursor-pointer"
-                        >
-                          <div className="space-y-1.5 min-w-0">
-                            <span className="inline-block rounded-[2px] border border-line bg-card px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.1em] text-volt-ink">
-                              {probe.ddiaTag}
-                            </span>
-                            <div className="text-xs sm:text-[13px] font-semibold text-ink leading-snug">
-                              {probe.question}
-                            </div>
-                          </div>
-                          {isOpen ? (
-                            <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-volt-ink" />
-                          ) : (
-                            <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-ink-muted" />
-                          )}
-                        </button>
-
-                        {isOpen && (
-                          <div className="border-t border-line bg-bar px-4 py-3 text-xs leading-relaxed text-ink-secondary">
-                            <span className="mr-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em] text-ok">
-                              Sample Answer:
-                            </span>
-                            {probe.staffAnswer}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
           </div>
         </div>
 

@@ -56,9 +56,9 @@
   --t-ink-body: #C8D0DF;
   --t-ink-secondary: #9BA3B4;
   --t-ink-muted: #5E6678;
-  --t-volt: #D8FF00;
-  --t-volt-hover: #E5FF4D;
-  --t-volt-ink: #D8FF00;
+  --t-volt: #80E4CA;
+  --t-volt-hover: #A6F2DF;
+  --t-volt-ink: #80E4CA;
   --t-volt-on: #090A0D;
   --t-ok: #22E584;
   --t-ok-surface: #121D19;
@@ -88,9 +88,9 @@
   --t-ink-body: #334155;
   --t-ink-secondary: #475569;
   --t-ink-muted: #64748B;
-  --t-volt: #D8FF00;
-  --t-volt-hover: #C8EE00;
-  --t-volt-ink: #6D28D9;
+  --t-volt: #90E7CF;
+  --t-volt-hover: #72D7BC;
+  --t-volt-ink: #076553;
   --t-volt-on: #0F172A;
   --t-ok: #047857;
   --t-ok-surface: #ECFDF5;
@@ -152,6 +152,95 @@
 
 .font-display {
   font-family: var(--font-display);
+}
+
+@layer components {
+  .workspace-header button, .lesson button, .lesson summary {
+    cursor: pointer;
+  }
+  .workspace-header button:disabled, .lesson button:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+  :is(.workspace-header, .lesson) :is(button, summary, select):focus-visible {
+    outline: 2px solid var(--t-volt-ink);
+    outline-offset: -2px;
+  }
+  .workspace-header button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    min-width: 36px;
+    justify-content: center;
+    padding: 0 10px;
+    border-radius: 9px;
+    color: var(--t-ink-secondary);
+  }
+  .workspace-header button:enabled:hover {
+    background: var(--t-hover);
+    color: var(--t-ink);
+  }
+  .workspace-header b { color: var(--t-ink); }
+  .workspace-header .solution-switch {
+    color: var(--t-volt-ink);
+    border: 1px solid currentColor;
+    padding: 0 14px;
+  }
+  .workspace-header [popover] {
+    position: fixed;
+    width: min(340px, 94vw);
+    max-height: calc(100dvh - 7rem);
+    padding: 18px;
+    font-weight: 400;
+    color: var(--t-ink-body);
+    background: var(--t-panel);
+    border: 1px solid var(--t-line);
+    border-radius: 14px;
+    box-shadow: var(--t-shadow-panel);
+  }
+  .workspace-header [popover] button {
+    justify-content: start;
+    width: 100%;
+    color: var(--t-ink);
+  }
+  .workspace-header select {
+    background: var(--t-card);
+    padding: 8px;
+    border-radius: 8px;
+  }
+  .lesson-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px;
+    border-radius: 9px;
+    font-weight: 600;
+    color: var(--t-volt-on);
+    background: var(--t-volt);
+  }
+  .lesson-action:hover { background: var(--t-volt-hover); }
+  .lesson details { border-top: 1px solid var(--t-line); }
+  .lesson details[open] { padding-bottom: 12px; }
+  .lesson summary {
+    padding: 12px 0;
+    font-weight: 600;
+    color: var(--t-ink);
+  }
+  .lesson summary::marker { color: var(--t-ink-secondary); }
+  @media (max-width: 639px) {
+    .workspace-header button { padding: 0 4px; font-size: 13px; }
+    .workspace-header .solution-switch { padding: 0 7px; }
+    .workspace-header [popovertarget="metric-help"] { min-height: 32px; gap: 10px; font-size: 12px; }
+  }
+  @media (max-width: 355px) {
+    .workspace-header button { min-width: 32px; font-size: 12px; }
+    .workspace-header button:first-of-type svg { display: none; }
+    .workspace-header [popovertarget="metric-help"] { gap: 6px; font-size: 11px; }
+  }
 }
 
 .font-mono-tech {

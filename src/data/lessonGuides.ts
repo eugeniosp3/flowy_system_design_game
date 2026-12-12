@@ -5,37 +5,37 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
   // L1 — YOUR FIRST WEB APP
   // =========================================================================
   L1: {
-    guideHeadline: 'How Every App on the Internet Works',
+    guideHeadline: 'What happens when you open a post?',
     guideIntro:
-      'Whenever you tap an app on your phone or open a website on your laptop, your device sends a small message called a **request** across the Internet.',
+      'Your phone sends a **request**: “Show me this post.” Build the two parts that find it and send it back.',
     guidePoints: [
       {
-        lead: 'Request travels to your App Server',
+        lead: 'The App Server takes your order',
         details: [
-          'Think of a restaurant waiter sending your order to the kitchen',
-          'Runs your code, checks what you asked for, and prepares the answer',
+          'Like a waiter, it checks what you asked for and brings back the answer.',
+          'Skip **DNS Lookup** for now. It helps a phone find the address of a server.',
         ],
       },
       {
-        lead: 'App Server talks to your Database',
+        lead: 'The Database remembers the post',
         details: [
-          'Think of a permanent filing cabinet for accounts, posts, and orders',
-          'Kept separate so you can add more App Servers later without scrambling saved data',
+          'Opening a post is a **read**. Saving a new one is a **write**.',
+          'Several app servers can share the same records, like a team using one filing cabinet.',
         ],
       },
       {
-        lead: 'Watch 3 live numbers at the top',
+        lead: 'Read the 3 live numbers at the top',
         details: [
-          '**Traffic** — how many user requests arrive per second',
-          '**Speed** — how fast your slowest responses return (lower ms = snappier)',
-          '**Uptime** — % of requests answered without failing',
+          '**Traffic** shows requests handled out of requests arriving each second.',
+          '**Speed** shows how long 99 out of 100 requests take to finish. Lower is faster.',
+          '**Uptime** estimates how many requests succeed. Aim for at least 98 out of 100.',
         ],
       },
       {
-        lead: 'How to build on the grid',
+        lead: 'Place buildings and connect them',
         details: [
-          'Pick a building at the bottom, then click an empty square to place it',
-          'Switch to **Wire (W)** and click two buildings left-to-right to connect them',
+          'Pick a building in the bottom dock, then click an empty tile to place it',
+          'Choose **Wire** in the dock and click two buildings left-to-right to connect them',
         ],
       },
     ],
@@ -43,46 +43,46 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'App Server',
-        plainMeaning: 'Runs your app’s code, processes requests, and returns answers.',
+        plainMeaning: 'Runs your app code, processes requests, and prepares responses.',
+      },
+      {
+        term: 'DNS (Optional)',
+        plainMeaning: 'Cached internet phonebook turning a domain name into an IP address before requests connect.',
       },
       {
         term: 'Database',
-        plainMeaning: 'Permanent digital filing cabinet that keeps user data safe on disk.',
+        plainMeaning: 'Permanent disk storage that keeps user records safe across restarts.',
       },
       {
-        term: 'Stateless',
-        plainMeaning: 'Stores no permanent files locally, so any server copy can serve anyone.',
-      },
-      {
-        term: 'Uptime',
-        plainMeaning: 'Percentage of incoming requests answered without dropping or crashing.',
+        term: 'Request Success vs. Uptime',
+        plainMeaning: 'An online server can still fail to answer. This game counts successful requests, not hours online.',
       },
     ],
     challengeSummary:
-      '**75 req/s** (55 reads, 20 writes) are arriving with nothing wired up yet. Place an **App Server** and **SQL Database**, wire them left-to-right, and hold **98%+ Uptime** and **<= 160ms Speed** under **$60/hr**.',
-    solutionHeadline: 'Why Every Tech Giant Starts With This Split',
+      'People open 55 posts and save 20 new ones every second. Connect **Internet → App Server → SQL Database** to handle all **75 requests**. Check the live goals below.',
+    solutionHeadline: 'Why use two buildings?',
     solutionIntro:
-      'Keeping **stateless code** separate from **permanent storage** is the exact starting blueprint behind YouTube, Meta, Stripe, and Netflix.',
+      'The **App Server** answers questions. The **Database** keeps the posts, even when you restart the app.',
     solutionPoints: [
       {
-        lead: 'How traffic flows end-to-end',
+        lead: 'How traffic flows (model vs. reality)',
         details: [
-          'Requests leave the **Internet** (optionally through **DNS**, the web’s phonebook)',
-          'Your **App Server** runs logic, reads or saves in **SQL**, and returns the reply',
+          'On this grid, requests travel **Internet → App Server → SQL** (optionally via **DNS**)',
+          'A browser can remember the address from **DNS** for a while. DNS does not carry each post.',
         ],
       },
       {
-        lead: 'Why this split scales later',
+        lead: 'Why this split helps as you grow',
         details: [
-          'App Servers stay **stateless**, so adding copies later takes seconds',
-          'Your Database gets dedicated disk speed and strict crash safety',
+          'Another app server can answer the next request if it has access to the same records.',
+          'When no request depends on what one server remembers from a previous visit, we call the server **stateless**.',
         ],
       },
       {
-        lead: 'The honest trade-off right now',
+        lead: 'The honest trade-offs right now',
         details: [
-          'Costs just **~$32/hr** and feels snappy at 75 req/s — ideal for Day 1',
-          'If traffic spikes or either box crashes, your whole app slows or goes offline',
+          'One machine can be cheaper for a small app. Two let you upgrade each part separately.',
+          'Both machines are still **Single Points of Failure** — if either crashes or traffic spikes, requests drop',
         ],
       },
     ],
@@ -90,59 +90,59 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     calledOutTerms: [
       {
         term: 'Stateless Server',
-        plainMeaning: 'Keeps zero permanent data on itself, making it easy to copy or replace.',
+        plainMeaning: 'Can handle a request without relying on earlier requests reaching that same server.',
       },
       {
         term: 'Separation of Concerns',
-        plainMeaning: 'Giving code and storage separate machines so each can scale on its own.',
+        plainMeaning: 'Giving app code and storage separate tiers so each can scale and fail independently.',
       },
       {
-        term: 'Request Latency',
-        plainMeaning: 'Round-trip time in milliseconds from user tap to finished response.',
+        term: 'Tail Latency (p99)',
+        plainMeaning: 'Time within which 99 in 100 requests finish — averages hide the lag the slowest 1% of users feel.',
       },
       {
         term: 'Single Point of Failure (SPOF)',
-        plainMeaning: 'A lone machine with no backup — if it dies, the app stops.',
+        plainMeaning: 'A lone component with no backup — if it fails, traffic stops.',
       },
     ],
     whatsNextTeaser:
-      'One App Server handles 75 req/s easily — in Lesson 2, traffic jumps to 220 req/s and overwhelms it, so you will split the crowd with a Load Balancer.',
+      'One App Server handles 75 req/s here — in Lesson 2, traffic jumps to 220 req/s and overwhelms it, so you will weigh scaling up vs. adding a Load Balancer.',
   },
 
   // =========================================================================
   // L2 — HANDLING MORE USERS
   // =========================================================================
   L2: {
-    guideHeadline: 'Splitting Heavy Crowds Across Multiple Servers',
+    guideHeadline: 'How do you share the work?',
     guideIntro:
-      'Your app is taking off — **220 req/s** are pouring in, and your single App Server tops out at **140 req/s**.',
+      'One server can handle **140 requests a second** in this game. You now have **220**. Would you make it bigger or add a second one?',
     guidePoints: [
       {
-        lead: 'Why one bigger server hits a wall',
+        lead: 'Scale-up vs. scale-out is a real trade-off',
         details: [
-          'Think of one super-fast chef who still drops orders once the room packs out',
-          'Buying a giant box (**vertical scaling**) hits hardware limits and stays a single crash risk',
-        ],
-      },
-      {
-        lead: 'Add servers side by side instead',
-        details: [
-          'Running 2–3 regular App Servers together (**horizontal scaling**) shares the crowd',
-          'Each server works comfortably around half load instead of redlining',
+          '**Vertical scaling** (one bigger server) is simpler early on with zero extra network hops',
+          'Eventually one box hits hardware/cost ceilings and stays a crash risk, so teams **scale out** across sibling servers',
         ],
       },
       {
         lead: 'Put a Load Balancer at the front door',
         details: [
-          'Think of a restaurant host seating guests evenly across open waiters',
-          'Checks server heartbeats (**health checks**) and skips any machine that freezes',
+          'Think of a restaurant host seating guests evenly across open waiters so each runs comfortably',
+          'Periodic **health checks** stop routing new traffic to frozen servers after missed pings',
         ],
       },
       {
-        lead: 'Stateless servers make splitting effortless',
+        lead: 'Stateless servers require external session state',
         details: [
-          'No permanent user files live on any single App Server',
-          'Click 1 can hit **Server A** and Click 2 can hit **Server B** seamlessly',
+          'Store login sessions and uploads outside local server memory (in a shared store or signed token)',
+          'Then click 1 can hit **Server A** and click 2 can hit **Server B** without logging users out',
+        ],
+      },
+      {
+        lead: 'Fix only the overloaded bottleneck',
+        details: [
+          'Your upgraded fast-disk Database is already green — leave it alone',
+          'Use **Delete** on the direct DNS → App wire, then insert a **Load Balancer** in front of **2–3 App Servers**',
         ],
       },
     ],
@@ -150,46 +150,46 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Load Balancer',
-        plainMeaning: 'Traffic director that spreads incoming requests evenly across multiple servers.',
+        plainMeaning: 'Front-door router spreading incoming requests across healthy servers and skipping failed ones.',
       },
       {
-        term: 'Horizontal Scaling',
-        plainMeaning: 'Adding more machines side by side instead of buying one giant server.',
+        term: 'Scale-Up vs. Scale-Out',
+        plainMeaning: 'Scale-up buys a bigger machine (simpler first); scale-out adds sibling servers (higher ceiling and redundancy).',
       },
       {
-        term: 'Server Pool',
-        plainMeaning: 'Group of identical App Servers working together behind one Load Balancer.',
+        term: 'Stateless Pool',
+        plainMeaning: 'Group of interchangeable App Servers keeping no local session state on disk or RAM.',
       },
       {
         term: 'Health Check',
-        plainMeaning: 'Quick heartbeat ping that pulls broken servers out of rotation automatically.',
+        plainMeaning: 'Periodic heartbeat ping that pulls crashed or sluggish servers out of rotation.',
       },
     ],
     challengeSummary:
-      '**220 req/s** are overwhelming your lone App Server (**140 req/s** max), while your upgraded Database is fine. Delete the direct DNS → App wire, put a **Load Balancer** in front of **2–3 App Servers**, and hold **98%+ Uptime** and **<= 165ms Speed** under **$135/hr**.',
-    solutionHeadline: 'How a Load Balancer Turns One Server Into a Fleet',
+      'Share the work between at least **two App Servers**. Keep the Database connected and see whether both servers get traffic.',
+    solutionHeadline: 'How can three servers share the work?',
     solutionIntro:
-      'Routing through a **Load Balancer** splits **220 req/s** into a calm **~73 req/s** per App Server.',
+      'The **Load Balancer** divides 220 requests a second among three app servers. Each handles about 73, with room for a rush.',
     solutionPoints: [
       {
-        lead: 'How traffic flows through the pool',
+        lead: 'How traffic reaches the pool',
         details: [
-          '**DNS** sends all 220 req/s into your single **Load Balancer**',
-          'The balancer spreads work across **3 App Servers**, all writing to your fast **SQL DB**',
+          'In production, **DNS** resolves your domain to the **Load Balancer’s** IP; on this grid, wire **DNS → LB → 3 App Servers → SQL**',
+          'Your fast-disk **SQL Database** stayed untouched because live metrics showed it was not the bottleneck',
         ],
       },
       {
-        lead: 'Why Big Tech scales compute this way',
+        lead: 'Why pools improve both scale and resilience',
         details: [
-          'Need double capacity next month? Just plug more App Servers into the pool',
-          'If one server crashes, health checks steer users to healthy twins instantly',
+          'Growing compute means adding another App Server rather than migrating to rare mega-hardware',
+          'If one server crashes, health checks steer **new** traffic to healthy peers within seconds (in-flight requests still retry)',
         ],
       },
       {
-        lead: 'Only scale the red bottleneck',
+        lead: 'The honest trade-offs of scaling out',
         details: [
-          'Your fast-disk Database stayed untouched because it was already green',
-          'Next trade-off: adding more App Servers will eventually flood a normal Database',
+          'You pay for an extra hop, external session storage, and a lone **Load Balancer** that is now its own SPOF',
+          'Next bottleneck: multiplying App Servers eventually pushes more reads than a standard Database can serve',
         ],
       },
     ],
@@ -197,159 +197,159 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     calledOutTerms: [
       {
         term: 'Scale-Out vs. Scale-Up',
-        plainMeaning: 'Adding more modest servers (scale-out) beats upgrading one giant box (scale-up).',
+        plainMeaning: 'Scale-up is simpler first; scale-out adds redundancy and higher capacity at the cost of stateless design and extra ops.',
       },
       {
         term: 'L4 vs. L7 Load Balancing',
-        plainMeaning: 'L4 routes raw network addresses ultra-fast; L7 reads web URLs for smart routing.',
+        plainMeaning: 'L4 forwards raw TCP/UDP fast; L7 inspects HTTP URLs and headers for smart routing at slightly higher CPU cost.',
       },
       {
-        term: 'Health Checks',
-        plainMeaning: 'Automated pings that stop sending traffic to crashed or sluggish servers.',
+        term: 'Health-Check Lag',
+        plainMeaning: 'Detecting a dead server takes several missed checks — failover is fast, not instantaneous.',
       },
       {
-        term: 'Shared-Nothing Architecture',
-        plainMeaning: 'Keeping servers independent by storing login sessions outside local server memory.',
+        term: 'Externalized Sessions',
+        plainMeaning: 'Storing logins in a shared cache or signed token (JWT) so any App Server can serve any request.',
       },
     ],
     whatsNextTeaser:
-      'Your App Servers scale out cleanly now — in Lesson 3, 360 req/s of mostly repeat reads arrive and melt your Primary Database!',
+      'Your App Servers scale out cleanly now — in Lesson 3, 320 repeat reads/s overwhelm a standard SQL Database, testing when a Memory Cache pays off.',
   },
 
   // =========================================================================
   // L3 — FASTER READS WITH A CACHE
   // =========================================================================
   L3: {
-    guideHeadline: 'Answering Repeat Questions in Milliseconds With a Cache',
+    guideHeadline: 'Why fetch the same post twice?',
     guideIntro:
-      'Most apps are wildly **read-heavy** — right now **320 reads/s** and **40 writes/s** are crushing a **130 req/s** SQL Database.',
+      'People keep opening the same posts. A **cache** remembers popular answers so the database does less work.',
     guidePoints: [
       {
-        lead: 'Why databases slow down under repeat reads',
+        lead: 'Why repeated database queries get expensive',
         details: [
-          'Think of walking down to a basement archive for the exact same popular book',
-          'Databases save safely on **disk**, which is rock-solid but far slower than memory',
+          'Think of walking to a basement archive for the exact same popular book every minute',
+          'Even though databases cache hot disk pages internally, repeating queries, joins, and locks saturates one DB quickly',
         ],
       },
       {
-        lead: 'Put popular answers in an In-Memory Cache',
+        lead: 'Keep popular answers in a Memory Cache',
         details: [
-          'Think of a librarian keeping the top 50 books right on the front desk',
-          'Lives in ultra-fast **RAM** — answers repeat lookups in **~4ms** (~8x faster than disk)',
+          'Think of keeping the top 50 requested books right on the front desk',
+          'Stores key-value results in **RAM** (**~4ms** in this model), offloading repeated lookups from SQL',
         ],
       },
       {
-        lead: 'How Cache-Aside works step-by-step',
+        lead: 'How Cache-Aside handles hits, misses, and writes',
         details: [
-          '**Cache Hit** — App Server finds the item in RAM and returns instantly',
-          '**Cache Miss** — reads SQL, caches a copy in RAM, and sends writes straight to SQL',
+          '**Cache Hit** — App Server reads straight from RAM and skips SQL',
+          '**Cache Miss** — reads SQL and stores a copy with a **TTL**; writes go straight to SQL and invalidate stale keys',
         ],
       },
     ],
     guideParagraphs: [],
     guideTerms: [
       {
-        term: 'In-Memory Cache',
-        plainMeaning: 'Ultra-fast RAM shelf serving popular data in milliseconds without hitting disk.',
+        term: 'Memory Cache',
+        plainMeaning: 'Fast RAM key-value store sitting in front of a database to answer repeated reads quickly.',
       },
       {
         term: 'Cache Hit vs. Miss',
-        plainMeaning: 'Hit returns straight from RAM; Miss falls back to the Database.',
+        plainMeaning: 'A hit serves from RAM; a miss queries the database and adds a slightly slower first hop.',
       },
       {
-        term: 'RAM vs. Disk',
-        plainMeaning: 'RAM is blazing-fast working memory; Disk is slower permanent storage.',
+        term: 'Cache-Aside',
+        plainMeaning: 'App checks cache first, falls back to SQL on a miss, and populates the cache on demand.',
       },
       {
         term: 'TTL (Time to Live)',
-        plainMeaning: 'Auto-expiration timer on cached items so old data refreshes automatically.',
+        plainMeaning: 'Expiration timer bounding how long a cached entry can stay stale before refreshing.',
       },
     ],
     challengeSummary:
-      '**320 reads/s** and **40 writes/s** are flooding your **130 req/s** Database. Place an **In-Memory Cache** between your App Servers and Database, wire **App → Cache → DB** (keeping writes wired to DB), and hit **55%+ Cache hits**, **98%+ Uptime**, and **<= 125ms Speed** under **$120/hr**.',
-    solutionHeadline: 'Shielding Your Database From Repetitive Work',
+      'Keep a fast copy of popular posts. Serve at least **55% of reads** from the cache while still saving changes to the database.',
+    solutionHeadline: 'Why save a copy in memory?',
     solutionIntro:
-      'One **In-Memory Cache** intercepts most repeat reads in **4ms** from RAM, pulling your Database right back into the green.',
+      'The **Memory Cache** remembers popular posts. When someone asks for the same post again, the database can skip that lookup.',
     solutionPoints: [
       {
-        lead: 'How traffic splits now',
+        lead: 'How reads and writes split now',
         details: [
-          'Repeat reads return directly from **RAM** without touching disk storage',
-          'Only **40 writes/s** and rare **cache misses** ever reach your Primary SQL DB',
+          'Repeated reads return from **RAM**, while **40 writes/s** and cache misses reach **Main SQL**',
+          'Giving the cache enough headroom prevents eviction churn and keeps hit rates high',
         ],
       },
       {
-        lead: 'Why every read-heavy giant caches first',
+        lead: 'When caching pays off — and when it does not',
         details: [
-          'At an **8-to-1 read/write ratio**, one cheap Cache beats buying bigger databases',
-          'Slashes response speed and multiplies database headroom at the same time',
+          'With an **8:1 read/write ratio** and repeated hot keys, caching beats scaling SQL alone',
+          'If reads are mostly unique one-offs or writes dominate, a cache burns RAM and adds miss overhead',
         ],
       },
       {
-        lead: 'The honest trade-off: freshness',
+        lead: 'The honest trade-off: stale reads & races',
         details: [
-          'When a user edits their profile in SQL, the old copy in RAM turns **stale**',
-          'You must delete it on write (**invalidation**) or let its **TTL** expire',
+          'After a profile edit in SQL, the cached copy turns **stale** until invalidated or expired',
+          'Concurrent edits can still race on invalidation, so teams pair **delete-on-write** with a **TTL** (shorter = fresher, more DB misses)',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Cache-Aside & TTL',
-        plainMeaning: 'Check RAM first, load from SQL on a miss, and expire copies with a timer.',
-      },
-      {
         term: 'Cache Hit Rate',
-        plainMeaning: 'Percentage of reads answered from RAM — higher means faster and calmer SQL.',
+        plainMeaning: 'Share of reads served from RAM — high hit rates require repeated access to a hot subset of data.',
       },
       {
         term: 'Cache Invalidation',
-        plainMeaning: 'Clearing or updating a cached item right after SQL changes to avoid stale data.',
+        plainMeaning: 'Deleting or updating a cached key right after a DB write to shrink the stale-read window.',
       },
       {
         term: 'Cache Stampede',
-        plainMeaning: 'Thousands of requests rushing SQL at once the instant a hot cached item expires.',
+        plainMeaning: 'Many concurrent requests hitting SQL at once the instant one hot key expires.',
+      },
+      {
+        term: 'Read Locality',
+        plainMeaning: 'How often users request the same items — the main factor determining whether caching works well.',
       },
     ],
     whatsNextTeaser:
-      'Database reads are flying — in Lesson 4, 260 req/s of photos and static files slam your App Servers, so you will move them next door with a global CDN!',
+      'Repeated database reads are tamed — in Lesson 4, 260 req/s of photos and static files flood your App Servers, so you will offload media to an Edge CDN and Object Storage.',
   },
 
   // =========================================================================
   // L4 — FAST IMAGES WORLDWIDE
   // =========================================================================
   L4: {
-    guideHeadline: 'Moving Photos and Files Next Door With a Global CDN',
+    guideHeadline: 'Can photos start closer to the reader?',
     guideIntro:
-      'Half of modern traffic is **static files** — photos, logos, and scripts that look identical for every user on Earth.',
+      'Thousands of people can use the same photo. A **CDN** keeps copies near readers so the app can focus on personal requests.',
     guidePoints: [
       {
-        lead: 'Stop wasting App Servers on static files',
+        lead: 'Keep static file bytes off your App Servers',
         details: [
-          'Think of asking a gourmet chef to stop cooking and hand out paper napkins',
-          '**260 static req/s** + **210 dynamic req/s** are drowning 2 App Servers (**280 req/s** max)',
+          'Think of asking a chef to stop cooking just to hand out printed menus',
+          '**260 static req/s** + **210 dynamic req/s** overwhelm 2 App Servers (**280 req/s** model cap) unnecessarily',
         ],
       },
       {
-        lead: 'Store originals in cheap Object Storage',
+        lead: 'Store master files in Object Storage',
         details: [
-          'Think of a bottomless, dirt-cheap central warehouse built just for raw files',
-          'Holds huge images and videos safely without cluttering your SQL database',
+          'Built for cheap, durable blob storage (images, videos, bundles) instead of bloating SQL rows',
+          'Acts as your **Origin** whenever an edge server needs a fresh copy',
         ],
       },
       {
-        lead: 'Park copies near users with an Edge CDN',
+        lead: 'Cache copies near users with an Edge CDN',
         details: [
-          'Think of hundreds of neighborhood corner shops stocking popular items worldwide',
-          'A user in Tokyo grabs photos in **~12ms** locally instead of crossing an ocean',
+          'Local edge hubs (**PoPs**) answer nearby static downloads in milliseconds instead of crossing oceans',
+          'Cuts both user latency and egress bandwidth on your origin servers',
         ],
       },
       {
-        lead: 'Split static traffic right at DNS',
+        lead: 'Route static and dynamic lanes cleanly',
         details: [
-          'Static files branch directly to **Edge CDN → Object Storage** on the top lane',
-          'Personalized app requests stay on your **Load Balancer → App Servers** lane',
+          'In production, separate hostnames (**cdn.** vs **api.**) point browsers to CDN vs. Load Balancer — DNS resolves addresses, it does not proxy files',
+          'On this grid, wire **DNS → Edge CDN → Object Storage** along the top lane',
         ],
       },
     ],
@@ -357,46 +357,46 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Edge CDN',
-        plainMeaning: 'Worldwide network of local servers caching files physically close to users.',
+        plainMeaning: 'Distributed network of nearby servers caching static files close to users to cut latency and origin load.',
       },
       {
         term: 'Static vs. Dynamic',
-        plainMeaning: 'Static files match everyone (photos); dynamic data is personal (your inbox).',
+        plainMeaning: 'Static files match many users (public images, JS); dynamic data is personalized or live (inbox, cart).',
       },
       {
         term: 'Object Storage',
-        plainMeaning: 'Ultra-cheap, durable cloud storage built for large files like images and videos.',
+        plainMeaning: 'Durable, low-cost cloud blob storage designed for large files rather than relational queries.',
       },
       {
         term: 'Origin Server',
-        plainMeaning: 'Your home base where original files live when the CDN has not cached them yet.',
+        plainMeaning: 'Authoritative home (such as Object Storage) that the CDN pulls from on an edge cache miss.',
       },
     ],
     challengeSummary:
-      '**260 static req/s** and **210 dynamic req/s** (470 total) are drowning your 2 App Servers. Place an **Edge CDN** and **Object Storage**, wire **DNS → CDN → Object Storage**, and hit **65%+ CDN offload**, **98%+ Uptime**, and **<= 125ms Speed** under **$115/hr**.',
-    solutionHeadline: 'Taking Static Traffic Off Your Servers Forever',
+      'Give photos their own route. Have the **CDN** serve at least 65% of file requests while the app handles everything else.',
+    solutionHeadline: 'Why keep images closer to people?',
     solutionIntro:
-      'Diverting **260 static req/s** to an **Edge CDN** frees your 2 existing App Servers without buying a single extra compute box.',
+      'The **Edge CDN** serves 260 file requests a second from nearby copies. Your two app servers can focus on the rest.',
     solutionPoints: [
       {
-        lead: 'How traffic splits at the front door',
+        lead: 'How the two lanes stay separate',
         details: [
-          '**DNS** sends photos and scripts straight into **Edge CDN** (backed by **Object Storage**)',
-          'Your **2 App Servers** now handle just **210 dynamic req/s** with room to spare',
+          'Static media resolves to **Edge CDN** (with misses fetched from **Object Storage**)',
+          'Your **2 App Servers** now handle only **210 dynamic req/s** with comfortable headroom',
         ],
       },
       {
-        lead: 'Why CDNs slash latency and cost together',
+        lead: 'Why CDNs cut latency and cost together',
         details: [
-          'Nearby edge servers answer files in **~12ms** instead of queuing on your origin',
-          'Object Storage holds massive media cheaply — the exact backbone of YouTube and Netflix',
+          'Nearby edge hubs avoid cross-continent trips (**~12ms** in this model) and shrink origin egress',
+          'Keeping huge media blobs out of SQL keeps storage costs and backups manageable as media grows',
         ],
       },
       {
-        lead: 'The honest trade-off: updating cached files',
+        lead: 'The honest trade-offs: updates & privacy',
         details: [
-          'Replacing a file at the same URL can leave stale copies sitting at the edge',
-          'Pro fix: put version hashes in filenames (**photo-a8f3.jpg**) so files cache safely forever',
+          'Overwriting a file at the same URL can leave stale edge copies; versioned names (**photo-a8f3.jpg**) allow long TTLs while short-TTL HTML points to the new hash',
+          'Private user photos cannot be cached openly — they need time-limited **signed URLs** or edge auth checks',
         ],
       },
     ],
@@ -404,52 +404,52 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     calledOutTerms: [
       {
         term: 'CDN Origin Offload',
-        plainMeaning: 'Percentage of static requests served at the edge without touching your main servers.',
+        plainMeaning: 'Percentage of static requests answered by edge caches without touching your origin storage or servers.',
       },
       {
         term: 'Edge Point of Presence (PoP)',
-        plainMeaning: 'Local CDN server hub placed inside major cities to cut physical travel time.',
+        plainMeaning: 'Regional CDN location close to users that shortens physical network travel time.',
       },
       {
-        term: 'Object (Blob) Storage',
-        plainMeaning: 'Raw file storage (like S3 or GCS) with huge scale, tiny cost, and high durability.',
+        term: 'Immutable Versioned Assets',
+        plainMeaning: 'Content-hashed filenames cached for long TTLs so updates ship cleanly without risky global purges.',
       },
       {
-        term: 'Immutable Caching',
-        plainMeaning: 'Using a new versioned filename per update so CDNs cache safely for a full year.',
+        term: 'Signed URLs',
+        plainMeaning: 'Short-lived cryptographic links letting a CDN serve private files only to authorized users.',
       },
     ],
     whatsNextTeaser:
-      'Static files are offloaded to the edge — in Lesson 5, dynamic reads surge to 420 req/s, and leftover cache misses overwhelm your lone Primary Database!',
+      'Static files now stay at the edge — in Lesson 5, dynamic reads surge to 420 req/s, and leftover cache misses push past your Primary SQL Database.',
   },
 
   // =========================================================================
   // L5 — COPIES FOR HEAVY READING
   // =========================================================================
   L5: {
-    guideHeadline: 'Cloning Your Database for Readers With Read Replicas',
+    guideHeadline: 'What if everyone reads different posts?',
     guideIntro:
-      'Even with a fast Cache catching ~75% of **420 reads/s**, leftover **cache misses** plus **65 writes/s** still overload your **130 req/s** Primary Database.',
+      'A cache cannot remember everything. A **read replica** is a copy of the database that can answer questions but does not accept new posts.',
     guidePoints: [
       {
-        lead: 'Why caching alone eventually runs out',
+        lead: 'Why caching alone still hits a ceiling',
         details: [
-          '25% of 420 reads (~105 misses/s) + 65 writes/s = **~170 req/s** hitting SQL',
-          'Your Primary SQL Database caps out at **130 req/s**, so requests start dropping',
+          '~105 uncached reads/s + 65 writes/s = **~170 req/s** reaching one **Main SQL Database**',
+          'Long-tail or freshly expired lookups cannot all stay warm in RAM',
         ],
       },
       {
-        lead: 'Add Read Replicas for lookup traffic',
+        lead: 'Add Read Replicas for lookup queries',
         details: [
-          'Think of one head chef updating the master recipe book while assistants share photocopies',
-          '**Read Replicas** are live read-only clones built to answer queries fast (**260 req/s** each)',
+          'Think of one master ledger accepting edits while read-only copies answer lookup questions',
+          'Each **Read Replica** adds read capacity (**260 req/s** in this model) while freeing Primary for writes',
         ],
       },
       {
-        lead: 'How Leader-Follower sync works',
+        lead: 'How Leader–Follower replication works',
         details: [
-          'All **writes** still go to your single **Primary (Leader)** so records stay organized',
-          'Primary streams every change to **Replicas (Followers)**, which soak up all cache misses',
+          'All **writes** still go to the single **Primary (Leader)** to keep one ordered history',
+          'Primary streams its **Write-Ahead Log (WAL)** to **Followers**, usually **asynchronously** so writes stay fast',
         ],
       },
     ],
@@ -457,206 +457,199 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Primary (Leader) DB',
-        plainMeaning: 'The single authoritative database accepting writes and streaming updates out.',
+        plainMeaning: 'Authoritative database node accepting writes and streaming its change log to followers.',
       },
       {
         term: 'Read Replica (Follower)',
-        plainMeaning: 'Read-only live copy of your Primary dedicated to answering lookup queries.',
+        plainMeaning: 'Read-only copy synced from the Primary to share heavy lookup traffic.',
       },
       {
-        term: 'Replication',
-        plainMeaning: 'Background copying of every Primary change onto its Read Replicas.',
+        term: 'Asynchronous Replication',
+        plainMeaning: 'Primary confirms writes before followers finish copying — fast writes, but replicas lag slightly behind.',
       },
       {
         term: 'Replication Lag',
-        plainMeaning: 'Tiny millisecond gap before a fresh Primary write shows up on a Replica.',
+        plainMeaning: 'Delay (milliseconds to seconds under load) before a Primary write becomes visible on a Replica.',
       },
     ],
     challengeSummary:
-      '**420 reads/s** and **65 writes/s** push cache misses past your Primary DB’s **130 req/s** limit. Wire at least **2 Read Replicas** from your Cache and Primary DB to hold **98%+ Uptime** and **<= 135ms Speed** under **$170/hr**.',
-    solutionHeadline: 'Separating Writers From Readers — And Watching for Lag',
+      'Add **two read replicas** to help with requests the cache cannot answer. Keep new posts going to the main database.',
+    solutionHeadline: 'What if a copy falls behind?',
     solutionIntro:
-      'Offloading cache misses onto **2 Read Replicas** leaves your Primary Database cruising at half capacity on writes alone.',
+      'Two **Read Replicas** answer questions about saved data. The main database handles 65 changes a second, but a copy may briefly show an older answer.',
     solutionPoints: [
       {
         lead: 'How reads and writes split now',
         details: [
-          '**65 writes/s** go solely to your **Primary SQL DB** (50% load — cool green)',
-          'All read misses fan out to **2 Read Replicas** answering in crisp **18ms**',
+          '**65 writes/s** land on your **Main SQL Database** (~50% load in this model)',
+          'Uncached reads fan out to **2 Read Replicas** (in reality, replicas also replay every leader write, so heavy writes can lag replicas too)',
         ],
       },
       {
-        lead: 'Why this scales reads and adds safety',
+        lead: 'Consistency trade-offs: stale & out-of-order reads',
         details: [
-          'Need more read capacity? Spin up another Read Replica without changing writes',
-          'Bonus: if the Primary dies, a Replica already holds a recent backup to take over',
+          'Because async copies lag briefly, a user who edits their bio and refreshes can see old text (**Read-Your-Writes** broken)',
+          'Fix critical flows by routing a user’s own reads to the Primary right after a write, or waiting for that write’s log position (LSN)',
         ],
       },
       {
-        lead: 'The famous catch: Replication Lag',
+        lead: 'Failover caveat: replicas are not full backups',
         details: [
-          'Updates copy asynchronously, so a Replica can lag milliseconds behind the Primary',
-          'A user who edits their bio and refreshes instantly might briefly see the old text',
+          'Promoting an async replica after a crash can **lose recent un-replicated writes** and risks **split-brain** without strict fencing',
+          'Replicas also copy accidental deletes immediately — you still need separate **point-in-time backups**',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Leader-Follower Replication',
-        plainMeaning: 'One Leader takes writes while Followers copy changes and serve heavy reads.',
-      },
-      {
-        term: 'Replication Lag',
-        plainMeaning: 'Brief delay where a Follower replica sits slightly behind the Leader’s latest write.',
+        term: 'Leader–Follower Replication',
+        plainMeaning: 'One Leader handles writes and streams its WAL to Followers that serve read queries.',
       },
       {
         term: 'Read-Your-Writes Consistency',
-        plainMeaning: 'Routing a user’s own reads to the Leader right after an edit so changes appear instantly.',
+        plainMeaning: 'Ensuring a user sees their own recent edit by reading from Primary or a caught-up replica.',
       },
       {
-        term: 'Write-Ahead Log (WAL)',
-        plainMeaning: 'Sequential change diary the Leader streams to Followers to keep copies in sync.',
+        term: 'Monotonic Reads',
+        plainMeaning: 'Preventing time from jumping backward when consecutive reads hit replicas with different lag.',
+      },
+      {
+        term: 'Async vs. Sync Replication',
+        plainMeaning: 'Async keeps writes fast but risks losing recent commits on crash; sync protects commits at extra write latency and stall risk.',
       },
     ],
     whatsNextTeaser:
-      'Reads scale effortlessly now — in Lesson 6, creators upload giant multi-GB videos that jam normal App Servers, so you will build a Chunking and Queue pipeline!',
+      'Read replicas absorb heavy lookups, yet they cannot handle giant files or write storms — in Lesson 6, multi-GB video uploads jam your App Servers!',
   },
 
   // =========================================================================
   // L6 — BIG VIDEO UPLOADS
   // =========================================================================
   L6: {
-    guideHeadline: 'Handling Giant Uploads Without Clogging Your App',
+    guideHeadline: 'Why does an upload slow down browsing?',
     guideIntro:
-      'Creators are uploading multi-gigabyte videos as heavy **Freight Trucks** — and they instantly jam normal App Servers.',
+      'A video can take minutes to process. Viewers should not have to wait for that work to finish before opening the next page.',
     guidePoints: [
       {
-        lead: 'Why giant uploads block regular users',
+        lead: 'Why giant uploads break request-response servers',
         details: [
-          'Think of dragging giant surfboards through the quick airport ticket line',
-          'Normal browsing gets stuck waiting behind slow multi-GB video uploads',
+          'Think of dragging giant luggage through an express checkout lane',
+          'Long multi-GB streams hold open connections and memory while normal read requests queue behind them',
         ],
       },
       {
-        lead: 'Slice giant files with an Upload Chunker',
+        lead: 'Split huge uploads with a File Splitter (Chunker)',
         details: [
-          'Think of an airport oversized-bag drop splitting cargo onto a conveyor belt',
-          'Breaks each huge file into small **resumable chunks** so Wi-Fi drops only retry one piece',
+          'Cuts big files into small **resumable chunks** so shaky Wi-Fi retries only one failed part',
+          'In production, apps issue **presigned URLs** so clients upload chunks straight to Object Storage instead of proxying through LBs',
         ],
       },
       {
-        lead: 'Buffer bursts with a Message Queue',
+        lead: 'Buffer spikes with a Message Queue',
         details: [
-          'Acts as a durable shock absorber when dozens of creators upload at once',
-          'Your app replies **"Got it!"** fast while slow work waits safely in line',
-        ],
-      },
-      {
-        lead: 'Convert videos in the background',
-        details: [
-          '**Media Transcoders** pull chunks steadily and convert them for phones and TVs',
-          'Finished videos land in **Object Storage** and stream fast from your **Edge CDN**',
+          'Absorbs sudden upload bursts so your app confirms **"Upload received"** fast while heavy encoding waits in line',
+          'Workers (**Video Encoders**) pull jobs at a steady pace and save playable outputs to **Object Storage**',
         ],
       },
     ],
     guideParagraphs: [],
     guideTerms: [
       {
-        term: 'Upload Chunker',
-        plainMeaning: 'Intake service that slices one giant file into small, resumable pieces.',
+        term: 'File Splitter (Chunker)',
+        plainMeaning: 'Splits large uploads into small resumable pieces so failures retry one chunk, not the whole file.',
       },
       {
         term: 'Message Queue',
-        plainMeaning: 'Durable waiting line holding jobs safely until background workers are ready.',
+        plainMeaning: 'Durable waiting line decoupling fast intake from slower background workers.',
       },
       {
-        term: 'Media Transcoder',
-        plainMeaning: 'Worker that converts raw video chunks into smooth playback formats.',
+        term: 'Video Encoder (Transcoder)',
+        plainMeaning: 'Background worker converting raw uploads into multiple playback resolutions.',
       },
       {
         term: 'Async Processing',
-        plainMeaning: 'Confirming receipt immediately and finishing slow heavy work in the background.',
+        plainMeaning: 'Acknowledging receipt quickly (HTTP 202) and completing heavy work offline.',
       },
     ],
     challengeSummary:
-      '**45 heavy video uploads/s** (Freight Trucks) are jamming your App Servers alongside 140 reads and 90 static req/s. Build a side lane — **LB → Upload Chunker → Queue → Media Transcoder → Object Storage** — to chunk **80%+ trucks** and hold **97.5%+ Uptime** and **<= 190ms Speed** under **$175/hr**.',
-    solutionHeadline: 'Decoupling Fast User Requests From Slow Heavy Work',
+      'Give uploads a separate route. Split at least **80% of large files** into pieces and let background workers prepare the videos.',
+    solutionHeadline: 'Why not make everyone wait for uploads?',
     solutionIntro:
-      'Moving **Freight Trucks** onto a **Chunker → Queue → Transcoder** lane unblocks normal users instantly.',
+      'The **File Splitter** breaks a video into pieces. A **Queue** holds work for the **Video Encoder** so people can still browse while it runs.',
     solutionPoints: [
       {
         lead: 'Two specialized lanes in action',
         details: [
-          'Upper lane keeps **140 reads/s** snappy on App Servers + Cache + SQL',
-          'Lower lane splits **45 trucks/s** into chunks, queues them, transcodes, and saves to Object Storage',
+          'Upper lane serves **140 reads/s** cleanly on App Servers + Cache + SQL',
+          'Lower lane splits **45 uploads/s**, buffers jobs in the **Queue**, encodes, and saves outputs to **Object Storage** (wired to CDN for playback)',
         ],
       },
       {
-        lead: 'Why the Queue is the quiet hero',
+        lead: 'Why queues beat scaling synchronous workers',
         details: [
-          'Sudden upload rushes park safely in the **Queue** instead of crashing slower workers',
-          'Same pattern powers YouTube encoding, confirmation emails, invoices, and AI jobs',
+          'Encoding is CPU/GPU-heavy and slow to autoscale; queues smooth bursts without dropping creator uploads',
+          'Same pattern powers emails, thumbnails, invoices, and AI batch jobs',
         ],
       },
       {
-        lead: 'The honest trade-off: eventual completion',
+        lead: 'The honest trade-offs: latency, retries & backlogs',
         details: [
-          'Videos aren’t playable the instant Upload hits 100% — users see **"Processing…"**',
-          'Workers must handle retries safely (**idempotency**) if a job crashes mid-encode',
+          'Videos are not playable immediately — users see **"Processing…"** and need status updates',
+          'Queues deliver **at-least-once**, so workers must be **idempotent** on retries, isolate bad files in a **Dead-Letter Queue**, and alert on backlog growth',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Async Queue & Load Leveling',
-        plainMeaning: 'Buffering sudden work bursts in a queue so slower workers drain at a steady pace.',
+        term: 'Presigned Multipart Upload',
+        plainMeaning: 'Letting clients upload file chunks directly to Object Storage with temporary signed URLs to save API bandwidth.',
       },
       {
-        term: 'Multipart Chunking',
-        plainMeaning: 'Slicing huge files into parallel pieces that resume cleanly after network drops.',
+        term: 'Load Leveling',
+        plainMeaning: 'Buffering sudden traffic spikes in a queue so slower workers drain at a steady, predictable pace.',
       },
       {
-        term: 'Producer / Consumer Decoupling',
-        plainMeaning: 'Separating job creators from background workers so neither slows or breaks the other.',
+        term: 'Idempotent Worker',
+        plainMeaning: 'Processing a retried job twice produces the same output without duplicating files or corrupting state.',
       },
       {
-        term: 'Idempotency',
-        plainMeaning: 'Designing workers so safely retrying the same job twice never corrupts the output.',
+        term: 'Dead-Letter Queue (DLQ)',
+        plainMeaning: 'Side queue catching repeatedly failing jobs so one corrupt file never blocks healthy work.',
       },
     ],
     whatsNextTeaser:
-      'Heavy media runs smoothly now — in Lesson 7, a hostile botnet blasts 160 fake attack requests per second at your front door, so you will build a Perimeter Shield!',
+      'Heavy uploads run asynchronously now — in Lesson 7, a bot flood fires 160 abusive req/s at your Load Balancer, testing perimeter defense and rate-limit trade-offs.',
   },
 
   // =========================================================================
   // L7 — BLOCKING BOT ATTACKS
   // =========================================================================
   L7: {
-    guideHeadline: 'Stopping Floods and Bad Actors at the Front Door',
+    guideHeadline: 'How do you keep bots out?',
     guideIntro:
-      'A hostile botnet is firing **160 attack req/s** straight at your exposed Load Balancer, starving **380 real users/s**.',
+      'Bots are sending **160 requests every second**. Block them before they take time away from real people.',
     guidePoints: [
       {
-        lead: 'Why attacks wreck unprotected backends',
+        lead: 'Why unfiltered floods hurt real users',
         details: [
-          'Think of letting ticket scalpers flood a concert floor before checking tickets',
-          'Fake requests burn up your **App Servers** and lock out paying customers',
+          'Think of letting scalpers rush a concert hall before anyone checks tickets',
+          'Abusive requests burn **App Server** CPU and **SQL** connections meant for real customers',
         ],
       },
       {
-        lead: 'Station an API Gateway & WAF at the door',
+        lead: 'Put an API Gateway & Firewall (WAF) in front',
         details: [
-          'Think of a sharp venue bouncer inspecting everyone at the front entrance',
-          'Spots malicious patterns and turns bots away before they reach your Load Balancer',
+          'Centralizes auth checks, **WAF** exploit filtering, and per-caller **rate limiting** ahead of your Load Balancer',
+          'Drops abusive traffic cheaply at the perimeter instead of deep inside compute and storage',
         ],
       },
       {
-        lead: 'Enforce fair Rate Limiting per user',
+        lead: 'Know the layer boundary (model vs. reality)',
         details: [
-          'Sets a sensible speed limit per IP or account (like 60 clicks per minute)',
-          'Real people never notice, while flooding bots get rejected cheaply on sight',
+          'WAF + rate limits stop **application-layer (L7)** bots and scrapers',
+          'Massive raw network floods (**L3/L4 volumetric DDoS**) must be absorbed further upstream by Anycast/ISP scrubbing',
         ],
       },
     ],
@@ -664,46 +657,46 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'API Gateway',
-        plainMeaning: 'Guarded front entrance handling auth, speed limits, and clean backend routing.',
+        plainMeaning: 'Single guarded entry handling authentication, routing, and per-caller rate limits.',
       },
       {
         term: 'Firewall (WAF)',
-        plainMeaning: 'Edge security filter that spots and blocks bots and common web exploits.',
+        plainMeaning: 'Web Application Firewall inspecting HTTP requests to block bots, scrapers, and common exploits.',
       },
       {
         term: 'Rate Limiting',
-        plainMeaning: 'Capping requests per user/second so nobody can hog or flood your servers.',
+        plainMeaning: 'Capping request rate per user, API key, or IP so one caller cannot starve everyone else.',
       },
       {
-        term: 'DDoS Attack',
-        plainMeaning: 'Coordinated flood of junk traffic from hijacked devices meant to knock apps offline.',
+        term: 'HTTP 429 & Load Shedding',
+        plainMeaning: 'Fast "Too Many Requests" rejection protecting core servers from collapsing under overload.',
       },
     ],
     challengeSummary:
-      '**160 attack req/s** are pouring straight into your exposed Load Balancer and choking your 3 App Servers. Delete the direct DNS → LB wire, insert an **API Gateway & WAF** ahead of the Load Balancer, and block **85%+ attacks** while holding **98%+ Uptime** and **<= 145ms Speed** under **$155/hr**.',
-    solutionHeadline: 'Dropping Bad Traffic Cheaply Before It Reaches Compute',
+      'Put a **gateway** in front of the app. Close any route around it and stop at least **85% of attacks**.',
+    solutionHeadline: 'How do you stop a flood of requests?',
     solutionIntro:
-      'Putting an **$8/hr API Gateway & WAF** ahead of your Load Balancer turns a full-blown DDoS meltdown into a non-event.',
+      'The **API Gateway & Firewall** checks traffic before it reaches the app. If it blocks too much, real people get turned away too.',
     solutionPoints: [
       {
-        lead: 'How traffic is filtered at the edge',
+        lead: 'How perimeter defense protects downstream tiers',
         details: [
-          '**DNS** sends dynamic traffic straight into your **WAF Gateway** first',
-          'Crimson attacks drop at the door while **280 real req/s** reach your App Servers',
+          '**DNS** directs your API hostname to the **Gateway** first (bypass wires removed)',
+          'Attack waves drop at the edge while **280 real dynamic req/s** flow cleanly to your 3 App Servers',
         ],
       },
       {
-        lead: 'Golden rule: reject junk as early as possible',
+        lead: 'Why early rejection matters',
         details: [
-          'Blocking a bot at the door costs microseconds and pennies',
-          'Letting it hit App Servers and SQL burns expensive CPU, RAM, and DB connections',
+          'Rejecting a bad call at the edge costs microseconds and minimal memory',
+          'Letting it reach App Servers and SQL wastes query threads and triggers cascading timeouts',
         ],
       },
       {
-        lead: 'The honest trade-off: tuning limits',
+        lead: 'The honest trade-offs: false positives & key choice',
         details: [
-          'Set rate limits too tight and excited fans on a ticket drop get blocked too',
-          'Smart gateways return **HTTP 429** fast so legitimate users stay snappy',
+          'Rate-limiting only by **IP** can block whole offices or mobile carriers sharing one NAT address — key limits by **user/API token** when authenticated',
+          'Overly tight WAF rules risk blocking real bursts (like ticket drops), and edge inspection adds a small latency hop plus rule upkeep',
         ],
       },
     ],
@@ -711,52 +704,52 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     calledOutTerms: [
       {
         term: 'Token Bucket Rate Limiter',
-        plainMeaning: 'Refilling token allowance per user — permits brief bursts while blocking floods.',
+        plainMeaning: 'Refilling token allowance per key — permits short legitimate bursts while capping sustained floods.',
       },
       {
-        term: 'Web Application Firewall (WAF)',
-        plainMeaning: 'Edge rules inspecting web requests to drop exploits, scrapers, and attack waves.',
+        term: 'L3/L4 vs. L7 DDoS',
+        plainMeaning: 'Network floods (L3/L4) are scrubbed upstream by Anycast networks; web-layer bots (L7) are filtered by WAFs and rate limiters.',
       },
       {
-        term: 'DDoS Mitigation',
-        plainMeaning: 'Absorbing and dropping massive traffic floods at the perimeter before compute.',
+        term: 'False Positives',
+        plainMeaning: 'Legitimate users accidentally blocked by overly strict firewall rules or shared-IP rate limits.',
       },
       {
-        term: 'Load Shedding (HTTP 429)',
-        plainMeaning: 'Intentionally rejecting excess requests fast so the rest of the app stays healthy.',
+        term: 'Load Shedding',
+        plainMeaning: 'Dropping excess or low-priority requests fast (HTTP 429/503) so the rest of the system stays responsive.',
       },
     ],
     whatsNextTeaser:
-      'Your perimeter is locked down — in Lesson 8, real user writes explode to 260/s, and neither caches nor read replicas can save a single Primary Database!',
+      'Your perimeter shields against floods — in Lesson 8, legitimate writes surge to 260/s, surpassing what a single Primary database can absorb.',
   },
 
   // =========================================================================
   // L8 — SPLITTING A GIANT DATABASE
   // =========================================================================
   L8: {
-    guideHeadline: 'Splitting One Giant Database Into Parallel Shards',
+    guideHeadline: 'What if one database cannot save fast enough?',
     guideIntro:
-      '**260 writes/s** are pouring in — and Caches and Read Replicas cannot rescue a single **130 req/s** Primary Database from a write storm.',
+      'People save **260 changes a second**. A copy that only answers reads cannot help. A **shard** takes responsibility for part of the data.',
     guidePoints: [
       {
-        lead: 'Why caches and replicas fail here',
+        lead: 'Why caches and replicas cannot fix a write wall',
         details: [
-          'Caches and Read Replicas only accelerate **reads** — your Replica is practically idle',
-          'Every one of those **260 writes/s** still squeezes through one lone Primary disk',
+          'Caches and Read Replicas accelerate **reads**; your Replica sits mostly idle while every write hits one Primary',
+          'In production, teams first tune queries, batch writes, or **scale up** the Primary before sharding',
         ],
       },
       {
-        lead: 'Split one database into parallel Shards',
+        lead: 'Split data across independent Shards',
         details: [
-          'Think of splitting one A–Z phonebook into A–G, H–N, and O–Z with separate librarians',
-          'Now multiple database machines (**shards**) save new writes at the exact same time',
+          'Think of splitting one A–Z directory into A–G, H–N, and O–Z across separate clerks',
+          'Multiple database nodes (**shards**) store subsets of rows and accept writes in parallel — used by both **sharded SQL** (Vitess/Citus) and **NoSQL**',
         ],
       },
       {
-        lead: 'Route records with a Partition Key',
+        lead: 'Pick your Partition Key from access patterns',
         details: [
-          'Pick a smart key (like **user_id**) to decide which shard owns each record',
-          '**Consistent Hashing** spreads keys evenly so adding a shard moves minimal data',
+          'A **Partition Key** (such as **user_id**) maps each record to its owning shard',
+          '**Consistent Hashing** spreads keys evenly and minimizes data movement when adding shards',
         ],
       },
     ],
@@ -764,99 +757,99 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Database Sharding',
-        plainMeaning: 'Splitting one database across multiple independent servers so writes run in parallel.',
+        plainMeaning: 'Horizontal partitioning that splits rows across separate database nodes to scale writes and storage.',
       },
       {
         term: 'Partition Key',
-        plainMeaning: 'Chosen ID (like user_id) that decides which shard stores a record.',
+        plainMeaning: 'Field (like user_id) chosen from your main queries to decide which shard owns each record.',
       },
       {
         term: 'Consistent Hashing',
-        plainMeaning: 'Hash-ring mapping so adding a new shard avoids shuffling most existing data.',
+        plainMeaning: 'Hash-ring mapping so adding or removing a shard relocates only a small fraction of keys.',
       },
       {
-        term: 'Write Bottleneck',
-        plainMeaning: 'When incoming saves exceed one Primary disk’s limit, requiring sharding.',
+        term: 'Hot Partition (Hot Key)',
+        plainMeaning: 'Skewed traffic hammering one shard (like a viral account or today’s timestamp) while peers sit idle.',
       },
     ],
     challengeSummary:
-      '**260 writes/s** are crushing your single Primary SQL DB (**130 req/s** max). Remove the Primary SQL DB and Read Replica, replace them with **1–2 Sharded NoSQL DBs** wired behind your App Servers and Cache, and hold **98%+ Uptime**, **45%+ Cache hits**, and **<= 140ms Speed** under **$195/hr**.',
-    solutionHeadline: 'Scaling Writes — And Why Engineers Shard Last',
+      'Spread new records across **shards**. Keep the cache working for popular reads. What decides where a new record goes?',
+    solutionHeadline: 'What if one database cannot keep up?',
     solutionIntro:
-      'Replacing one Primary SQL disk with **Sharded NoSQL DB** rings unlocks **650 req/s** per cluster at crisp **14ms** speed.',
+      '**Sharding** splits the records across machines. They can share 260 changes a second, but finding data across several machines gets harder.',
     solutionPoints: [
       {
-        lead: 'How reads and heavy writes flow now',
+        lead: 'How reads and writes flow now',
         details: [
-          'Your **Cache** keeps absorbing repeat reads so hot lookups stay in RAM',
-          'All **260 writes/s** fan out across independent shards instead of lining up on one disk',
+          '**Memory Cache** still catches repeat reads in RAM so shards focus on writes and misses',
+          'Writes fan out across shards instead of queuing behind one Primary (**650 req/s** per cluster in this model)',
         ],
       },
       {
-        lead: 'Why giant write-heavy apps use LSM-Trees',
+        lead: 'Storage engine trade-off: B-Tree vs. LSM-Tree',
         details: [
-          'Engines like **Cassandra** and **DynamoDB** append writes sequentially straight down disk',
-          'Way faster for nonstop feeds and chat than editing scattered SQL pages in place',
+          '**LSM-Trees** (Cassandra, RocksDB) append writes sequentially for high write throughput, trading extra read lookups and background **compaction** spikes',
+          '**B-Trees** (Postgres, MySQL) shine for predictable point lookups and row-level transactions; teams can shard SQL too when relational guarantees matter',
         ],
       },
       {
-        lead: 'The honest trade-off: shard last, not first',
+        lead: 'The honest trade-offs: why you shard last',
         details: [
-          'Joining data across two different shards (**cross-shard joins**) is slow and messy',
-          'Pick a bad Partition Key and one unlucky shard turns into a **Hot Partition**',
+          '**Cross-shard joins** and multi-shard transactions become slow or complex — querying by a non-partition key forces scatter-gather or extra indexes',
+          'Resharding live data and mitigating **hot keys** add permanent operational complexity',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Horizontal Partitioning (Sharding)',
-        plainMeaning: 'Dividing rows across separate database nodes so writes and storage scale linearly.',
+        term: 'Horizontal Partitioning',
+        plainMeaning: 'Splitting rows across independent database machines when writes or dataset size outgrow one server.',
       },
       {
-        term: 'Consistent Hashing',
-        plainMeaning: 'Placing keys and shards on a ring so resizing only relocates a tiny slice.',
-      },
-      {
-        term: 'Hot Partition (Hot Key)',
-        plainMeaning: 'One viral key hammering a single shard while other shards sit mostly empty.',
+        term: 'Access-Pattern Modeling',
+        plainMeaning: 'Designing tables and partition keys around how the app queries data to avoid expensive cross-shard scans.',
       },
       {
         term: 'LSM-Tree vs. B-Tree',
-        plainMeaning: 'B-Trees shine for SQL lookups/transactions; LSM-Trees crush heavy sequential writes.',
+        plainMeaning: 'LSM-Trees favor heavy sequential writes (at compaction/read cost); B-Trees favor predictable reads and in-place row locking.',
+      },
+      {
+        term: 'Scatter-Gather Query',
+        plainMeaning: 'Asking every shard and merging results — slow because p99 latency waits on the slowest shard.',
       },
     ],
     whatsNextTeaser:
-      'Your app scales reads, writes, media, and attacks — in Lesson 9, servers start crashing every 9 seconds, so you will make your city unbreakable with Redundancy and Auto-Healing!',
+      'Your system scales reads, writes, uploads, and attacks — in Lesson 9, live Chaos crashes servers every 9 seconds, testing redundancy, failover, and recovery.',
   },
 
   // =========================================================================
   // L9 — SURVIVING CRASHES
   // =========================================================================
   L9: {
-    guideHeadline: 'Designing Systems That Survive Live Crashes',
+    guideHeadline: 'Can the app survive a crash?',
     guideIntro:
-      'Hardware **always breaks** in the cloud — in this lesson, live Chaos knocks out a building every **9 seconds**.',
+      'Every **9 seconds**, the simulator breaks a building or slows a region. A backup only helps if requests can reach it.',
     guidePoints: [
       {
-        lead: 'Every lone building is a Single Point of Failure',
+        lead: 'Spot every Single Point of Failure (SPOF)',
         details: [
-          'Starter city has only **1 DNS, 1 Gateway, 1 LB, 1 Cache, and 1 DB**',
-          'If Chaos hits any lone box, all **500 req/s** slam straight into a brick wall',
+          'Your starter city has lone boxes at **DNS, Gateway, LB, Cache, and SQL** — losing any one drops traffic',
+          'Note: real managed DNS is already Anycast-redundant; adding a 2nd DNS here models multi-provider failover and clears the sim’s SPOF check',
         ],
       },
       {
-        lead: 'Double up critical tiers (N+1 Redundancy)',
+        lead: 'Add N+1 redundancy and cross-wire tiers',
         details: [
-          'Think of a twin-engine airplane built to keep flying smoothly if one engine quits',
-          'Run **at least 2 copies** of every essential tier and **cross-wire** them together',
+          'Run at least **2 live copies** of each critical tier so remaining healthy nodes carry peak load when one drops',
+          'Cross-wire adjacent layers so traffic has alternate paths around any failed node',
         ],
       },
       {
-        lead: 'Deploy an Auto-Healer Monitor',
+        lead: 'Pair fast recovery with smart monitoring',
         details: [
-          'Think of an automated pit crew that fixes broken engines mid-race',
-          'Spots crashed nodes immediately and repairs them in seconds so backups aren’t solo long',
+          'Place a **Health Monitor** to detect downed nodes and automate repair — shrinking **MTTR** (recovery time)',
+          'In production, alert on user-facing error/latency burn and bound retries with **exponential backoff + jitter** so blips do not trigger retry storms',
         ],
       },
     ],
@@ -864,106 +857,106 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Redundancy (N+1)',
-        plainMeaning: 'Running at least one live spare at every critical tier so any single crash survives.',
+        plainMeaning: 'Running at least one extra live node per critical tier so a single failure leaves enough capacity.',
       },
       {
         term: 'Failover',
-        plainMeaning: 'Automatically steering traffic off a crashed box onto a healthy twin.',
+        plainMeaning: 'Steering traffic from an unhealthy node to a healthy peer after failed health checks.',
       },
       {
-        term: 'Auto-Healer Monitor',
-        plainMeaning: 'Automated watchdog that detects downed buildings and repairs them in seconds.',
+        term: 'Health Monitor',
+        plainMeaning: 'Observability and auto-repair tier that detects faults and restores downed nodes quickly.',
       },
       {
-        term: 'Chaos Testing',
-        plainMeaning: 'Breaking your own servers on purpose to prove backups work before real disasters hit.',
+        term: 'MTTR (Mean Time to Recovery)',
+        plainMeaning: 'Average time to detect and heal a failure — cutting MTTR often saves more availability than chasing rare hardware.',
       },
     ],
     challengeSummary:
-      'Live Chaos strikes every **9 seconds** under **500 req/s** of mixed traffic. Place an **Auto-Healer Monitor**, double up every lone tier (plus a 4th App Server) and cross-wire for **0 SPOFs**, survive **1+ Chaos event**, and hold **98.5%+ Uptime** under **$255/hr**.',
-    solutionHeadline: 'Why Fast Recovery Beats Indestructible Hardware',
+      'Remove places where one failure stops the whole app. Add a **Health Monitor** and survive a failure while keeping at least **98.5%** of requests working.',
+    solutionHeadline: 'What happens when a server fails?',
     solutionIntro:
-      'Combining **cross-wired twins** with an **Auto-Healer Monitor** turns sudden live crashes into invisible blips.',
+      'Extra servers give traffic another route. The **Health Monitor** helps the city detect failures and recover faster.',
     solutionPoints: [
       {
-        lead: 'What happens the second Chaos hits',
+        lead: 'What happens during a live crash (model vs. reality)',
         details: [
-          'A Gateway or Load Balancer drops — traffic glides instantly onto its **cross-wired twin**',
-          'Seconds later, your **Monitor** finishes repairs and restores full redundancy',
+          'When a stateless Gateway or LB drops, traffic shifts to its twin while the **Health Monitor** repairs it',
+          'In production, failover is not zero-cost: health checks take seconds, in-flight calls fail/retry, and **database failover** needs consensus + fencing to prevent **split-brain**',
         ],
       },
       {
-        lead: 'Why cloud giants assume machines WILL fail',
+        lead: 'Why cloud reliability focuses on recovery',
         details: [
-          'Spending fortunes on "unbreakable" servers still fails when a single cable snaps',
-          'Cheap redundant copies + fast automated recovery is how Big Tech hits **99.99% Uptime**',
+          'Expensive "unbreakable" hardware still fails on bad deploys, power cuts, or fiber breaks',
+          'Redundant commodity tiers, automated health checks, and rehearsed recovery drills cut outages dramatically',
         ],
       },
       {
-        lead: 'The honest trade-off: paying for headroom',
+        lead: 'The honest trade-offs: idle headroom & complexity',
         details: [
-          'Keeping twin tiers and spare capacity costs more per hour than bare minimums',
-          'Foundations complete — you now hold the exact 9-piece toolkit behind every global app!',
+          'Carrying **N+1 spare capacity** raises hourly bills and doubles operational wiring',
+          'Foundations complete — next, apply these 9 building blocks to five real-world product scenarios!',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Zero-SPOF & Failover',
-        plainMeaning: 'Removing every lone dependency so no single failure breaks user traffic.',
+        term: 'Active-Active Failover',
+        plainMeaning: 'Running multiple live nodes simultaneously so backups are always warm and proven under real load.',
       },
       {
-        term: 'Active-Active Architecture',
-        plainMeaning: 'Running twin tiers that both serve live traffic instead of untested cold backups.',
+        term: 'Split-Brain & Fencing',
+        plainMeaning: 'When two databases both act as Primary after a network glitch; consensus and fencing tokens reject stale writes.',
       },
       {
-        term: 'MTTR (Mean Time to Recovery)',
-        plainMeaning: 'Average time to heal a crash — shrinking MTTR from hours to seconds saves uptime.',
+        term: 'Retry Storm & Jitter',
+        plainMeaning: 'Naive instant retries multiply load during slowdowns; backoff with random jitter and retry budgets stop cascades.',
       },
       {
         term: 'Chaos Engineering',
-        plainMeaning: 'Netflix’s discipline of injecting controlled crashes continuously to verify resilience.',
+        plainMeaning: 'Testing controlled failures deliberately to uncover hidden SPOFs and verify alerts before real incidents.',
       },
     ],
     whatsNextTeaser:
-      'Foundations complete! Time for Boss 1 — Build YouTube from a blank grid using your full video, caching, and sharding toolkit.',
+      'Foundations complete! Next in Boss 1 — design **YouTube** from a blank grid, weighing media bandwidth against metadata scale.',
   },
 
   // =========================================================================
   // B1 — BUILD YOUTUBE
   // =========================================================================
   'boss-youtube': {
-    guideHeadline: 'Boss 1: Designing YouTube (Two Highways for Global Video)',
+    guideHeadline: 'YouTube: watch while others upload',
     guideIntro:
-      'YouTube serves **~200 views for every 1 upload**, so squeezing massive 4K videos and tiny titles onto one lane collapses instantly.',
+      'Fetching a title is quick. Moving a video is expensive. Which parts of the system can the two jobs share?',
     guidePoints: [
       {
-        lead: 'Split into Media Plane vs. Metadata Plane',
+        lead: 'Separate the Media Plane from the Metadata Plane',
         details: [
-          'Think of separating freight rail tracks from high-speed passenger trains',
-          'Huge video bytes never touch your **App Servers**; tiny text stays lightning fast',
+          'A 2-hour 4K upload is gigabytes (storage & CDN egress); its title, comments, and views are kilobytes (API & DB)',
+          'Never route raw video bytes through regular **App Servers** — keep media and metadata on independent lanes',
         ],
       },
       {
-        lead: 'Stream 420 req/s straight from Edge CDN',
+        lead: 'Stream 420 video req/s from Edge CDN',
         details: [
-          'Wire **Internet → Edge CDN → Object Storage** so popular clips play from nearby cities',
-          'Top **5% of trending videos** generate **80%+ of global views**',
+          'Wire **Internet → Edge CDN → Object Storage** so popular clips stream from nearby hubs',
+          'Viewing follows a steep **Zipf skew** (a tiny viral slice drives most views); private/unlisted videos use **signed URLs**',
         ],
       },
       {
-        lead: 'Encode 80 4K uploads/s in parallel',
+        lead: 'Encode 80 uploads/s asynchronously in parallel',
         details: [
-          'Wire **Gateway → Chunker → Queue → 2 Transcoders → Object Storage** (plus Chunker → Storage)',
-          'Parallel workers turn one 2-hour video into 360p/1080p/4K clips in minutes',
+          'Wire **Gateway → File Splitter → Queue → 2 Video Encoders → Object Storage** (plus **Splitter → Storage**)',
+          'In production, clients upload chunks directly to Object Storage via **presigned URLs**, then parallel workers encode 360p/1080p/4K segments',
         ],
       },
       {
-        lead: 'Power titles and comments with Cache + Shards',
+        lead: 'Serve titles & comments via Cache + Sharded DB',
         details: [
-          'WAF **Gateway** blocks **60 attacks/s** and sends **320 metadata req/s** to **LB → App Servers**',
-          'Pair **Cache** + **Sharded DB** (like YouTube’s Vitess) + an **Auto-Healer Monitor**',
+          '**API Gateway & Firewall** blocks **60 attacks/s** and sends **320 metadata req/s** to **LB → App Servers**',
+          'Pair **Memory Cache** + **Sharded DB** (like YouTube’s sharded MySQL/Vitess) + a **Health Monitor**',
         ],
       },
     ],
@@ -971,106 +964,106 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Media vs. Metadata Plane',
-        plainMeaning: 'Separating giant video files from tiny text records like titles, views, and comments.',
+        plainMeaning: 'Separating heavy binary video storage and streaming from lightweight text records like titles and comments.',
       },
       {
-        term: 'Video Transcoding',
-        plainMeaning: 'Converting one raw upload into multiple resolutions so every phone and TV plays smoothly.',
+        term: 'Adaptive Bitrate (HLS/DASH)',
+        plainMeaning: 'Delivering short 2–4s video segments at multiple qualities so playback adapts smoothly as Wi-Fi shifts.',
       },
       {
-        term: 'Adaptive Streaming',
-        plainMeaning: 'Delivering 2–4 second video segments that shift quality smoothly as Wi-Fi changes.',
+        term: 'Parallel DAG Encoding',
+        plainMeaning: 'Splitting one video into independent clips so many workers encode resolutions and thumbnails at once.',
       },
       {
-        term: 'Parallel Encoding',
-        plainMeaning: 'Processing sliced video chunks across many workers at once for fast publishing.',
+        term: 'Zipf Popularity Skew',
+        plainMeaning: 'A small fraction of viral videos generates most global views, making edge caching highly effective.',
       },
     ],
     challengeSummary:
-      'Build YouTube from scratch for **880 req/s** (**420 static video**, **260 reads**, **60 writes**, **80 4K uploads**, **60 attacks**). Hold **96%+ Uptime**, **<= 220ms Speed**, **65%+ CDN offload**, and **85%+ chunked uploads** with a cached **Sharded DB** under **$260/hr**.',
-    solutionHeadline: 'How YouTube Scales to Billions of Daily Views',
+      'Handle **880 requests a second**. Keep streams playing during uploads and let people browse titles while videos are processed.',
+    solutionHeadline: 'Why can you watch while others upload?',
     solutionIntro:
-      'Isolating **video delivery**, **parallel encoding**, and **cached metadata** lets billions stream while creators upload nonstop.',
+      'Playing a video, preparing a new upload and looking up titles use separate routes. A big upload does not have to hold up playback.',
     solutionPoints: [
       {
-        lead: 'How every packet finds its highway',
+        lead: 'How each product action maps to a lane',
         details: [
-          'Viewers stream **420 req/s** off **Edge CDN**, never touching your compute fleet',
-          'Uploads chunk into **Queue → 2 Transcoders**, while titles hit **Cache → Sharded DB**',
+          '**Play video**: **420 req/s** hit **Edge CDN** (misses pull from **Object Storage**), bypassing App Servers',
+          '**Upload video**: **File Splitter → Queue → 2 Video Encoders → Object Storage**; **Browse/comment**: **WAF → LB → App → Cache → Sharded DB**',
         ],
       },
       {
-        lead: 'Why CDN caching dominates global video',
+        lead: 'Why real video platforms embed edge caches',
         details: [
-          'Real viewing follows a steep **Zipf curve** — a tiny viral slice drives almost all traffic',
-          'Parking hot videos inside local ISPs (**Google Global Cache**) cuts bandwidth costs massively',
+          'Bandwidth dominates video cost — parking hot clips inside local ISPs (like **Google Global Cache**) cuts transit cost and startup delay',
+          'Rare long-tail videos stay cheaply in central Object Storage instead of wasting edge SSDs',
         ],
       },
       {
-        lead: 'The honest trade-off: viral view counts',
+        lead: 'The honest trade-offs: eventual counts & publish delay',
         details: [
-          'Updating one SQL row 50 million times during a music drop locks the database',
-          'Real YouTube batches view counts in streams for a few seconds before flushing to shards',
+          'Updating one SQL row per view locks during viral drops — platforms batch views in streams, trading a few seconds of count lag for stability',
+          'Creators wait through async encoding, and retries require **idempotent** chunk writes so partial failures resume cleanly',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Media vs. Metadata Plane',
-        plainMeaning: 'Independent architectures for binary video bytes versus lightweight database text.',
+        term: 'Control vs. Data Plane',
+        plainMeaning: 'Separating low-bandwidth coordination APIs from massive-bandwidth media transfer.',
       },
       {
-        term: 'DAG Transcoding Pipeline',
-        plainMeaning: 'Parallel workflow encoding video chunks into multiple resolutions, audio, and thumbnails.',
+        term: 'Origin Shield',
+        plainMeaning: 'Mid-tier cache preventing hundreds of global CDN hubs from fetching the same new viral clip at once.',
       },
       {
-        term: 'Adaptive Bitrate (HLS/DASH)',
-        plainMeaning: 'Short multi-quality video segments that prevent buffering on flaky mobile networks.',
+        term: 'Batched Counter Aggregation',
+        plainMeaning: 'Buffering rapid view increments in streams before flushing totals to avoid hot-row DB locks.',
       },
       {
-        term: 'Zipf Popularity Skew',
-        plainMeaning: 'Top ~5% of viral videos drive >80% of bytes, making Edge CDNs extraordinarily effective.',
+        term: 'Sharded SQL (Vitess)',
+        plainMeaning: 'Horizontal sharding works on relational SQL too — not only NoSQL — when structured metadata grows huge.',
       },
     ],
     whatsNextTeaser:
-      'You just built YouTube! Next up in Boss 2 — Build Meta News Feed, where one celebrity posting to 100 million followers breaks normal fan-out.',
+      'Video scales via separate media and metadata planes — next in Boss 2, design **Meta News Feed**, where one celebrity posting to millions breaks simple feed fan-out.',
   },
 
   // =========================================================================
   // B2 — BUILD META NEWS FEED
   // =========================================================================
   'boss-meta': {
-    guideHeadline: 'Boss 2: Designing Meta News Feed (Taming Viral Celebrities)',
+    guideHeadline: 'News feed: what if a celebrity posts?',
     guideIntro:
-      'Pre-building feeds makes scrolling instant — until a **100M-follower celebrity** posts a selfie and melts your servers.',
+      'Preparing a feed in advance makes scrolling fast. But copying one post into millions of feeds can delay everyone else.',
     guidePoints: [
       {
-        lead: 'Push Fan-Out works great for normal users',
+        lead: 'Push Fan-Out: fast reads, heavy writes',
         details: [
-          'Think of dropping a postcard into 300 friends’ mailboxes the second you post',
-          '**Queue → Fan-Out Workers** pre-fill follower **Timeline Caches** so feeds load instantly',
+          'When a normal user posts, **Queue → Feed Workers** append the post ID to followers’ cached timelines',
+          'Trade-off: fast feed reads, but wastes writes on inactive followers and complicates post edits or deletes',
         ],
       },
       {
-        lead: 'Why Push breaks on mega-celebrities',
+        lead: 'Pull-on-Read: cheap writes, heavier reads',
         details: [
-          'Copying one celebrity selfie into **100M caches** causes massive **write amplification**',
-          'Millions clicking that post at once also create a scorching **Hot Key** on one shard',
+          'For mega-celebrities (millions of followers), skip pushing and merge their posts when a follower opens the feed',
+          'Park viral celebrity posts in a **Hot-Key Cache** so reads stay in RAM instead of melting one DB shard',
         ],
       },
       {
-        lead: 'Solve both with Hybrid Fan-Out',
+        lead: 'Hybrid Fan-Out blends both — at extra complexity',
         details: [
-          'Normal users keep fast **Push**; celebrities skip push and merge on read (**Pull-on-Read**)',
-          'Park viral celebrity posts in a dedicated **Hot-Key Cache Shield** so reads stay in RAM',
+          'Automatically flips accounts between Push and Pull as follower counts cross a dynamic threshold',
+          'Real feeds also enforce **privacy/visibility checks** and ranking before returning posts to a viewer',
         ],
       },
       {
-        lead: 'Wire BOTH locked traffic sources safely',
+        lead: 'Wire BOTH locked sources through redundant shields',
         details: [
-          'Feed **Global Users** + **Celebrity Spikes** through **twin WAF Gateways** (blocks **80 attacks/s**)',
-          'Offload **260 media req/s** to **CDN**, plus **2 Caches + Fan-Out + Sharded DB + Monitor**',
+          'Route **Global Social Users** + **Viral Celebrity Spikes** into twin **WAF Gateways** (blocking **80 attacks/s**)',
+          'Offload **260 media req/s** to **Edge CDN**, plus **2 Caches + Queue + Feed Workers + Sharded DB + Health Monitor**',
         ],
       },
     ],
@@ -1078,106 +1071,106 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Push vs. Pull Fan-Out',
-        plainMeaning: 'Push copies posts to followers upfront; Pull merges posts only when a follower opens the app.',
+        plainMeaning: 'Push pre-computes follower feeds on write (fast reads); Pull merges on read (cheap writes for celebrities).',
       },
       {
         term: 'Hybrid Fan-Out',
-        plainMeaning: 'Fast Push for everyday accounts paired with Pull-on-Read for mega-celebrities.',
+        plainMeaning: 'Using Push for typical accounts and Pull-on-Read for high-follower accounts to balance read and write costs.',
+      },
+      {
+        term: 'Write Amplification',
+        plainMeaning: 'One single user action multiplying into millions of internal cache or database writes.',
       },
       {
         term: 'Hot Key',
-        plainMeaning: 'One viral post drawing so much traffic it threatens to melt a single server or shard.',
-      },
-      {
-        term: 'Timeline Cache',
-        plainMeaning: 'Pre-built list of recent post IDs kept ready in RAM for instant feed loading.',
+        plainMeaning: 'One viral record drawing concentrated traffic that can saturate a single cache server or DB shard.',
       },
     ],
     challengeSummary:
-      'Design Meta’s News Feed for **1,000 req/s** (340 reads, 140 writes, **260 static media**, **180 Viral Celebrity Spikes**, **80 attacks**). Wire both sources behind **WAF Gateways** with **CDN + Dual Caches (55%+ hits) + Queue + Fan-Out + Sharded DB + Monitor**, holding **96%+ Uptime** and **<= 180ms Speed** under **$280/hr**.',
-    solutionHeadline: 'How Hybrid Fan-Out Beats the Celebrity Problem',
+      'Handle **1,000 requests a second**. Keep feeds fast during a viral post and explain which updates you can postpone.',
+    solutionHeadline: 'What happens when a post goes viral?',
     solutionIntro:
-      'Blending **pre-built Push feeds** with a **Hot-Key Celebrity Cache Shield** keeps timelines snappy under viral spikes.',
+      'A background worker adds ordinary posts to feeds. A **Cache** keeps popular posts ready so millions of readers need not ask the database for the same thing.',
     solutionPoints: [
       {
         lead: 'How normal and viral traffic flow',
         details: [
-          'Photos offload to **Edge CDN** while twin **WAF Gateways** drop **80 attacks/s**',
-          'Normal posts fan out via **Queue → Workers → Sharded DB**; viral spikes hit **RAM Caches**',
+          'Photos offload to **Edge CDN** while twin **WAF Gateways** block **80 attacks/s**',
+          'Normal posts fan out via **Queue → Feed Workers → Sharded DB**; viral celebrity reads hit **Memory Caches**',
         ],
       },
       {
-        lead: 'How Meta’s TAO cache handles 50k simultaneous misses',
+        lead: 'Stopping hot-key stampedes in production',
         details: [
-          '50,000 simultaneous misses on one viral post collapse into **1 SQL query**',
-          'Copying hot keys across multiple RAM servers (**salting**) stops any single box overloading',
+          'Systems like Meta’s **TAO** coalesce thousands of simultaneous misses on one post into **one DB query**',
+          'Replicating a viral key across multiple cache slots (**key salting**) stops one cache server’s network card from maxing out',
         ],
       },
       {
-        lead: 'The honest trade-off: dynamic thresholds',
+        lead: 'The honest trade-offs: staleness, privacy & thresholds',
         details: [
-          'Creators can go viral overnight and jump from 2,000 to 2,000,000 followers',
-          'Real systems auto-flip accounts from Push to Pull once they cross ~50k followers',
+          'Creators go viral overnight — thresholds (~50k followers) must adapt dynamically, and inactive users should drop out of Push',
+          'Public viral posts cache easily, whereas private/friends-only posts still need per-viewer authorization checks',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Hybrid Fan-Out',
-        plainMeaning: 'Fan-out-on-write below ~50k followers, fan-out-on-read for high-follower accounts.',
-      },
-      {
-        term: 'Write Amplification',
-        plainMeaning: 'One single user post multiplying into millions of internal cache or database writes.',
+        term: 'Request Coalescing',
+        plainMeaning: 'Merging thousands of identical simultaneous cache misses into a single database lookup.',
       },
       {
         term: 'Hot-Key Salting',
-        plainMeaning: 'Replicating a viral key across multiple cache slots (post#1..#N) to spread read load.',
+        plainMeaning: 'Copying one viral key across multiple cache slots (post#1..#N) so read load spreads across servers.',
       },
       {
-        term: 'Request Coalescing',
-        plainMeaning: 'Merging thousands of identical simultaneous cache misses into one database lookup.',
+        term: 'Dynamic Fan-Out Threshold',
+        plainMeaning: 'Auto-flipping an account from Push to Pull once its follower count crosses a high-fan-out cutoff.',
+      },
+      {
+        term: 'Visibility Filtering',
+        plainMeaning: 'Checking privacy and block lists before serving cached posts so private content never leaks.',
       },
     ],
     whatsNextTeaser:
-      'Feeds wait for you to swipe — in Boss 3 (Build WhatsApp), 2 billion phones expect live messages in milliseconds using stateful WebSockets!',
+      'News feeds wait for you to pull down — next in Boss 3, design **WhatsApp**, where live chat holds open stateful connections and protects message privacy.',
   },
 
   // =========================================================================
   // B3 — BUILD WHATSAPP
   // =========================================================================
   'boss-whatsapp': {
-    guideHeadline: 'Boss 3: Designing WhatsApp (Instant Live Chat at Scale)',
+    guideHeadline: 'WhatsApp: keep messages moving',
     guideIntro:
-      'Normal web requests work like mailing postcards — live chat uses **WebSockets** to hold open instant two-way lines.',
+      'A chat app keeps a connection open for each active device. An idle phone and a phone sending a video use different resources.',
     guidePoints: [
       {
-        lead: 'Hold live connections on WebSocket Gateways',
+        lead: 'Hold live lines on Stateful WebSocket Servers',
         details: [
-          'Think of keeping a live two-way phone call open instead of knocking every second',
-          'Run **2+ WebSocket Gateways** to push **460 live chat req/s** in milliseconds',
+          'Unlike stateless HTTP, each **Live WebSocket Server** pins open two-way pipes to phones for fast push delivery',
+          'Run **2+ WebSocket Servers** for **460 live chat req/s** here, remembering idle sockets still consume RAM and file descriptors',
         ],
       },
       {
-        lead: 'Track online phones and catch offline ones',
+        lead: 'Track online sessions & buffer offline phones',
         details: [
-          'WebSockets are **stateful** — a **Cache** remembers which Gateway holds each phone',
-          'Phone in airplane mode? Park texts in an **Offline Message Queue** + append-fast **Sharded DB**',
+          'A fast **Memory Cache** maps each online user to the WebSocket Server holding their socket',
+          'If a phone is offline, park messages in a **Message Queue** + append-fast **Sharded DB** until it reconnects',
         ],
       },
       {
-        lead: 'Keep heavy photos out of the chat pipe',
+        lead: 'Keep encrypted media out of the chat pipe',
         details: [
-          'Never shove 40 MB voice notes or videos down your lightweight chat socket',
-          'Upload **out-of-band** via **Chunker → Object Storage → CDN**, sending only a tiny link in chat',
+          'Never send 40 MB voice notes or videos down lightweight chat sockets',
+          'Encrypt media on-device (**E2EE**), upload **out-of-band** via **File Splitter → Object Storage → CDN**, and send only a tiny link + key in chat',
         ],
       },
       {
-        lead: 'Separate standard logins from live chat',
+        lead: 'Route chat, media, and account APIs cleanly',
         details: [
-          '**Geo-DNS** splits live chat to **WebSockets**, media to **CDN**, and logins to **WAF → LB**',
-          'Add an **Auto-Healer Monitor** to keep chat lines alive worldwide',
+          'In production, **Geo-DNS** maps separate subdomains (**chat.**, **media.**, **api.**) to regional endpoints (modeled as a front DNS split here)',
+          'Guard account APIs with **WAF → LB → App Servers** and add a **Health Monitor**',
         ],
       },
     ],
@@ -1185,213 +1178,213 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'WebSocket',
-        plainMeaning: 'Persistent two-way connection letting servers push live messages instantly.',
+        plainMeaning: 'Long-lived two-way connection letting servers push live messages without constant polling.',
       },
       {
-        term: 'Stateful Gateway',
-        plainMeaning: 'Server holding live pinned user connections, tracked via a fast session directory.',
+        term: 'Concurrency vs. Traffic',
+        plainMeaning: 'Simultaneous open sockets drive server memory limits; messages/sec drive CPU, queue, and storage throughput.',
+      },
+      {
+        term: 'Out-of-Band Encrypted Media',
+        plainMeaning: 'Encrypting photos/videos on the phone, uploading via Object Storage + CDN, and sending only a link in chat.',
       },
       {
         term: 'Offline Delivery Queue',
-        plainMeaning: 'Durable mailbox holding messages safely until an offline phone reconnects.',
-      },
-      {
-        term: 'Out-of-Band Media',
-        plainMeaning: 'Uploading photos/videos through a file lane and sending just a tiny link in chat.',
+        plainMeaning: 'Durable buffer holding undelivered messages until an offline device reconnects and acknowledges receipt.',
       },
     ],
     challengeSummary:
-      'Build WhatsApp for **950 req/s** (**460 live chat**, 160 reads, 120 writes, **120 static media**, **20 uploads**, **70 attacks**). Run **2+ WebSocket Gateways** with **Queue + Sharded DB + Monitor**, chunk **80%+ media** via **Chunker + Object Storage + CDN**, and hold **96%+ Uptime** and **<= 150ms Speed** under **$260/hr**.',
-    solutionHeadline: 'Why Separating Chat Sockets From Media Keeps Chat Instant',
+      'Keep messages flowing while people send attachments. Use **two or more chat servers** and give files their own route.',
+    solutionHeadline: 'Why send photos separately from messages?',
     solutionIntro:
-      'Dedicating **twin WebSocket Gateways** to tiny text packets while offloading media keeps global chat under **150ms**.',
+      'The **WebSocket Servers** carry short messages. Photos take a different route so a large upload does not delay the next reply.',
     solutionPoints: [
       {
-        lead: 'How every chat workload stays isolated',
+        lead: 'How each chat workload stays isolated',
         details: [
-          '**Geo-DNS** routes **460 live chat req/s** straight to **2 WebSocket Gateways**',
-          '**Cache** maps online sessions, **Queue → Sharded DB** saves history, **Chunker + CDN** handles media',
+          'Subdomains route **460 live chat req/s** to **2 Live WebSocket Servers**, media to **CDN**, and logins to **WAF → LB → App**',
+          '**Cache** maps active sessions, **Queue → Sharded DB** persists history/offline bursts, and **File Splitter + Storage** handles blobs',
         ],
       },
       {
-        lead: 'Why LSM-Tree Sharded DBs own chat history',
+        lead: 'Why LSM-Tree shards fit chat history — and the trade-off',
         details: [
-          'Chat is almost pure nonstop appends plus loading the latest ~50 lines',
-          'Append-friendly **LSM-Trees** (Cassandra/ScyllaDB) absorb massive message streams effortlessly',
+          'Chat is mostly sequential appends plus loading the latest ~50 lines — an **LSM-Tree** sweet spot',
+          'Trade-off: full-text search across old chats is harder, and **E2EE** means search must run on-device since servers cannot read plaintext',
         ],
       },
       {
-        lead: 'The honest trade-off: stateful failovers',
+        lead: 'The honest trade-offs: reconnect storms & ordering',
         details: [
-          'If a WebSocket server restarts, millions of phones reconnect at once (**thundering herd**)',
-          'Real apps add randomized reconnect backoff and server **Snowflake IDs** for exact ordering',
+          'Restarting a stateful WebSocket server disconnects thousands of phones at once — clients need **randomized reconnect backoff**',
+          'Phone clocks drift and retries can duplicate packets, so servers assign **Snowflake/sequence IDs** and phones deduplicate **at-least-once** deliveries',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Full-Duplex WebSockets',
-        plainMeaning: 'Long-lived two-way pipes where client and server push messages anytime.',
-      },
-      {
         term: 'Stateful vs. Stateless Tiers',
-        plainMeaning: 'WebSockets hold open user lines (stateful); account APIs stay stateless behind an LB.',
+        plainMeaning: 'WebSocket nodes hold pinned live sockets (harder to drain/restart); auth and profile APIs stay stateless.',
       },
       {
-        term: 'Out-of-Band Media Offload',
-        plainMeaning: 'Routing encrypted media blobs through Object Storage + CDN to keep chat lightweight.',
+        term: 'End-to-End Encryption (E2EE)',
+        plainMeaning: 'Messages and media are encrypted on sender devices so servers route ciphertext without reading content.',
       },
       {
-        term: 'Snowflake IDs',
-        plainMeaning: 'Server-generated, time-sortable unique IDs that order chats even if phone clocks drift.',
+        term: 'Snowflake & Sequence IDs',
+        plainMeaning: 'Server-generated ordered IDs that keep chats sorted and enable exact offline catch-up despite clock drift.',
+      },
+      {
+        term: 'Reconnect Jitter',
+        plainMeaning: 'Spreading client reconnection delays randomly after a server restart to prevent a thundering herd.',
       },
     ],
     whatsNextTeaser:
-      'Chat flies worldwide — in Boss 4 (Build Stripe), losing or double-charging even ONE dollar is unacceptable!',
+      'Chat prioritizes instant delivery and privacy — next in Boss 4, design **Stripe**, where durability, idempotency, and auditability outweigh raw speed.',
   },
 
   // =========================================================================
   // B4 — BUILD STRIPE
   // =========================================================================
   'boss-stripe': {
-    guideHeadline: 'Boss 4: Designing Stripe (Zero-Loss Money & Exactness)',
+    guideHeadline: 'Stripe: did the payment go through?',
     guideIntro:
-      'Social likes can lag by two seconds, but in payments **losing or double-charging one dollar** destroys trust instantly.',
+      'A customer taps Pay and sees a timeout. The money may already have moved. How can they retry without paying twice?',
     guidePoints: [
       {
-        lead: 'Use strict ACID SQL — never eventual NoSQL',
+        lead: 'Require strict ACID transactions & strong isolation',
         details: [
-          'Think of a sealed bank vault: a transfer finishes **all-or-nothing**, never halfway',
-          '**Primary SQL DBs** guarantee exact balances and zero vanished money',
+          'Default DB settings can still allow race conditions — payments need **ACID commits** plus strict isolation (row locks or Serializable)',
+          'Relational **SQL** is a classic fit (distributed ACID stores work too); avoid uncoordinated eventual writes for money balances',
         ],
       },
       {
-        lead: 'Block double-charges with Idempotency Keys',
+        lead: 'Guard retries with durable Idempotency Keys',
         details: [
-          'Think of a unique checkout receipt stamp checked at your **API Gateway**',
-          'If flaky Wi-Fi retries "Pay $100" three times, Stripe returns receipt #1 instead of triple-charging',
+          'Clients send a unique **Idempotency-Key** per checkout; your backend saves it **in the same DB transaction** as the charge',
+          'If flaky Wi-Fi retries "Pay $100", the server replays the saved result instead of charging again',
         ],
       },
       {
-        lead: 'Lock zero-loss durability with Sync Replication',
+        lead: 'Use Sync Replication — and know its trade-off',
         details: [
-          'Copy every payment to a **standby SQL Primary** BEFORE replying **"Approved"**',
-          'Even if a server crashes a millisecond later, zero committed dollars are lost',
+          'Wait for a **synchronous standby** (or consensus quorum) before replying **"Approved"** so a primary crash does not drop committed charges',
+          'Trade-off: adds write latency, and if the standby stalls you must either block writes or fail over carefully',
         ],
       },
       {
-        lead: 'Decouple webhooks and survive live Chaos',
+        lead: 'Isolate webhooks, analytics & live crashes',
         details: [
-          'Use an **Outbox Queue** for bank settlements and a **Read Replica** for merchant dashboards',
-          'Twin **WAF Gateways**, **LBs**, **2+ App Servers**, and an **Auto-Healer** survive crashes every **9s**',
+          'Use a **Transactional Outbox Queue** for bank/webhook delivery and a **Read Replica** for merchant dashboards',
+          'Cross-wire twin **WAF Gateways**, **LBs**, **2+ App Servers**, twin **sync SQL** nodes, and a **Health Monitor** for Chaos every **9s**',
         ],
       },
     ],
     guideParagraphs: [],
     guideTerms: [
       {
-        term: 'ACID Database',
-        plainMeaning: 'Strict relational DB guaranteeing all-or-nothing, permanent financial commits.',
+        term: 'ACID & Isolation Level',
+        plainMeaning: 'Atomic all-or-nothing commits paired with strict isolation so concurrent checkouts never race or double-spend.',
       },
       {
         term: 'Idempotency Key',
-        plainMeaning: 'Unique payment ID ensuring network retries never charge a card twice.',
+        plainMeaning: 'Client-generated checkout ID stored durably in the payment transaction so retries never trigger duplicate charges.',
       },
       {
         term: 'Synchronous Replication',
-        plainMeaning: 'Waiting for backup DB confirmation before approving, guaranteeing zero lost money.',
+        plainMeaning: 'Confirming writes on a standby or quorum before success — protects committed writes at higher latency and stall risk.',
       },
       {
         term: 'Transactional Outbox',
-        plainMeaning: 'Saving a charge and its webhook notice together so receipts never disappear on crash.',
+        plainMeaning: 'Writing payment rows and an outbox event in one DB transaction so webhooks publish reliably (at-least-once).',
       },
     ],
     challengeSummary:
-      'Build Stripe for **160 strict payments/s**, 180 reads, 90 writes, and **120 attacks/s** while Chaos triggers **Node Crashes & DDoS** every **9s**. Hold **99.5%+ Data Safety (ACID)**, **96%+ Uptime**, **<= 5/s leaked attacks**, and wire **2+ App Servers + SQL + Replica + Queue + Monitor** under **$250/hr**.',
-    solutionHeadline: 'How Financial Systems Guarantee Zero Lost Dollars',
+      'Protect **160 payments a second** during failures and attacks. Check the data safety score, then explain what the simulator cannot prove about duplicate charges.',
+    solutionHeadline: 'What if a payment gets interrupted?',
     solutionIntro:
-      'Twin **WAF/Idempotency Gateways**, **synchronous SQL Primaries**, and an **Outbox Queue** keep every penny exact under fire.',
+      'The database saves the payment and a reminder to send the next update together. A worker can retry that update without starting a new charge.',
     solutionPoints: [
       {
-        lead: 'How checkouts stay safe under live Chaos',
+        lead: 'How the model maps to production payment tiers',
         details: [
-          'Twin **WAF Gateways** drop **120 attacks/s** while cross-wired **LBs + App Servers** absorb crashes',
-          'Twin **sync SQL Primaries** hit **99.5%+ durability**; **Read Replica** shields live checkouts from analytics',
+          'Twin **WAF Gateways** drop **120 attacks/s** while cross-wired **LBs + App Servers** survive node crashes',
+          'Twin **sync SQL** nodes here model a **Primary + synchronous standby** (or quorum cluster); the **Read Replica** shields checkout from dashboard reads',
         ],
       },
       {
-        lead: 'How Stripe audits every cent in history',
+        lead: 'Auditing beyond the database: ledgers & reconciliation',
         details: [
-          'Never overwrite one balance number — record an append-only **double-entry ledger**',
-          'Every outgoing debit pairs with an exact credit so bank reconciliation is 100% provable',
+          'Store an append-only **double-entry ledger** (balanced debits and credits) rather than overwriting one mutable balance field',
+          'External card networks sit outside your DB transaction — **at-least-once Outbox** webhooks need idempotent receivers, plus daily **bank reconciliation** to catch drift',
         ],
       },
       {
-        lead: 'The honest trade-off: speed vs. certainty',
+        lead: 'The honest trade-off: latency & availability vs. certainty',
         details: [
-          'Waiting for synchronous backup confirmation adds a few extra milliseconds per charge',
-          'For money, paying **10ms extra** beats explaining a missing $10,000 wire every time',
+          'Waiting for synchronous standby confirmation adds latency (**+12ms** in this model) and can stall writes if a quorum breaks',
+          'For money, paying extra latency — or briefly refusing checkouts over risking lost or duplicate charges — is the deliberate trade-off',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'ACID & Double-Entry Ledger',
-        plainMeaning: 'Atomic SQL commits paired with immutable debit/credit logs for airtight auditing.',
+        term: 'Double-Entry Ledger',
+        plainMeaning: 'Immutable debit/credit journal where every transfer sums to zero, giving an auditable trail for every cent.',
       },
       {
-        term: 'Idempotency Keys',
-        plainMeaning: 'Client-generated unique IDs stored with payment results to make retries 100% safe.',
+        term: 'Payment State Machine',
+        plainMeaning: 'Explicit lifecycle (pending -> authorized -> captured/failed) preventing ambiguous half-finished charges.',
       },
       {
-        term: 'Zero RPO (Sync Replication)',
-        plainMeaning: 'Zero Recovery Point Objective — failover loses zero already-approved transactions.',
+        term: 'External Reconciliation',
+        plainMeaning: 'Automated jobs comparing your internal ledger against bank and card-network settlements to detect and fix discrepancies.',
       },
       {
-        term: 'Transactional Outbox Pattern',
-        plainMeaning: 'Writing DB state and outgoing event atomically so DB and Queue never drift apart.',
+        term: 'At-Least-Once Outbox Delivery',
+        plainMeaning: 'Relaying committed outbox events with retries so notices are not lost, requiring consumers to handle duplicates safely.',
       },
     ],
     whatsNextTeaser:
-      'You mastered video, feeds, live chat, and bank-grade payments — now combine EVERYTHING under nonstop Chaos Monkey attacks in the Final Boss: Build Netflix!',
+      'You balanced video, feeds, live chat, and strict payments — next in the Final Boss, combine every plane under nonstop Chaos in **Build Netflix**!',
   },
 
   // =========================================================================
   // B5 — BUILD NETFLIX
   // =========================================================================
   'boss-netflix': {
-    guideHeadline: 'Final Boss: Designing Netflix (Every Discipline Under Chaos)',
+    guideHeadline: 'Netflix: keep the premiere playing',
     guideIntro:
-      'All **8 traffic types** (**1,530 req/s**) hit at once while **Chaos Monkey** crashes servers, triggers premieres, and fires DDoS waves every **10 seconds**.',
+      'A new release draws a crowd while a server fails. Which features can slow down without interrupting playback?',
     guidePoints: [
       {
-        lead: 'Isolate lanes like ship bulkheads',
+        lead: 'Isolate workloads like watertight bulkheads',
         details: [
-          'Think of watertight ship compartments — one flood must never sink the whole vessel',
-          'Keep video streaming, studio encoding, live sync, browsing, and billing on **separate planes**',
+          'One failing feature must never sink playback — separate streaming, studio encoding, live sync, browsing, and billing',
+          'If recommendations slow down during a premiere, **circuit breakers** fall back to cached Top-10 rows so Play still works',
         ],
       },
       {
-        lead: 'Stream video & encode studio episodes',
+        lead: 'Stream video & encode studio masters off compute',
         details: [
-          '**Edge CDN + Object Storage** streams **520 video req/s** directly to viewers worldwide',
-          '**Chunker → Queue → Media Transcoder** encodes **70 studio uploads/s** asynchronously',
+          '**Edge CDN + Object Storage** serves **520 video req/s** (real Netflix embeds **Open Connect** appliances inside local ISPs)',
+          '**File Splitter → Queue → Video Encoder** processes **70 studio uploads/s** asynchronously',
         ],
       },
       {
         lead: 'Guard front doors & live playback sync',
         details: [
-          '**WebSocket Gateway** handles **120 req/s** of live watch-position sync',
-          'Twin **WAF Gateways** block **130 DDoS req/s** and feed twin **LBs → Tier-3 App Servers**',
+          '**Live WebSocket Server** handles **120 req/s** of live watch-position sync',
+          'Twin **WAF Gateways** block **130 DDoS req/s** and feed cross-wired **LBs → Tier-3 App Servers**',
         ],
       },
       {
-        lead: 'Match each data workload to its right DB',
+        lead: 'Match each data store to its consistency need',
         details: [
-          '**Cache + Fan-Out + Sharded NoSQL** absorb **380 reads**, **110 history writes**, and **140 premiere spikes**',
-          'Strict **SQL DB** protects **60 billing payments/s** — all guarded by an **Auto-Healer Monitor**',
+          '**Cache + Feed Worker + Sharded DB** absorb **380 reads**, **110 watch-history writes**, and **140 premiere spikes** (fast, eventual)',
+          '**Sync SQL DB** protects **60 billing payments/s** (strict ACID) — all watched by a **Health Monitor**',
         ],
       },
     ],
@@ -1399,170 +1392,179 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     guideTerms: [
       {
         term: 'Cell Isolation (Bulkheads)',
-        plainMeaning: 'Compartmentalizing planes so a crash or traffic spike stays tiny and contained.',
+        plainMeaning: 'Compartmentalizing traffic and services so a crash or spike stays contained to a small blast radius.',
       },
       {
         term: 'Polyglot Persistence',
-        plainMeaning: 'Matching each job to its best store: NoSQL for history, SQL for billing, Object for video.',
+        plainMeaning: 'Choosing each data store by workload trade-offs: Object Storage for video, Sharded DB for history, ACID SQL for billing.',
       },
       {
         term: 'Graceful Degradation',
-        plainMeaning: 'Falling back to a cached Top-10 list if AI recs wobble so Play still works.',
+        plainMeaning: 'Falling back to simpler cached rows when a non-critical service slows down so core playback survives.',
       },
       {
-        term: 'Multi-Plane Architecture',
-        plainMeaning: 'Running video delivery, live sync, encoding, browsing, and billing on independent lanes.',
+        term: 'Circuit Breaker',
+        plainMeaning: 'Safety switch that pauses calls to a failing dependency so retries do not cascade across the fleet.',
       },
     ],
     challengeSummary:
-      'Design Netflix for **1,530 req/s** across all 8 traffic types while **Chaos Monkey** strikes every **10s**. Wire all core planes plus an **Auto-Healer Monitor**, survive **1+ Chaos event**, and hold **95%+ Uptime**, **<= 220ms Speed**, and **98%+ Durability** under **$420/hr**.',
-    solutionHeadline: 'From Zero to Netflix: You Think Like a Staff Architect',
+      'Handle **1,530 requests a second** across eight types of work. Survive a failure and explain how you would keep billing problems from stopping playback.',
+    solutionHeadline: 'Can videos keep playing during a failure?',
     solutionIntro:
-      'Every lesson from L1 through B4 now hums together inside **isolated, self-healing planes** that shrug off nonstop Chaos Monkey attacks.',
+      'Video delivery runs separately from browsing and other work. If one part fails, the rest has a better chance of staying available.',
     solutionPoints: [
       {
-        lead: 'Why Chaos Monkey cannot sink your empire',
+        lead: 'Why live Chaos stays contained',
         details: [
-          'If a premiere spike hits mid-crash, **Edge CDN** keeps streaming and **SQL** keeps billing safe',
-          'Cross-wired twins carry the load while your **Auto-Healer** revives downed boxes in seconds',
+          'During a mid-premiere crash, **Edge CDN** keeps streaming and **Sync SQL** keeps billing isolated from watch-history spikes',
+          'Cross-wired twins carry load while the **Health Monitor** repairs downed nodes',
         ],
       },
       {
-        lead: 'How real Netflix scales this globally',
+        lead: 'How real global streaming goes further',
         details: [
-          'Runs live **multi-region Active-Active** fleets and practices full evacuations with **Chaos Kong**',
-          'Uses **Circuit Breakers** to drop fancy widgets and protect the Play button at **99.99% Uptime**',
+          'Runs multi-region active-active control planes and rehearses regional evacuations (**Chaos Kong**)',
+          'Pairs **adaptive concurrency limits** and **SLO error-budget alerts** with fallback UIs to keep Play reliable',
         ],
       },
       {
-        lead: 'The Staff-level takeaway',
+        lead: 'The honest trade-off: operational complexity',
         details: [
-          'Great architecture isn’t memorizing giant boxes — it is **isolating blast radii**',
-          'Every single building earns its hourly cost by solving one measured workload bottleneck',
+          'Every extra plane adds deployment, observability, and on-call burden — only split a lane when traffic, isolation, or consistency demands it',
+          'A green simulation proves your topology holds in this model; real capacity still requires load testing and failure drills',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
-        term: 'Cell Isolation (Bulkheads)',
-        plainMeaning: 'Splitting fleets into independent cells so failures never cascade platform-wide.',
+        term: 'Blast Radius',
+        plainMeaning: 'Maximum share of users or features harmed by a single failure — bulkheads and cells shrink it.',
       },
       {
-        term: 'Polyglot Persistence (CP vs. AP)',
-        plainMeaning: 'Strong ACID consistency (CP) for billing; high availability (AP) for watch bookmarks.',
+        term: 'Workload Consistency Trade-Off',
+        plainMeaning: 'Paying sync-commit latency for billing correctness while accepting brief eventual staleness for watch bookmarks.',
       },
       {
-        term: 'Circuit Breakers & Fallbacks',
-        plainMeaning: 'Tripping a safety switch on a struggling service and serving a simpler cached fallback.',
+        term: 'Adaptive Concurrency',
+        plainMeaning: 'Dynamically tightening in-flight request limits as p99 latency climbs to prevent queue collapse.',
       },
       {
         term: 'Multi-Region Active-Active',
-        plainMeaning: 'Serving live traffic from multiple continents so Geo-DNS can route around whole outages.',
+        plainMeaning: 'Serving control traffic from multiple regions with pre-warmed spare capacity so Geo-DNS can route around regional outages.',
       },
     ],
     whatsNextTeaser:
-      'You conquered the journey from one server to Netflix! Jump into the Free-Build Sandbox to invent custom topologies, crank traffic sliders, and compare AWS, GCP, Azure, and Vercel + Supabase.',
+      'Campaign complete! Head to the **Free-Build Sandbox** for your final lab: size a **1,000,000 daily user photo feed** from scratch using **Stress Test**.',
   },
 
   // =========================================================================
   // SANDBOX — FREE-BUILD SANDBOX
   // =========================================================================
   sandbox: {
-    guideHeadline: 'Your Open System Design Workshop & Trade-Off Lab',
+    guideHeadline: 'A photo feed for a million daily users',
     guideIntro:
-      'All **16 buildings** are unlocked with a **$9,999/hr R&D budget**, live sliders for all 8 workloads, on-demand Chaos, and a **Cloud Provider switcher**.',
+      'One million people use your app each day. How many requests arrive in the busiest second? The answer depends on how people use it.',
     guidePoints: [
       {
-        lead: 'Golden rule: never over-engineer Day 1',
+        lead: 'Size 1,000,000 daily users before placing boxes',
         details: [
-          'Start simple, watch live telemetry turn red, and add only what the bottleneck demands',
-          'Over-building 16 tiers for tiny traffic wastes budget and hurts **Maintainability**',
+          'Assume **20 req/user/day**, **90% reads / 10% writes**, and a **5× peak** — always state assumptions first',
+          '**20M req/day** ÷ 86,400 ≈ **231.5 req/s avg** (~208 reads, ~23 writes) and **1,158 req/s at 5× peak** (rounded up)',
+          'Separate **daily users** (1M), **concurrency** (active at once), and **traffic** (req/s); images and metadata have different costs — not every request is an upload',
         ],
       },
       {
-        lead: 'Treat this grid like a science lab',
+        lead: 'Run the 1M-User Scale Lab inside Stress Test',
         details: [
-          'Crank **one traffic slider at a time** to see exactly which building strains first',
-          'Spike Freight Trucks, Celebrity hot keys, or Payments — then fire Chaos to test failover',
+          'Open **Stress Test** (bottom dock or Tools menu) to test **Photo Feed** or **API Only** with **Avg (232/s)** and **Apply Peak (1,158/s)**',
+          'Start from the minimal city (not the sample), click **Record** to save **request success**, **p99 Speed**, and **cost**, and fix one bottleneck at a time',
         ],
       },
       {
-        lead: 'Compare real Cloud Providers live',
+        lead: 'Lose a server, fix one fault, then double demand',
         details: [
-          'Flip between **AWS, GCP, Azure, and Vercel + Supabase** in the top bar',
-          'Brand names change (S3, CloudFront, SQS), yet the underlying architecture stays **100% identical**',
+          'Click **Lose a Server** in **Stress Test**, watch what degrades, and verify a targeted fix',
+          'Click **Apply 2x Peak** without loading a sample, and compare **AWS, GCP, Azure, and Vercel + Supabase** trade-offs',
         ],
       },
     ],
     guideParagraphs: [],
     guideTerms: [
       {
-        term: 'Bottleneck-Driven Design',
-        plainMeaning: 'Scaling only the exact tier live metrics prove is saturated, never guessing blindly.',
+        term: 'Users vs. Concurrency vs. Traffic',
+        plainMeaning: 'Daily users are unique visitors/day; concurrency is simultaneous active sessions; traffic is requests/sec.',
       },
       {
-        term: 'Engineering Trade-Offs',
-        plainMeaning: 'Every choice trades one strength for another — like latency vs. zero-loss durability.',
+        term: 'Peak-to-Average Sizing',
+        plainMeaning: 'Busy hours often run 3x–5x above daily averages — size capacity for peaks, not 24-hour averages.',
       },
       {
-        term: 'Cloud Equivalents',
-        plainMeaning: 'Managed services (AWS S3, RDS, SQS) mapping directly onto your core design blocks.',
+        term: 'Image vs. Metadata Cost',
+        plainMeaning: 'Photos drive storage and CDN egress bandwidth; likes, captions, and feeds drive API and DB queries.',
       },
       {
-        term: 'Architecture Grade (S–F)',
-        plainMeaning: 'Overall score balancing Reliability, Availability, Scalability, and Maintainability.',
+        term: 'Model vs. Production',
+        plainMeaning: 'Simulator req/s caps and prices are scaled teaching abstractions — never cite them as real hardware benchmarks.',
       },
     ],
     challengeSummary:
-      'Tame the **830 req/s** default mix (or invent your own extreme scenario!) using all 16 buildings under **$9,999/hr**. Hold **97%+ Uptime**, score **80+ Reliability & Scalability**, and earn a **Staff-Grade A or S**.',
-    solutionHeadline: 'Thinking in Trade-Offs Like a Staff Engineer',
+      'Try **average** and **peak** traffic. Record your result, lose one server and fix the weakest part. Test twice the demand and explain the extra cost.',
+    solutionHeadline: 'Give photos their own route',
     solutionIntro:
-      'Earning an **A or S grade** here means you are no longer memorizing diagrams — you are **reasoning from first principles**.',
+      'This city is running at **1,158 requests per second**. Two extra buildings keep large photo files away from the servers that handle posts and likes.',
     solutionPoints: [
       {
-        lead: 'How top engineers answer any design prompt',
+        lead: 'Follow a photo',
         details: [
-          'Start with stateless compute + SQL, then measure whether reads, writes, or media break first',
-          'Layer Cache, CDN, Queues, WAF, Shards, and Redundancy only when numbers justify each one',
+          'Uploading? The **API Gateway** sends the file to the **File Splitter**. The pieces go into **Object Storage**.',
+          'Viewing? The **Edge CDN** can fetch the original from Object Storage and reuse a nearby copy.',
+          'Try deleting the wire from the splitter to storage. Watch how many requests still succeed.',
         ],
       },
       {
-        lead: 'Build your favorite real-world apps next',
+        lead: 'Build minimal first — and name what you defer',
         details: [
-          'Try designing **Uber, Spotify, Shopify, or Discord** from an empty grid',
-          'Trigger a **Region Brownout** mid-peak and verify whether your architecture stays green',
+          'Start with **App Server + SQL**; add **CDN + Object Storage** for photos, **Cache** for hot feeds, and **N+1 backups** only as peak load or crashes justify them',
+          'Explicitly **defer** Day-1 overkill (such as sharding or multi-region active-active) until measured bottlenecks require it',
         ],
       },
       {
-        lead: 'Remember PACELC in every interview',
+        lead: 'Defend four production questions beyond the grid',
         details: [
-          'During network splits, pick **Consistency vs. Availability**',
-          'During normal operations, pick **Latency (Speed) vs. Consistency**',
+          '**Stale reads**: bound cache TTL or route recent edits to Primary; **duplicate uploads**: enforce client idempotency keys and resumable chunk IDs',
+          '**One alert**: page on sustained user error-rate or p99 latency SLO burn — not noisy single-box CPU spikes',
+        ],
+      },
+      {
+        lead: 'Compare clouds & PACELC honestly',
+        details: [
+          'Switching **AWS, GCP, Azure, and Vercel + Supabase** maps the same core roles, yet real pricing, quotas, and PaaS limits still differ',
+          'Under **PACELC**: during partitions pick **Consistency vs. Availability**; normally pick **Latency vs. Consistency**',
         ],
       },
     ],
     solutionParagraphs: [],
     calledOutTerms: [
       {
+        term: 'Back-of-the-Envelope Sizing',
+        plainMeaning: 'Turning DAU x actions/day into average and peak req/s, read/write splits, and separate media vs. metadata costs.',
+      },
+      {
         term: 'PACELC Trade-Offs',
-        plainMeaning: 'Partition → Consistency vs. Availability; Else (normal) → Latency vs. Consistency.',
+        plainMeaning: 'Partition -> Consistency vs. Availability; Else (healthy network) -> Latency vs. Consistency.',
       },
       {
-        term: 'Back-of-the-Envelope Math',
-        plainMeaning: 'Quick QPS × payload estimates revealing whether compute, disk, or bandwidth breaks first.',
+        term: 'Idempotent Uploads',
+        plainMeaning: 'Client-generated upload keys so mobile retries resume or replay instead of creating duplicate photos.',
       },
       {
-        term: 'Evolutionary Architecture',
-        plainMeaning: 'Growing systems step by step as real load arrives while keeping clean seams to scale.',
-      },
-      {
-        term: 'Observability-Driven Scaling',
-        plainMeaning: 'Guiding upgrades with live p99 speed, error rates, hit rates, and saturation data.',
+        term: 'Actionable SLO Alert',
+        plainMeaning: 'Paging engineers when user-facing request success or p99 latency burns error budget, not on every brief resource blip.',
       },
     ],
     whatsNextTeaser:
-      'Crank any slider to max, fire back-to-back Chaos waves, or wipe the grid and architect your own startup from scratch — you hold the complete Staff toolkit now!',
+      'Redo this photo-feed exercise tomorrow with different assumptions (like 50 req/user/day or 2× peak) from an empty grid — defending trade-offs beats memorizing any diagram.',
   },
 };
 
