@@ -8,6 +8,7 @@ import {
   getIacStackOptions,
   type IacStackId,
 } from './iacGenerator';
+import { tokenizeIacLine } from './iacHighlight';
 import { createCityNode, createInitialSimulationState } from './simulation';
 import type { CloudProviderId } from '../types/game';
 
@@ -137,5 +138,33 @@ describe('Multi-cloud Infrastructure as Code generator', () => {
     expect(html).toContain('2. Providers · GCP');
     expect(html).toContain('Google Cloud Provider (hashicorp/google)');
     expect(html).toContain('hashicorp/google');
+    expect(html).toContain('data-iac-line="comment"');
+    expect(html).toContain('data-iac-line="code"');
+    expect(html).toContain('data-token="comment"');
+    expect(html).toContain('data-token="keyword"');
+    expect(html).toContain('data-token="string"');
+  });
+
+  it('tokenizes comments separately from keywords, keys, strings, and literals without breaking URLs in strings', () => {
+    const hcl = tokenizeIacLine('  region = var.aws_region # Default: "us-east-1"', 'hcl');
+    expect(hcl.some(t => t.kind === 'key' && t.text === 'region')).toBe(true);
+    expect(hcl.some(t => t.kind === 'comment' && t.text.startsWith('# Default:'))).toBe(true);
+
+    const tsUrl = tokenizeIacLine('const url = "https://example.com//path"; // live endpoint', 'typescript');
+    expect(tsUrl.some(t => t.kind === 'keyword' && t.text === 'const')).toBe(true);
+    expect(tsUrl.some(t => t.kind === 'string' && t.text === '"https://example.com//path"')).toBe(true);
+    expect(tsUrl.some(t => t.kind === 'comment' && t.text === '// live endpoint')).toBe(true);
+
+    const hclRes = tokenizeIacLine('resource "aws_db_instance" "sql_db" {', 'hcl');
+    expect(hclRes[0]).toEqual({ kind: 'keyword', text: 'resource' });
+    expect(hclRes.some(t => t.kind === 'string' && t.text === '"aws_db_instance"')).toBe(true);
+
+    const jsonNote = tokenizeIacLine('  "_stackExplanation": "A stack is..."', 'json');
+    expect(jsonNote).toEqual([{ kind: 'comment', text: '  "_stackExplanation": "A stack is..."' }]);
+
+    const yamlBool = tokenizeIacLine('  multi_az: true # zero RPO', 'yaml');
+    expect(yamlBool.some(t => t.kind === 'key' && t.text === 'multi_az')).toBe(true);
+    expect(yamlBool.some(t => t.kind === 'literal' && t.text === 'true')).toBe(true);
+    expect(yamlBool.some(t => t.kind === 'comment' && t.text === '# zero RPO')).toBe(true);
   });
 });

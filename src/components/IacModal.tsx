@@ -14,11 +14,24 @@ import {
   getIacStackOptions,
   type IacStackId,
 } from '../engine/iacGenerator';
+import {
+  tokenizeIacCode,
+  type IacTokenKind,
+} from '../engine/iacHighlight';
 import type {
   CloudProviderId,
   MissionDefinition,
   SimulationState,
 } from '../types/game';
+
+const TOKEN_CLASSES: Record<IacTokenKind, string> = {
+  comment: 'text-ink-secondary/85 italic',
+  keyword: 'text-cyan font-semibold',
+  key: 'text-volt-ink',
+  string: 'text-ok',
+  literal: 'text-warn',
+  plain: 'text-ink',
+};
 
 export interface IacModalProps {
   mission: MissionDefinition;
@@ -92,6 +105,10 @@ export function IacModal({
     () => generateIacForSetup(mission, state, selectedStack, activeCloud),
     [mission, state, selectedStack, activeCloud],
   );
+  const highlightedLines = useMemo(
+    () => tokenizeIacCode(generated.code, generated.stack.language),
+    [generated.code, generated.stack.language],
+  );
 
   const handleSelectCloud = (cloud: CloudProviderId) => {
     setPreviewCloud(cloud);
@@ -116,7 +133,7 @@ export function IacModal({
     }
   };
 
-  const lineCount = generated.code.split('\n').length;
+  const lineCount = highlightedLines.length;
 
   return (
     <div
@@ -277,13 +294,19 @@ export function IacModal({
             className="overflow-hidden rounded-[2px] border border-line-strong bg-void"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-bar px-3.5 py-2">
-              <div className="flex items-center gap-2 min-w-0 font-mono-tech text-xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0 font-mono-tech text-xs">
                 <span className="font-bold text-ink truncate">
                   {generated.stack.filename}
                 </span>
                 <span className="text-ink-muted">·</span>
                 <span className="text-ink-secondary tabular-nums">
                   {lineCount} lines
+                </span>
+                <span className="hidden sm:inline text-ink-muted">·</span>
+                <span className="hidden sm:inline-flex items-center gap-2 text-[10.5px]">
+                  <span className="text-ink-secondary/85 italic">Comments</span>
+                  <span className="text-cyan font-semibold">Keywords</span>
+                  <span className="text-ok">Values</span>
                 </span>
               </div>
 
@@ -306,8 +329,40 @@ export function IacModal({
               </button>
             </div>
 
-            <pre className="overflow-x-auto p-3.5 sm:p-4 font-mono-tech text-[12px] sm:text-[12.5px] leading-relaxed text-ink">
-              <code>{generated.code}</code>
+            <pre className="overflow-x-auto py-3.5 sm:py-4 font-mono-tech text-[12px] sm:text-[12.5px] leading-relaxed text-ink">
+              <code className="block min-w-max">
+                {highlightedLines.map((tokens, lineIndex) => {
+                  const isCommentOnly =
+                    tokens.length === 1 && tokens[0].kind === 'comment';
+                  return (
+                    <div
+                      key={lineIndex}
+                      data-iac-line={isCommentOnly ? 'comment' : 'code'}
+                      className={`flex px-3.5 sm:px-4 ${
+                        isCommentOnly ? 'bg-panel/45' : ''
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mr-4 w-7 shrink-0 select-none text-right text-[11px] text-ink-muted/60 tabular-nums"
+                      >
+                        {lineIndex + 1}
+                      </span>
+                      <span className="whitespace-pre">
+                        {tokens.map((token, tokenIndex) => (
+                          <span
+                            key={tokenIndex}
+                            data-token={token.kind}
+                            className={TOKEN_CLASSES[token.kind]}
+                          >
+                            {token.text}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </code>
             </pre>
 
             <div className="flex flex-wrap items-center gap-2 border-t border-line bg-bar px-3.5 py-2 font-mono-tech text-[11px] text-ink-secondary">
