@@ -63,11 +63,14 @@ Grounded in:
 
 ## Core Features
 
-### Orthogonal Blueprint Grid & Bottleneck Conveyors
-Built on a flat, top-down **2D orthogonal X/Y Factorio-style industrial blueprint grid** with an **ARC Raiders matte cassette-futurism aesthetic**—high-contrast matte surfaces, stencil markings, and crisp industrial instrumentation without neon glare. Conduits render as directional **conveyor arrows** that shift color with live link saturation:
-- **Green** — healthy flow with headroom
-- **Yellow** — elevated load and emerging queue pressure
-- **Red** — saturated bottleneck, backpressure, or dropped traffic
+### Reading the traffic map
+Follow the arrow toward the receiving building. If just the end of a route changes color, that building is under more pressure than the road leading to it.
+
+- **Green** — flowing freely
+- **Orange** — busy (65% or more)
+- **Red** — congested (90% or more) or degraded
+- **Dark red** — at capacity
+- **Gray** — idle; **dashed red** — connection down
 
 ### 14-Mission Beginner-to-Staff Campaign (+ Sandbox)
 Progress from a single web server to multi-region distributed architectures across three structured acts and an unrestricted sandbox:

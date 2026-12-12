@@ -13,6 +13,8 @@ import type {
   VisualBurst,
 } from '../types/game';
 import { NODE_CATALOG } from '../data/nodeCatalog';
+import { routeTraffic, trafficColors, type Flow } from './traffic';
+import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { getNodeDisplayMeta } from '../data/cloudProviders';
 import {
   TILE_SIZE,
@@ -121,27 +123,17 @@ interface PolylineSample {
   dist: number;
 }
 
-type BeltHealthLevel = 'idle' | 'green' | 'yellow' | 'red';
-
 interface PointerArrowSpec {
   level: 'green' | 'yellow' | 'red';
   label: string;
   isRepairButton: boolean;
 }
 
-interface BeltPortPin {
-  x: number;
-  y: number;
-  ux: number;
-  uy: number;
-  color: string;
-  priority: number;
-}
 
 const MIN_ZOOM = 0.22;
 const MAX_ZOOM = 2.5;
-const NODE_W = 72;
-const NODE_H = 62;
+const NODE_W = 88;
+const NODE_H = 84;
 const NODE_HALF_W = NODE_W * 0.5;
 const NODE_HALF_H = NODE_H * 0.5;
 
@@ -174,69 +166,24 @@ interface CanvasThemePalette {
 
   chipTop: string;
   chipBase: string;
-  chipBot: string;
-  chipBorder: string;
-  chipBorderHover: string;
-  chipTrack: string;
   chipShadow: string;
-  chipTopSheen: string;
-  chipChamferSheen: string;
   sourceTop: string;
-  sourceBot: string;
-  sourceTopSheen: string;
   sourceSubTag: string;
   downTop: string;
-  downBot: string;
-  downLabelInk: string;
   downIconInk: string;
   iconInk: string;
   iconMuted: string;
   iconMutedDown: string;
   queueSlotFill: string;
-  queueSlotStroke: string;
   cacheBoltFill: string;
   cacheBoltFillDown: string;
-  idleDot: string;
   mutedText: string;
-  portBody: string;
-  portRim: string;
-
-  uvAura: string;
-  uvHaloGreen: string;
-  uvSleeve: string;
-  uvBody: string;
-  uvCore: string;
-  uvChevron: string;
-  uvChevronOutline: string;
-  uvHead: string;
-  uvHeadOutline: string;
-
-  greenSleeve: string;
-  greenCore: string;
-  greenChevron: string;
-  greenChevronOutline: string;
-  greenHeadOutline: string;
-
-  yellowAura: string;
-  yellowSleeve: string;
-  yellowCore: string;
-  yellowChevronOutline: string;
-  yellowHeadOutline: string;
-
-  redAura: string;
-  redSleeve: string;
-  redCore: string;
-  redChevronOutline: string;
-  redHeadOutline: string;
-  severedCasing: string;
-
   pointerTextOnRed: string;
   pointerTextOnYellow: string;
   pointerTextOnGreen: string;
 
   hoverGuideFill: string;
   ghostWire: string;
-  ghostLabel: string;
   placeValidFill: string;
   placeInvalidFill: string;
   selectTileHoverFill: string;
@@ -248,7 +195,6 @@ interface CanvasThemePalette {
   plaqueShadow: string;
 }
 
-// Bungie Marathon × Teenage Engineering × Linear Dark Hardware & UV Plasma Palette
 const DARK_PALETTE: CanvasThemePalette = {
   isLight: false,
   voidBg: '#090A0D',
@@ -278,69 +224,24 @@ const DARK_PALETTE: CanvasThemePalette = {
 
   chipTop: '#1B1F2B',
   chipBase: '#151821',
-  chipBot: '#13161E',
-  chipBorder: '#2D3345',
-  chipBorderHover: '#47516B',
-  chipTrack: '#1F2433',
   chipShadow: 'rgba(6, 7, 10, 0.65)',
-  chipTopSheen: 'rgba(255, 255, 255, 0.07)',
-  chipChamferSheen: 'rgba(255, 255, 255, 0.045)',
   sourceTop: '#151A26',
-  sourceBot: '#0E1118',
-  sourceTopSheen: 'rgba(255, 255, 255, 0.08)',
   sourceSubTag: '#737E96',
   downTop: '#231218',
-  downBot: '#1A0E12',
-  downLabelInk: '#A8949B',
   downIconInk: '#697287',
   iconInk: '#F0F2F7',
   iconMuted: '#64708A',
   iconMutedDown: '#525A6E',
   queueSlotFill: '#282F42',
-  queueSlotStroke: '#3E475E',
   cacheBoltFill: 'rgba(216, 255, 0, 0.18)',
   cacheBoltFillDown: 'rgba(105, 114, 135, 0.14)',
-  idleDot: '#434C61',
   mutedText: '#5E6678',
-  portBody: '#252B3B',
-  portRim: '#3D4559',
-
-  uvAura: '#6E42FF',
-  uvHaloGreen: '#5E42FF',
-  uvSleeve: '#7C52FF',
-  uvBody: '#8B66FF',
-  uvCore: '#E2D6FF',
-  uvChevron: '#C7B4FF',
-  uvChevronOutline: '#171030',
-  uvHead: '#A588FF',
-  uvHeadOutline: '#140D29',
-
-  greenSleeve: '#19C37D',
-  greenCore: '#D4FFEB',
-  greenChevron: '#E8FFF4',
-  greenChevronOutline: '#083320',
-  greenHeadOutline: '#071E14',
-
-  yellowAura: '#FFAA00',
-  yellowSleeve: '#F5B800',
-  yellowCore: '#FFF7CC',
-  yellowChevronOutline: '#362700',
-  yellowHeadOutline: '#1C1400',
-
-  redAura: '#FF1E42',
-  redSleeve: '#E62040',
-  redCore: '#FFD0D8',
-  redChevronOutline: '#2E060E',
-  redHeadOutline: '#1A0408',
-  severedCasing: '#1B1322',
-
   pointerTextOnRed: '#F4F6F9',
   pointerTextOnYellow: '#090A0D',
   pointerTextOnGreen: '#090A0D',
 
   hoverGuideFill: 'rgba(216, 255, 0, 0.018)',
   ghostWire: '#F0F1EC',
-  ghostLabel: '#F0F1EC',
   placeValidFill: 'rgba(216, 255, 0, 0.06)',
   placeInvalidFill: 'rgba(255, 46, 76, 0.14)',
   selectTileHoverFill: 'rgba(240, 241, 236, 0.025)',
@@ -352,7 +253,6 @@ const DARK_PALETTE: CanvasThemePalette = {
   plaqueShadow: 'rgba(6, 7, 10, 0.72)',
 };
 
-// Daylight Swiss Drafting Board × Porcelain Hardware × Vivid UV Plasma Palette
 const LIGHT_PALETTE: CanvasThemePalette = {
   isLight: true,
   voidBg: '#E6ECF3',
@@ -382,69 +282,24 @@ const LIGHT_PALETTE: CanvasThemePalette = {
 
   chipTop: '#FFFFFF',
   chipBase: '#F8FAFC',
-  chipBot: '#EEF2F7',
-  chipBorder: '#C7D2E0',
-  chipBorderHover: '#64748B',
-  chipTrack: '#E2E8F0',
   chipShadow: 'rgba(148, 163, 184, 0.42)',
-  chipTopSheen: 'rgba(15, 23, 42, 0.065)',
-  chipChamferSheen: 'rgba(15, 23, 42, 0.045)',
   sourceTop: '#EFF6FF',
-  sourceBot: '#E2EBF6',
-  sourceTopSheen: 'rgba(15, 23, 42, 0.065)',
   sourceSubTag: '#64748B',
   downTop: '#FEF2F2',
-  downBot: '#FEE2E2',
-  downLabelInk: '#991B1B',
   downIconInk: '#94A3B8',
   iconInk: '#0F172A',
   iconMuted: '#64748B',
   iconMutedDown: '#94A3B8',
   queueSlotFill: '#E2E8F0',
-  queueSlotStroke: '#CBD5E1',
   cacheBoltFill: 'rgba(5, 150, 105, 0.16)',
   cacheBoltFillDown: 'rgba(148, 163, 184, 0.16)',
-  idleDot: '#94A3B8',
   mutedText: '#64748B',
-  portBody: '#E2E8F0',
-  portRim: '#94A3B8',
-
-  uvAura: '#7C3AED',
-  uvHaloGreen: '#6D28D9',
-  uvSleeve: '#6D28D9',
-  uvBody: '#7C3AED',
-  uvCore: '#F5F3FF',
-  uvChevron: '#F5F3FF',
-  uvChevronOutline: '#3B0764',
-  uvHead: '#6D28D9',
-  uvHeadOutline: '#FFFFFF',
-
-  greenSleeve: '#059669',
-  greenCore: '#ECFDF5',
-  greenChevron: '#ECFDF5',
-  greenChevronOutline: '#064E3B',
-  greenHeadOutline: '#FFFFFF',
-
-  yellowAura: '#D97706',
-  yellowSleeve: '#D97706',
-  yellowCore: '#FFFBEB',
-  yellowChevronOutline: '#78350F',
-  yellowHeadOutline: '#FFFFFF',
-
-  redAura: '#DC2626',
-  redSleeve: '#DC2626',
-  redCore: '#FEF2F2',
-  redChevronOutline: '#7F1D1D',
-  redHeadOutline: '#FFFFFF',
-  severedCasing: '#E2D8E8',
-
   pointerTextOnRed: '#FFFFFF',
   pointerTextOnYellow: '#FFFFFF',
   pointerTextOnGreen: '#FFFFFF',
 
   hoverGuideFill: 'rgba(109, 40, 217, 0.045)',
   ghostWire: '#6D28D9',
-  ghostLabel: '#475569',
   placeValidFill: 'rgba(109, 40, 217, 0.08)',
   placeInvalidFill: 'rgba(220, 38, 38, 0.12)',
   selectTileHoverFill: 'rgba(15, 23, 42, 0.035)',
@@ -526,31 +381,6 @@ function getTrafficSignalColor(loadRatio: number): string {
     return P.yellow;
   }
   return P.green;
-}
-
-function evaluateBeltHealth(
-  edge: CityEdge,
-  sourceNode: CityNode,
-  targetNode: CityNode,
-): BeltHealthLevel {
-  const targetDown = targetNode.status === 'down' || targetNode.status === 'degraded';
-  const sourceDown = sourceNode.status === 'down';
-  if (
-    edge.severed ||
-    targetDown ||
-    sourceDown ||
-    targetNode.loadRatio >= 0.9 ||
-    edge.utilization >= 0.88
-  ) {
-    return 'red';
-  }
-  if (targetNode.loadRatio >= 0.65 || edge.utilization >= 0.65) {
-    return 'yellow';
-  }
-  if (edge.activePackets > 0 || edge.utilization > 0.02) {
-    return 'green';
-  }
-  return 'idle';
 }
 
 function getDefaultBurstLabel(kind: VisualBurst['kind']): string | null {
@@ -662,60 +492,7 @@ function drawRoundedRectPath(
 }
 
 /**
- * Signature Marathon single-corner architectural chamfer:
- * crisp 45° chamfer cut on top-right corner, precision radius on the other 3 corners.
- */
-function drawChamferedChipPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  cut: number,
-  r: number,
-): void {
-  const c = Math.max(0, Math.min(cut, w * 0.35, h * 0.35));
-  const rad = Math.max(0, Math.min(r, w * 0.25, h * 0.25));
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - c, y);
-  ctx.lineTo(x + w, y + c);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
-
-/**
- * Double-chamfered dark obsidian terminal silhouette for traffic source nodes
- * (internet, celebrity_source).
- */
-function drawSourceTerminalPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  cut: number,
-): void {
-  const c = Math.max(0, Math.min(cut, w * 0.32, h * 0.32));
-  ctx.beginPath();
-  ctx.moveTo(x + c, y);
-  ctx.lineTo(x + w - c, y);
-  ctx.lineTo(x + w, y + c);
-  ctx.lineTo(x + w, y + h - c);
-  ctx.lineTo(x + w - c, y + h);
-  ctx.lineTo(x + c, y + h);
-  ctx.lineTo(x, y + h - c);
-  ctx.lineTo(x, y + c);
-  ctx.closePath();
-}
-
-/**
- * Computes the exact port attachment point on the outer perimeter of a 72x62 hardware chip.
+ * Computes the port attachment point on the tile perimeter.
  */
 function getEdgePortPoint(
   center: ScreenPoint,
@@ -789,15 +566,19 @@ function bevelPolylineCorners(pts: ScreenPoint[], bevelPx: number): ScreenPoint[
       continue;
     }
 
-    const b = Math.min(bevelPx, len1 * 0.36, len2 * 0.36);
-    out.push({
-      x: curr.x - (dx1 / len1) * b,
-      y: curr.y - (dy1 / len1) * b,
-    });
-    out.push({
-      x: curr.x + (dx2 / len2) * b,
-      y: curr.y + (dy2 / len2) * b,
-    });
+    const radius = Math.min(bevelPx, len1 * 0.48, len2 * 0.48);
+    const startX = curr.x - (dx1 / len1) * radius;
+    const startY = curr.y - (dy1 / len1) * radius;
+    const endX = curr.x + (dx2 / len2) * radius;
+    const endY = curr.y + (dy2 / len2) * radius;
+    for (let sample = 0; sample <= 6; sample++) {
+      const fraction = sample / 6;
+      const remaining = 1 - fraction;
+      out.push({
+        x: remaining ** 2 * startX + 2 * remaining * fraction * curr.x + fraction ** 2 * endX,
+        y: remaining ** 2 * startY + 2 * remaining * fraction * curr.y + fraction ** 2 * endY,
+      });
+    }
   }
   out.push(pts[pts.length - 1]);
   return out;
@@ -873,7 +654,7 @@ function buildOrthogonalBeltRoute(
   const pA = gridToScreen(fx, fy, 0, cam.originX, cam.originY, cam.zoom);
   const pB = gridToScreen(tx, ty, 0, cam.originX, cam.originY, cam.zoom);
   const tilePx = TILE_SIZE * cam.zoom;
-  const bevelPx = 8.5 * cam.zoom;
+  const bevelPx = 24 * cam.zoom;
 
   const centeredSlot = laneCount > 1 ? laneSlot - (laneCount - 1) * 0.5 : 0;
   const portSpreadPx =
@@ -1092,362 +873,44 @@ function drawTileCornerBrackets(
   ctx.stroke();
 }
 
-/**
- * Draws a crisp filled directional chevron polygon (>>) with a 1px contrast outline.
- */
-function drawFilledChevron(
+function renderTrafficRoad(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  angle: number,
-  size: number,
-  fillColor: string,
-  outlineColor = P.outline,
-  alpha = 1,
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  if (alpha < 0.999) {
-    ctx.globalAlpha = alpha;
-  }
-  ctx.beginPath();
-  ctx.moveTo(size * 0.58, 0);
-  ctx.lineTo(-size * 0.12, -size * 0.62);
-  ctx.lineTo(-size * 0.56, -size * 0.62);
-  ctx.lineTo(size * 0.1, 0);
-  ctx.lineTo(-size * 0.56, size * 0.62);
-  ctx.lineTo(-size * 0.12, size * 0.62);
-  ctx.closePath();
-  ctx.fillStyle = fillColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = 1;
-  ctx.lineJoin = 'miter';
-  ctx.stroke();
-  ctx.restore();
-}
-
-function getBeltSignalColor(
-  health: BeltHealthLevel,
-  isHoveredDelete: boolean,
-  isSevered: boolean,
-): { color: string; priority: number } {
-  if (isHoveredDelete || isSevered || health === 'red') {
-    return { color: P.red, priority: 3 };
-  }
-  if (health === 'yellow') {
-    return { color: P.yellow, priority: 2 };
-  }
-  if (health === 'green') {
-    return { color: P.green, priority: 1 };
-  }
-  return { color: P.uvBody, priority: 0 };
-}
-
-/**
- * Draws a sleek recessed machined optical coupler port pin where a UV plasma tube
- * plugs into a hardware chip's perimeter.
- */
-function renderBeltPortPin(
-  ctx: CanvasRenderingContext2D,
-  pin: BeltPortPin,
-  zoom: number,
-): void {
-  const isHoriz = Math.abs(pin.ux) >= Math.abs(pin.uy);
-  const bodyW = isHoriz ? Math.max(2.6, 3.4 * zoom) : Math.max(6.0, 8.0 * zoom);
-  const bodyH = isHoriz ? Math.max(6.0, 8.0 * zoom) : Math.max(2.6, 3.4 * zoom);
-  const lensW = isHoriz ? Math.max(1.5, 1.9 * zoom) : Math.max(3.2, 4.4 * zoom);
-  const lensH = isHoriz ? Math.max(3.2, 4.4 * zoom) : Math.max(1.5, 1.9 * zoom);
-  const rad = Math.max(0.8, 1.1 * zoom);
-
-  // Subtle optical lens halo (zero shadowBlur)
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(pin.x, pin.y, Math.max(3.4, 4.6 * zoom), 0, Math.PI * 2);
-  ctx.fillStyle = hexWithAlpha(pin.color, 0.22);
-  ctx.fill();
-
-  // Machined metallic coupler collar
-  drawRoundedRectPath(ctx, pin.x - bodyW * 0.5, pin.y - bodyH * 0.5, bodyW, bodyH, rad);
-  ctx.fillStyle = P.portBody;
-  ctx.fill();
-  ctx.strokeStyle = P.portRim;
-  ctx.lineWidth = Math.max(0.9, 1.05 * zoom);
-  ctx.stroke();
-
-  // Glowing UV / signal optical emitter lens
-  drawRoundedRectPath(ctx, pin.x - lensW * 0.5, pin.y - lensH * 0.5, lensW, lensH, rad * 0.65);
-  ctx.fillStyle = pin.color;
-  ctx.fill();
-
-  // Hot white specular optical filament pinpoint
-  const dotR = Math.max(0.65, 0.85 * zoom);
-  ctx.beginPath();
-  ctx.arc(pin.x, pin.y, dotR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.fill();
-  ctx.restore();
-}
-
-/**
- * Draws a solid, luminous ultraviolet-style glass-fiber plasma beam between nodes
- * using 4 concentric multi-pass rounded strokes (zero shadowBlur, locked 60fps)
- * while preserving instant Green / Yellow / Red bottleneck readability.
- */
-function renderConveyorBelt(
-  ctx: CanvasRenderingContext2D,
-  edge: CityEdge,
   poly: BeltPolyline,
-  health: BeltHealthLevel,
+  traffic: { road: Flow; arrival: Flow },
   isHoveredDelete: boolean,
-  isConnectedToSelected: boolean,
+  selected: boolean,
   zoom: number,
-  simVisualTime: number,
-  wallTime: number,
 ): void {
-  const pulse = 0.5 + 0.5 * Math.sin(wallTime * 8.5);
-  const auraW = Math.max(7.5, (health === 'red' && !isHoveredDelete ? 11 + pulse * 3.0 : 11) * zoom);
-  const sleeveW = Math.max(4.4, 6.2 * zoom);
-  const bodyW = Math.max(2.3, 3.2 * zoom);
-  const coreW = Math.max(0.95, 1.15 * zoom);
-
-  // Severed chaos conduit: broken flickering crimson plasma arcs with bright spark gaps
-  if (edge.severed) {
-    const flicker = 0.5 + 0.5 * Math.sin(wallTime * 21 + poly.totalLen * 0.05);
-    ctx.save();
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-
-    // Dead dark glass tube casing
-    strokePolylinePath(ctx, poly.points);
-    ctx.strokeStyle = P.severedCasing;
-    ctx.lineWidth = Math.max(3.6, 4.8 * zoom);
-    ctx.stroke();
-
-    // Flickering outer crimson aura dashes
-    ctx.setLineDash([10 * zoom, 9 * zoom]);
-    ctx.lineDashOffset = -wallTime * 18 * zoom;
-    strokePolylinePath(ctx, poly.points);
-    ctx.strokeStyle = P.redAura;
-    ctx.globalAlpha = 0.2 + 0.1 * flicker;
-    ctx.lineWidth = Math.max(6.5, 8.8 * zoom);
-    ctx.stroke();
-
-    // Broken crimson plasma beam dashes
-    ctx.setLineDash([8.5 * zoom, 10.5 * zoom]);
-    strokePolylinePath(ctx, poly.points);
-    ctx.strokeStyle = isHoveredDelete ? P.redHover : P.red;
-    ctx.globalAlpha = 0.94;
-    ctx.lineWidth = Math.max(2.2, 2.9 * zoom);
-    ctx.stroke();
-
-    // Hot flickering core arc filaments
-    ctx.setLineDash([4 * zoom, 15 * zoom]);
-    ctx.lineDashOffset = -wallTime * 34 * zoom;
-    strokePolylinePath(ctx, poly.points);
-    ctx.strokeStyle = P.redCore;
-    ctx.globalAlpha = 0.5 + 0.45 * flicker;
-    ctx.lineWidth = coreW;
-    ctx.stroke();
-    ctx.restore();
-
-    // Midpoint spark gap + crisp red X severance badge
-    const mid = samplePolyline(poly, 0.5);
-    ctx.save();
-    const sparkR = Math.max(8, 11 * zoom);
-    ctx.strokeStyle = P.isLight
-      ? hexWithAlpha(P.red, 0.7 + 0.3 * flicker)
-      : hexWithAlpha(P.redCore, 0.55 + 0.4 * flicker);
-    ctx.lineWidth = Math.max(1.0, 1.2 * zoom);
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 4; k += 1) {
-      const a = mid.angle + Math.PI * 0.25 + k * Math.PI * 0.5 + Math.sin(wallTime * 14 + k) * 0.22;
-      ctx.beginPath();
-      ctx.moveTo(mid.x + Math.cos(a) * sparkR * 0.55, mid.y + Math.sin(a) * sparkR * 0.55);
-      ctx.lineTo(mid.x + Math.cos(a) * sparkR, mid.y + Math.sin(a) * sparkR);
-      ctx.stroke();
-    }
-
-    const mR = Math.max(6, 7.2 * zoom);
-    drawRoundedRectPath(ctx, mid.x - mR, mid.y - mR, mR * 2, mR * 2, 2 * zoom);
-    ctx.fillStyle = P.plaqueBg;
-    ctx.fill();
-    ctx.strokeStyle = P.red;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    const xArm = mR * 0.48;
-    ctx.beginPath();
-    ctx.moveTo(mid.x - xArm, mid.y - xArm);
-    ctx.lineTo(mid.x + xArm, mid.y + xArm);
-    ctx.moveTo(mid.x + xArm, mid.y - xArm);
-    ctx.lineTo(mid.x - xArm, mid.y + xArm);
-    ctx.strokeStyle = P.red;
-    ctx.lineWidth = 1.75;
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-
-  let auraColor = P.uvAura;
-  let auraAlpha = isConnectedToSelected ? 0.2 : 0.14;
-  let secondaryAuraColor: string | null = null;
-  let secondaryAuraAlpha = 0;
-  let sleeveColor = P.uvSleeve;
-  let sleeveAlpha = isConnectedToSelected ? 0.42 : 0.34;
-  let bodyColor = P.uvBody;
-  let bodyAlpha = isConnectedToSelected ? 0.98 : 0.92;
-  let coreColor = P.uvCore;
-  let coreAlpha = isConnectedToSelected ? 0.9 : 0.82;
-  let chevronColor = P.uvChevron;
-  let chevronOutline = P.uvChevronOutline;
-  let chevronAlpha = 0.78;
-  let headColor = P.uvHead;
-  let headOutline = P.uvHeadOutline;
-  let flowPxPerSec = 7 * zoom;
-
-  if (isHoveredDelete) {
-    auraColor = P.redAura;
-    auraAlpha = 0.26;
-    sleeveColor = P.red;
-    sleeveAlpha = 0.48;
-    bodyColor = P.red;
-    bodyAlpha = 0.98;
-    coreColor = P.redCore;
-    coreAlpha = 0.9;
-    chevronColor = P.redCore;
-    chevronOutline = P.redChevronOutline;
-    chevronAlpha = 0.95;
-    headColor = P.red;
-    headOutline = P.redHeadOutline;
-    flowPxPerSec = 0;
-  } else if (health === 'red') {
-    auraColor = P.redAura;
-    auraAlpha = 0.14 + pulse * 0.12;
-    sleeveColor = P.redSleeve;
-    sleeveAlpha = 0.36 + pulse * 0.1;
-    bodyColor = P.red;
-    bodyAlpha = 0.96;
-    coreColor = P.redCore;
-    coreAlpha = 0.86;
-    chevronColor = P.redCore;
-    chevronOutline = P.redChevronOutline;
-    chevronAlpha = 0.8 + 0.2 * pulse;
-    headColor = P.red;
-    headOutline = P.redHeadOutline;
-    flowPxPerSec = 9 * zoom;
-  } else if (health === 'yellow') {
-    auraColor = P.yellowAura;
-    auraAlpha = isConnectedToSelected ? 0.2 : 0.15;
-    sleeveColor = P.yellowSleeve;
-    sleeveAlpha = isConnectedToSelected ? 0.42 : 0.34;
-    bodyColor = P.yellow;
-    bodyAlpha = 0.96;
-    coreColor = P.yellowCore;
-    coreAlpha = 0.88;
-    chevronColor = P.yellowCore;
-    chevronOutline = P.yellowChevronOutline;
-    chevronAlpha = 0.95;
-    headColor = P.yellow;
-    headOutline = P.yellowHeadOutline;
-    flowPxPerSec = 21 * zoom;
-  } else if (health === 'green') {
-    // Luminous Ultraviolet-Emerald tube: subtle UV outer halo + charged emerald plasma
-    auraColor = P.uvHaloGreen;
-    auraAlpha = isConnectedToSelected ? 0.15 : 0.11;
-    secondaryAuraColor = P.greenSleeve;
-    secondaryAuraAlpha = isConnectedToSelected ? 0.14 : 0.1;
-    sleeveColor = P.greenSleeve;
-    sleeveAlpha = isConnectedToSelected ? 0.42 : 0.34;
-    bodyColor = P.green;
-    bodyAlpha = 0.96;
-    coreColor = P.greenCore;
-    coreAlpha = 0.85;
-    chevronColor = P.greenChevron;
-    chevronOutline = P.greenChevronOutline;
-    chevronAlpha = 0.96;
-    headColor = P.green;
-    headOutline = P.greenHeadOutline;
-    flowPxPerSec = (30 + Math.min(1, edge.utilization) * 18) * zoom;
-  }
-
-  // 4-pass concentric luminous glass-fiber plasma tube (ZERO shadowBlur)
+  const colors = P.isLight ? trafficColors.light : trafficColors.dark;
+  const casing = P.isLight ? '#FFFFFF' : '#111722';
+  const width = Math.max(3.5, Math.min(11, 6.5 * zoom)) + (selected ? 1.5 : 0);
+  const broken = traffic.road === 'broken';
+  const road = isHoveredDelete ? colors.slow : colors[traffic.road];
+  const arrival = isHoveredDelete ? colors.slow : colors[traffic.arrival];
+  const split = road !== arrival && poly.totalLen > width * 6;
   ctx.save();
-  ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-
-  // Pass 1: Soft outer ambient ultraviolet / signal tube aura
+  ctx.lineJoin = 'round';
   strokePolylinePath(ctx, poly.points);
-  ctx.strokeStyle = auraColor;
-  ctx.globalAlpha = auraAlpha;
-  ctx.lineWidth = auraW;
+  ctx.lineWidth = width + Math.max(2, width * 0.45);
+  ctx.strokeStyle = selected ? P.volt : casing;
   ctx.stroke();
-
-  if (secondaryAuraColor) {
-    strokePolylinePath(ctx, poly.points);
-    ctx.strokeStyle = secondaryAuraColor;
-    ctx.globalAlpha = secondaryAuraAlpha;
-    ctx.lineWidth = Math.max(6.2, 8.6 * zoom);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = arrival;
+  if (broken) ctx.setLineDash([width * 1.4, width * 1.75]);
+  ctx.stroke();
+  if (split) {
+    ctx.strokeStyle = road;
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([poly.totalLen - Math.min(70 * zoom, poly.totalLen * 0.35), poly.totalLen]);
     ctx.stroke();
   }
-
-  // Pass 2: Mid plasma glass sleeve
-  strokePolylinePath(ctx, poly.points);
-  ctx.strokeStyle = sleeveColor;
-  ctx.globalAlpha = sleeveAlpha;
-  ctx.lineWidth = sleeveW;
-  ctx.stroke();
-
-  // Pass 3: Solid vivid beam body
-  strokePolylinePath(ctx, poly.points);
-  ctx.strokeStyle = bodyColor;
-  ctx.globalAlpha = bodyAlpha;
-  ctx.lineWidth = bodyW;
-  ctx.stroke();
-
-  // Pass 4: Hot optical specular core filament
-  strokePolylinePath(ctx, poly.points);
-  ctx.strokeStyle = coreColor;
-  ctx.globalAlpha = coreAlpha;
-  ctx.lineWidth = coreW;
-  ctx.stroke();
   ctx.restore();
 
-  // Flowing directional energy chevrons sliding along the plasma tube
-  const spacing = Math.max(17, 23 * zoom);
-  const phasePx = flowPxPerSec > 0 ? (simVisualTime * flowPxPerSec) % spacing : spacing * 0.5;
-  const chevSize = Math.max(4.4, 5.8 * zoom);
-  const endMargin = Math.max(13, 17 * zoom);
-
-  for (let d = Math.max(7 * zoom, phasePx); d < poly.totalLen - endMargin; d += spacing) {
-    const s = samplePolylineAtDist(poly, d);
-    drawFilledChevron(
-      ctx,
-      s.x,
-      s.y,
-      s.angle,
-      chevSize,
-      chevronColor,
-      chevronOutline,
-      chevronAlpha,
-    );
+  if (!broken && poly.totalLen > width * 2) {
+    const head = samplePolylineAtDist(poly, poly.totalLen - width * 1.25);
+    drawSolidArrowhead(ctx, head.x, head.y, head.angle, width * 1.25, arrival, casing);
   }
-
-  // Crisp solid directional entry arrowhead near target optical coupler
-  const headDist = Math.max(poly.totalLen * 0.5, poly.totalLen - Math.max(7.5, 9.5 * zoom));
-  const headSample = samplePolylineAtDist(poly, headDist);
-  drawSolidArrowhead(
-    ctx,
-    headSample.x,
-    headSample.y,
-    headSample.angle,
-    Math.max(6.2, 8.0 * zoom),
-    headColor,
-    headOutline,
-  );
-
-  // Delete-edge matte X badge when hovered in delete mode
   if (isHoveredDelete) {
     const mid = samplePolyline(poly, 0.5);
     const badgeR = Math.max(7.5, 8.5 * zoom);
@@ -1482,10 +945,7 @@ function renderMachineIcon(
   cy: number,
   r: number,
   zoom: number,
-  _tier: 1 | 2 | 3,
-  _loadRatio: number,
   queueRatio: number,
-  _cacheHitRatio: number,
   blockedCount: number,
   isDown: boolean,
   wallTime: number,
@@ -1833,7 +1293,7 @@ function renderMachineIcon(
       // Horizontal buffer pipe (top/bottom rails) + 4 vertical rounded message pills lighting up
       const railHalfW = 7.6 * u;
       const railY = 5.4 * u;
-      ctx.strokeStyle = isDown ? P.iconMutedDown : P.iconMuted;
+      ctx.strokeStyle = ink;
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(-railHalfW, -railY);
@@ -1863,7 +1323,7 @@ function renderMachineIcon(
         ctx.fillStyle = isActive ? accent : P.queueSlotFill;
         ctx.fill();
         if (!isActive) {
-          ctx.strokeStyle = P.queueSlotStroke;
+          ctx.strokeStyle = accent;
           ctx.lineWidth = Math.max(0.75, 0.85 * zoom);
           ctx.stroke();
         }
@@ -2074,399 +1534,103 @@ function renderMachineIcon(
   ctx.restore();
 }
 
-/**
- * Draws a precision dark anodized hardware module (72x62) with Marathon top-right chamfer,
- * left-edge category signal stripe, integrated Swiss typography, tonal center icon well,
- * and flush bottom live load bar (or double-chamfered dark obsidian terminal for sources).
- */
-function renderMachineTile(
+const compactNames: Record<NodeKind, string> = {
+  internet: 'Web', celebrity_source: 'Viral', dns: 'DNS', cdn: 'CDN',
+  gateway: 'API', load_balancer: 'Balance', app_server: 'App', ws_gateway: 'Socket',
+  chunker: 'Split', transcoder: 'Encode', fanout_worker: 'Feed', queue: 'Queue',
+  cache: 'Cache', sql_db: 'SQL', read_replica: 'Replica', sharded_db: 'Shards',
+  object_storage: 'Files', monitor: 'Health',
+};
+
+function renderTileFace(
   ctx: CanvasRenderingContext2D,
-  node: CityNode,
-  shortLabel: string,
-  cx: number,
-  cy: number,
+  kind: NodeKind,
+  centerX: number,
+  centerY: number,
   zoom: number,
   wallTime: number,
-  isSelected: boolean,
-  isHovered: boolean,
-  isConnectSource: boolean,
-  isDeleteHover: boolean,
+  node?: CityNode,
 ): void {
-  const catalog = NODE_CATALOG[node.kind];
-  const isSource = catalog.isSource === true;
-  const isDown = node.status === 'down' || node.status === 'degraded';
-  const isRepairing = node.status === 'repairing';
-  const accent = resolveChipAccent(catalog.accentColor);
+  const catalog = NODE_CATALOG[kind];
+  const down = node?.status === 'down' || node?.status === 'degraded';
+  const compact = zoom < 0.54;
+  const name = kind === 'internet' ? 'Internet' : PLAIN_BUILDING_LABELS[kind];
+  const lines = compact ? [compactNames[kind]] : kind === 'ws_gateway' ? ['Web', 'Socket'] : name.split(' ');
+  const iconRadius = (compact ? 19 : 15) * zoom;
+  const iconY = centerY - (compact ? 14 : 20) * zoom;
+  const queueRatio = node && catalog.maxQueue ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
+  ctx.save();
+  renderMachineIcon(ctx, kind, centerX, iconY, iconRadius, iconRadius / 8.5,
+    queueRatio, node?.blockedCount ?? 0, down, wallTime, !node);
 
-  const w = NODE_W * zoom;
-  const h = NODE_H * zoom;
-  const x = cx - w * 0.5;
-  const y = cy - h * 0.5;
-  const shadowY = 3 * zoom;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  const fontSize = compact ? (lines[0].length > 5 ? 20 : 23) : 15.5;
+  ctx.font = `600 ${fontSize * zoom}px "IBM Plex Sans", sans-serif`;
+  ctx.fillStyle = P.iconInk;
+  const firstY = compact ? 16 : lines.length === 1 ? 12 : 4;
+  lines.forEach((line, index) => {
+    ctx.fillText(line, centerX, centerY + (firstY + index * 16.5) * zoom);
+  });
+  ctx.restore();
+}
 
-  const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
-  const totalCache = node.cacheHits + node.cacheMisses;
-  const cacheHitRatio = totalCache > 0 ? node.cacheHits / totalCache : 0.8;
-  const loadPct = Math.round(node.loadRatio * 100);
-
-  // =========================================================================
-  // SPECIAL SILHOUETTE: TRAFFIC SOURCE TERMINALS (internet, celebrity_source)
-  // =========================================================================
-  if (isSource) {
-    const srcCut = 8 * zoom;
-
-    // 1. Grounded cast shadow (no shadowBlur)
-    drawSourceTerminalPath(ctx, x, y + shadowY, w, h, srcCut);
-    ctx.fillStyle = P.chipShadow;
-    ctx.fill();
-
-    // 2. Machined source terminal fill
-    const bgGrad = ctx.createLinearGradient(x, y, x, y + h);
-    if (isDown) {
-      bgGrad.addColorStop(0, P.downTop);
-      bgGrad.addColorStop(1, P.downBot);
-    } else {
-      bgGrad.addColorStop(0, P.sourceTop);
-      bgGrad.addColorStop(1, P.sourceBot);
-    }
-    drawSourceTerminalPath(ctx, x, y, w, h, srcCut);
-    ctx.fillStyle = bgGrad;
-    ctx.fill();
-
-    // 3. Clipped inner specular rim + subtle bottom accent edge
-    ctx.save();
-    drawSourceTerminalPath(ctx, x, y, w, h, srcCut);
-    ctx.clip();
-
-    ctx.beginPath();
-    ctx.moveTo(x + srcCut, y + 0.9);
-    ctx.lineTo(x + w - srcCut, y + 0.9);
-    ctx.strokeStyle = P.sourceTopSheen;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    const footH = Math.max(1.8, 2.2 * zoom);
-    ctx.fillStyle = hexWithAlpha(isDown ? P.red : accent, 0.45);
-    ctx.fillRect(x, y + h - footH, w, footH);
-    ctx.restore();
-
-    // 4. Vibrant accent perimeter border
-    let borderColor = hexWithAlpha(accent, 0.86);
-    let borderWidth = Math.max(1.15, 1.35 * zoom);
-    if (isDeleteHover) {
-      borderColor = node.locked ? P.yellow : P.red;
-      borderWidth = Math.max(1.5, 1.65 * zoom);
-    } else if (isConnectSource) {
-      borderColor = P.cyan;
-      borderWidth = Math.max(1.5, 1.65 * zoom);
-    } else if (isSelected) {
-      borderColor = P.volt;
-      borderWidth = Math.max(1.5, 1.65 * zoom);
-    } else if (isDown) {
-      borderColor = P.red;
-      borderWidth = Math.max(1.5, 1.65 * zoom);
-    } else if (isHovered) {
-      borderColor = accent;
-      borderWidth = Math.max(1.35, 1.5 * zoom);
-    }
-
-    drawSourceTerminalPath(ctx, x, y, w, h, srcCut);
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = borderWidth;
-    ctx.stroke();
-
-    // 5. Crisp INET / VIP top header with tiny live signal dot (guarded at low zoom)
-    if (zoom >= 0.36) {
-      const headerY = y + 9.5 * zoom;
-      const headerFontPx = Math.max(6.4, 8.2 * zoom);
-      ctx.font = `700 ${headerFontPx}px "JetBrains Mono", monospace`;
-      const labelW = ctx.measureText(shortLabel).width;
-      const dotR = Math.max(1.6, 2.0 * zoom);
-      const dotGap = Math.max(3, 4.2 * zoom);
-      const groupW = dotR * 2 + dotGap + labelW;
-      const groupX = cx - groupW * 0.5;
-
-      const pulseAlpha = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(wallTime * 5));
-      ctx.beginPath();
-      ctx.arc(groupX + dotR, headerY, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = hexWithAlpha(accent, pulseAlpha);
-      ctx.fill();
-
-      ctx.fillStyle = accent;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(shortLabel, groupX + dotR * 2 + dotGap, headerY + 0.4);
-    }
-
-    // 6. Glowing subtle 12% tonal center well + crisp icon
-    const wellCy = cy + 1.5 * zoom;
-    const wellR = 12 * zoom;
-    ctx.beginPath();
-    ctx.arc(cx, wellCy, wellR + 2 * zoom, 0, Math.PI * 2);
-    ctx.fillStyle = hexWithAlpha(accent, 0.05);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, wellCy, wellR, 0, Math.PI * 2);
-    ctx.fillStyle = hexWithAlpha(accent, 0.12);
-    ctx.fill();
-    ctx.strokeStyle = hexWithAlpha(accent, 0.3);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    renderMachineIcon(
-      ctx,
-      node.kind,
-      cx,
-      wellCy,
-      8.0 * zoom,
-      zoom,
-      node.tier,
-      node.loadRatio,
-      queueRatio,
-      cacheHitRatio,
-      node.blockedCount,
-      isDown,
-      wallTime,
-      false,
-    );
-
-    // 7. Quiet bottom telemetry tag
-    if (zoom >= 0.55) {
-      const subTag = node.kind === 'celebrity_source' ? 'VIRAL' : 'INCOMING';
-      ctx.font = `600 ${Math.max(5.5, 6.6 * zoom)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = P.sourceSubTag;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(subTag, cx, y + h - 8.5 * zoom, w - 16 * zoom);
-    }
-    return;
-  }
-
-  // =========================================================================
-  // STANDARD MACHINED HARDWARE CHIP (72 x 62, top-right 45° chamfer)
-  // =========================================================================
-  const cut = 7 * zoom;
-  const rad = 2.5 * zoom;
-
-  // 1. Clean grounded cast shadow (offsetY = 3*zoom, no shadowBlur)
-  drawChamferedChipPath(ctx, x, y + shadowY, w, h, cut, rad);
+function renderMachineTile(
+  ctx: CanvasRenderingContext2D,
+  kind: NodeKind,
+  centerX: number,
+  centerY: number,
+  zoom: number,
+  wallTime: number,
+  outline: string | undefined,
+  node?: CityNode,
+): void {
+  const catalog = NODE_CATALOG[kind];
+  const down = node?.status === 'down' || node?.status === 'degraded';
+  const repairing = node?.status === 'repairing';
+  const accent = down ? P.red : resolveChipAccent(catalog.accentColor);
+  const width = NODE_W * zoom;
+  const height = NODE_H * zoom;
+  const left = centerX - width / 2;
+  const top = centerY - height / 2;
+  const radius = 14 * zoom;
+  ctx.save();
+  drawRoundedRectPath(ctx, left, top + 3 * zoom, width, height, radius);
   ctx.fillStyle = P.chipShadow;
   ctx.fill();
-
-  // 2. Machined hardware chip surface
-  const chipGrad = ctx.createLinearGradient(x, y, x, y + h);
-  if (isDown) {
-    chipGrad.addColorStop(0, P.downTop);
-    chipGrad.addColorStop(1, P.downBot);
-  } else {
-    chipGrad.addColorStop(0, P.chipTop);
-    chipGrad.addColorStop(1, P.chipBot);
-  }
-  drawChamferedChipPath(ctx, x, y, w, h, cut, rad);
-  ctx.fillStyle = chipGrad;
+  drawRoundedRectPath(ctx, left, top, width, height, radius);
+  ctx.fillStyle = down ? P.downTop : catalog.isSource ? P.sourceTop : P.chipTop;
   ctx.fill();
+  const wash = ctx.createLinearGradient(0, top, 0, centerY + 8 * zoom);
+  wash.addColorStop(0, hexWithAlpha(accent, P.isLight ? 0.09 : 0.12));
+  wash.addColorStop(1, hexWithAlpha(accent, 0));
+  ctx.fillStyle = wash;
+  ctx.fill();
+  ctx.strokeStyle = outline ?? (down ? accent : hexWithAlpha(P.iconInk, P.isLight ? 0.18 : 0.23));
+  ctx.lineWidth = Math.max(1, (outline ? 2.6 : 1.2) * zoom);
+  ctx.stroke();
 
-  // 3. Clipped internal machined details: down hatch, top specular rim, flush bottom load bar
-  const barH = Math.max(2, 2.5 * zoom);
-  ctx.save();
-  drawChamferedChipPath(ctx, x, y, w, h, cut, rad);
-  ctx.clip();
-
-  // Downed 45° diagonal danger hatch at 14% opacity
-  if (isDown) {
-    const hatchStep = Math.max(5.5, 7.5 * zoom);
-    ctx.strokeStyle = hexWithAlpha(P.red, 0.14);
-    ctx.lineWidth = Math.max(1, 1.15 * zoom);
+  renderTileFace(ctx, kind, centerX, centerY, zoom, wallTime, node);
+  if (node && !catalog.isSource) {
+    const ratio = down ? 1 : repairing ? node.repairProgress : node.loadRatio;
+    const barWidth = 46 * zoom;
+    const barTop = top + height - 8 * zoom;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1, 3 * zoom);
     ctx.beginPath();
-    for (let d = -h; d < w + h; d += hatchStep) {
-      ctx.moveTo(x + d, y);
-      ctx.lineTo(x + d - h, y + h);
-    }
+    ctx.moveTo(centerX - barWidth / 2, barTop);
+    ctx.lineTo(centerX + barWidth / 2, barTop);
+    ctx.strokeStyle = hexWithAlpha(P.iconInk, 0.14);
     ctx.stroke();
-  }
-
-  // Subtle 1px inner top sheen/bevel along machined top edge & chamfer
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y + 0.9);
-  ctx.lineTo(x + w - cut, y + 0.9);
-  ctx.strokeStyle = P.chipTopSheen;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(x + w - cut, y + 0.9);
-  ctx.lineTo(x + w - 0.9, y + cut);
-  ctx.strokeStyle = P.chipChamferSheen;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  // Flush 2.5px edge-to-edge bottom live load bar
-  const barY = y + h - barH;
-  ctx.fillStyle = P.chipTrack;
-  ctx.fillRect(x, barY, w, barH);
-
-  let fillRatio = Math.min(1, Math.max(0, node.loadRatio));
-  let fillColor = getTrafficSignalColor(node.loadRatio);
-  if (isDown) {
-    fillRatio = 1;
-    fillColor = P.red;
-  } else if (isRepairing) {
-    fillRatio = Math.max(0.08, Math.min(1, node.repairProgress));
-    fillColor = P.green;
-  }
-  if (fillRatio > 0.01) {
-    ctx.fillStyle = fillColor;
-    ctx.fillRect(x, barY, Math.max(2, w * fillRatio), barH);
+    if (ratio > 0) {
+      ctx.beginPath();
+      ctx.moveTo(centerX - barWidth / 2, barTop);
+      ctx.lineTo(centerX + (Math.min(1, ratio) - 0.5) * barWidth, barTop);
+      ctx.strokeStyle = down ? P.red : repairing ? P.green : ratio < 0.65 ? accent : getTrafficSignalColor(ratio);
+      ctx.stroke();
+    }
   }
   ctx.restore();
-
-  // 4. Left-edge category signal stripe (inset inside left rim, y+6 to y+h-8)
-  const stripeW = Math.max(2.0, 2.5 * zoom);
-  const stripeX = x + Math.max(2.6, 3.2 * zoom);
-  const stripeY = y + 6 * zoom;
-  const stripeH = Math.max(4, h - 14 * zoom);
-  drawRoundedRectPath(ctx, stripeX, stripeY, stripeW, stripeH, stripeW * 0.5);
-  ctx.fillStyle = isDown ? P.red : accent;
-  ctx.fill();
-
-  // 5. Crisp outer structural border
-  let outlineColor = P.chipBorder;
-  let outlineWidth = 1;
-  if (isDeleteHover) {
-    outlineColor = node.locked ? P.yellow : P.red;
-    outlineWidth = Math.max(1.4, 1.6 * zoom);
-  } else if (isConnectSource) {
-    outlineColor = P.cyan;
-    outlineWidth = Math.max(1.4, 1.6 * zoom);
-  } else if (isSelected) {
-    outlineColor = P.volt;
-    outlineWidth = Math.max(1.4, 1.6 * zoom);
-  } else if (isDown) {
-    outlineColor = P.red;
-    outlineWidth = Math.max(1.4, 1.6 * zoom);
-  } else if (isHovered) {
-    outlineColor = P.chipBorderHover;
-    outlineWidth = Math.max(1.15, 1.25 * zoom);
-  }
-
-  drawChamferedChipPath(ctx, x, y, w, h, cut, rad);
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  // 6. ZONE 1: TOP MICRO-STRIP (y + 5 to y + 15) — guarded below zoom 0.36 for Fold cover overview
-  if (zoom >= 0.36) {
-    const topMidY = y + 9.5 * zoom;
-    const leftTextX = x + 9.5 * zoom;
-    if (node.tier > 1) {
-      const tierFontPx = Math.max(6.0, 7.6 * zoom);
-      ctx.font = `700 ${tierFontPx}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = isDown ? P.red : P.volt;
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`L${node.tier}`, leftTextX, topMidY + 0.3);
-    } else {
-      // Tiny crisp 6px-class status indicator dot for T1
-      const dotR = Math.max(1.8, 2.5 * zoom);
-      const dotColor = isDown
-        ? P.red
-        : isRepairing
-          ? P.green
-          : loadPct > 0
-            ? getTrafficSignalColor(node.loadRatio)
-            : P.idleDot;
-      ctx.beginPath();
-      ctx.arc(leftTextX + dotR, topMidY, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = dotColor;
-      ctx.fill();
-    }
-
-    // Right-aligned tabular load % (clear of 7*zoom top-right chamfer)
-    if (zoom >= 0.48) {
-      const pctFontPx = Math.max(6.2, 8.5 * zoom);
-      ctx.font = `600 ${pctFontPx}px "JetBrains Mono", monospace`;
-      let pctText = `${loadPct}%`;
-      let pctColor = loadPct === 0 ? P.mutedText : getTrafficSignalColor(node.loadRatio);
-      if (isDown) {
-        pctText = 'DOWN';
-        pctColor = P.red;
-      } else if (isRepairing) {
-        pctText = `${Math.round(node.repairProgress * 100)}%`;
-        pctColor = P.green;
-      }
-      ctx.fillStyle = pctColor;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pctText, x + w - 8.5 * zoom, topMidY + 0.3, w * 0.46);
-    }
-  }
-
-  // 7. ZONE 2: CENTER ICON WELL (cx, cy - 3) — 24x24 tonal recess + 1.5px Lucide-grade icon
-  const contentCx = cx + 1.2 * zoom;
-  const wellCy = cy - 3 * zoom;
-  const wellSz = 24 * zoom;
-  const wellR = 5 * zoom;
-  const wellAccent = isDown ? P.red : accent;
-
-  drawRoundedRectPath(ctx, contentCx - wellSz * 0.5, wellCy - wellSz * 0.5, wellSz, wellSz, wellR);
-  ctx.fillStyle = hexWithAlpha(wellAccent, P.isLight ? 0.09 : 0.11);
-  ctx.fill();
-  ctx.strokeStyle = hexWithAlpha(wellAccent, P.isLight ? 0.22 : 0.24);
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  renderMachineIcon(
-    ctx,
-    node.kind,
-    contentCx,
-    wellCy,
-    8.5 * zoom,
-    zoom,
-    node.tier,
-    node.loadRatio,
-    queueRatio,
-    cacheHitRatio,
-    node.blockedCount,
-    isDown,
-    wallTime,
-    false,
-  );
-
-  // Subtle green progress ring around the icon well during active repair
-  if (isRepairing) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(
-      contentCx,
-      wellCy,
-      wellSz * 0.56,
-      -Math.PI * 0.5,
-      -Math.PI * 0.5 + Math.PI * 2 * Math.max(0.06, node.repairProgress),
-    );
-    ctx.strokeStyle = P.green;
-    ctx.lineWidth = Math.max(1.5, 1.9 * zoom);
-    ctx.lineCap = 'round';
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 8. ZONE 3: INTEGRATED SHORT CLOUD LABEL (9.5px 700 JetBrains Mono, guarded below zoom 0.32)
-  if (zoom >= 0.32) {
-    const labelFontPx = Math.max(6.8, 9.5 * zoom);
-    ctx.font = `700 ${labelFontPx}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = isDown ? P.downLabelInk : P.carbonInk;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(shortLabel, contentCx, y + h - 11.5 * zoom, w - 16 * zoom);
-  }
-
-  // Delete mode subtle crimson hover wash
-  if (isDeleteHover && !node.locked) {
-    drawChamferedChipPath(ctx, x, y, w, h, cut, rad);
-    ctx.fillStyle = hexWithAlpha(P.red, 0.2);
-    ctx.fill();
-  }
 }
 
 /**
@@ -2548,9 +1712,9 @@ function renderPointerArrowBadge(
   zoom: number,
   wallTime: number,
   isRepairHovered: boolean,
+  stacked: boolean,
 ): RectBox | undefined {
   const bob = spec.level === 'red' ? Math.abs(Math.sin(wallTime * 7.5)) * 2.4 : 0;
-  const tipY = chassisTopY - Math.max(3.5, 4.5 * zoom) - bob;
 
   const bgColor =
     spec.level === 'red'
@@ -2571,12 +1735,14 @@ function renderPointerArrowBadge(
   const textW = ctx.measureText(spec.label).width;
   const pillW = Math.min(66, Math.max(26, textW + 10));
   const pillH = 15;
-  const arrowH = 4.5;
+  const arrowH = stacked ? 0 : 4.5;
   const arrowHalfW = 4;
+  const gap = (TILE_SIZE - NODE_H) * zoom;
+  const tipY = stacked ? chassisTopY + (pillH - gap) / 2 : chassisTopY - Math.max(3.5, 4.5 * zoom) - bob;
 
   const px = cx - pillW * 0.5;
   const py = tipY - arrowH - pillH;
-  const r = 2;
+  const r = 5;
 
   // Subtle ground offset shadow
   ctx.fillStyle = P.groundShadow;
@@ -3862,7 +3028,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   useEffect(() => {
     let rafId = 0;
     let lastTimestamp = performance.now();
-    let simVisualTime = 0;
 
     const renderFrame = (now: number) => {
       rafId = window.requestAnimationFrame(renderFrame);
@@ -3917,8 +3082,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const hover = hoverRef.current;
       const drag = dragRef.current;
       const wallTime = now * 0.001;
-      const speedMult = curState.running ? curState.speed : 0.16;
-      simVisualTime += dt * speedMult;
 
       ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
 
@@ -4108,29 +3271,22 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           const bh = NODE_H * cam.zoom;
           const bx = pt.x - bw * 0.5;
           const by = pt.y - bh * 0.5;
-          const isSrc = NODE_CATALOG[bn.kind].isSource === true;
           const wireHex = matched ? P.green : P.ghostWire;
 
           ctx.setLineDash([5 * cam.zoom, 3.5 * cam.zoom]);
-          if (isSrc) {
-            drawSourceTerminalPath(ctx, bx, by, bw, bh, 8 * cam.zoom);
-          } else {
-            drawChamferedChipPath(ctx, bx, by, bw, bh, 7 * cam.zoom, 2.5 * cam.zoom);
-          }
+          drawRoundedRectPath(ctx, bx, by, bw, bh, 14 * cam.zoom);
           ctx.fillStyle = hexWithAlpha(wireHex, matched ? 0.08 : P.isLight ? 0.06 : 0.05);
           ctx.fill();
           ctx.strokeStyle = hexWithAlpha(wireHex, matched ? (P.isLight ? 0.52 : 0.45) : 0.52);
           ctx.lineWidth = Math.max(1.1, 1.4 * cam.zoom);
           ctx.stroke();
 
-          if (!existing && cam.zoom >= 0.32) {
-            const ghostMeta = getNodeDisplayMeta(bn.kind, curState.cloudProvider);
+          if (!existing) {
+            ctx.save();
             ctx.setLineDash([]);
-            ctx.font = `700 ${Math.max(8.5, Math.round(9.5 * Math.min(1.15, Math.max(0.85, cam.zoom))))}px "JetBrains Mono", monospace`;
-            ctx.fillStyle = hexWithAlpha(P.ghostLabel, 0.8);
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(ghostMeta.shortLabel, pt.x, pt.y);
+            ctx.globalAlpha *= 0.65;
+            renderTileFace(ctx, bn.kind, pt.x, pt.y, cam.zoom, wallTime);
+            ctx.restore();
           }
         }
         ctx.restore();
@@ -4166,7 +3322,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
 
       // =========================================================================
-      // LAYER 2: FACTORIO ORTHOGONAL CONVEYOR BELTS WITH GREEN/YELLOW/RED ARROWS
       // =========================================================================
       // Pre-group outgoing edges per source node for crisp staggered parallel lanes
       const outgoingByNode = new Map<string, CityEdge[]>();
@@ -4198,7 +3353,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
       const beltRoutes = new Map<string, BeltPolyline>();
       const nextEdgeHits: EdgeHitSegment[] = [];
-      const beltPortPins: BeltPortPin[] = [];
+      const brokenRoutes = new Set<string>();
 
       for (let i = 0; i < curState.edges.length; i += 1) {
         const edge = curState.edges[i];
@@ -4238,50 +3393,13 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           });
         }
 
-        const health = evaluateBeltHealth(edge, fromNode, toNode);
+        const traffic = routeTraffic(edge, fromNode, toNode);
+        if (traffic.road === 'broken') brokenRoutes.add(edge.id);
         const isHoveredDelete = curTool.mode === 'delete' && hover.edgeId === edge.id;
         const isConnectedToSelected =
           curSelectedId !== null && (edge.from === curSelectedId || edge.to === curSelectedId);
 
-        renderConveyorBelt(
-          ctx,
-          edge,
-          poly,
-          health,
-          isHoveredDelete,
-          isConnectedToSelected,
-          cam.zoom,
-          simVisualTime,
-          wallTime,
-        );
-
-        // Record exact optical coupler port pins at tube start & end
-        if (poly.points.length >= 2) {
-          const pinSignal = getBeltSignalColor(health, isHoveredDelete, Boolean(edge.severed));
-          const p0 = poly.points[0];
-          const p1 = poly.points[1];
-          const d0 = Math.max(0.001, Math.hypot(p1.x - p0.x, p1.y - p0.y));
-          beltPortPins.push({
-            x: p0.x,
-            y: p0.y,
-            ux: (p1.x - p0.x) / d0,
-            uy: (p1.y - p0.y) / d0,
-            color: pinSignal.color,
-            priority: pinSignal.priority,
-          });
-
-          const pn = poly.points[poly.points.length - 1];
-          const pnPrev = poly.points[poly.points.length - 2];
-          const dn = Math.max(0.001, Math.hypot(pn.x - pnPrev.x, pn.y - pnPrev.y));
-          beltPortPins.push({
-            x: pn.x,
-            y: pn.y,
-            ux: (pn.x - pnPrev.x) / dn,
-            uy: (pn.y - pnPrev.y) / dn,
-            color: pinSignal.color,
-            priority: pinSignal.priority,
-          });
-        }
+        renderTrafficRoad(ctx, poly, traffic, isHoveredDelete, isConnectedToSelected, cam.zoom);
       }
       edgeHitsRef.current = nextEdgeHits;
 
@@ -4465,8 +3583,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       // =========================================================================
       // LAYER 5 (ON BELTS): OPAQUE FACTORIO CARGO SQUARES & ARTICULATED TRUCKS
       // =========================================================================
+      const markerPositions = new Map<string, number[]>();
+      const spacing = Math.max(19, 30 * cam.zoom);
       for (let i = 0; i < curState.packets.length; i += 1) {
         const pkt = curState.packets[i];
+        if (brokenRoutes.has(pkt.edgeId)) continue;
         let poly = beltRoutes.get(pkt.edgeId);
         if (!poly) {
           const f = nodeMap.get(pkt.fromNodeId);
@@ -4478,11 +3599,17 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           const pB = gridToScreen(t.gridX, t.gridY, 0, cam.originX, cam.originY, cam.zoom);
           poly = createPolyline([pA, pB]);
         }
+        if (pkt.kind !== 'freight_truck') {
+          const distance = pkt.progress * poly.totalLen;
+          const positions = markerPositions.get(pkt.edgeId) ?? [];
+          if (positions.some(position => Math.abs(position - distance) < spacing)) continue;
+          positions.push(distance);
+          markerPositions.set(pkt.edgeId, positions);
+        }
         renderPacketOnBelt(ctx, pkt, poly, cam.zoom);
       }
 
       // =========================================================================
-      // LAYER 4: DARK ANODIZED HARDWARE CHIPS & OPTICAL COUPLER PORT PINS
       // =========================================================================
       const nextNodeHits: NodeHitArea[] = [];
       const tileHasAlertPointer = new Set<string>();
@@ -4504,7 +3631,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const isConnectSource = liveWireFromId === node.id;
         const isDeleteHover = curTool.mode === 'delete' && isHovered;
         const isDown = node.status === 'down' || node.status === 'degraded';
-        const nodeMeta = getNodeDisplayMeta(node.kind, curState.cloudProvider);
 
         const pointerSpec = getPointerArrowSpec(node, curState);
         if (pointerSpec && (pointerSpec.level === 'red' || pointerSpec.level === 'yellow')) {
@@ -4539,19 +3665,12 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           );
         }
 
-        renderMachineTile(
-          ctx,
-          node,
-          nodeMeta.shortLabel,
-          pos.x,
-          pos.y,
-          cam.zoom,
-          wallTime,
-          isSelected,
-          isHovered,
-          isConnectSource,
-          isDeleteHover,
-        );
+        const outline = isDeleteHover ? (node.locked ? P.yellow : P.red)
+          : isConnectSource ? P.cyan
+          : isSelected ? P.volt
+          : isHovered ? resolveChipAccent(NODE_CATALOG[node.kind].accentColor)
+          : undefined;
+        renderMachineTile(ctx, node.kind, pos.x, pos.y, cam.zoom, wallTime, outline, node);
 
         const hitHalfW = Math.max(22, (NODE_HALF_W + 4) * cam.zoom);
         const hitHalfH = Math.max(19, (NODE_HALF_H + 4) * cam.zoom);
@@ -4591,12 +3710,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         });
       }
 
-      // Draw crisp glowing UV/signal optical couplers on chip perimeters (highest severity on top)
-      beltPortPins.sort((a, b) => a.priority - b.priority);
-      for (let i = 0; i < beltPortPins.length; i += 1) {
-        renderBeltPortPin(ctx, beltPortPins[i], cam.zoom);
-      }
-
       // =========================================================================
       // PLACE MODE GHOST MACHINE PREVIEW
       // =========================================================================
@@ -4605,119 +3718,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const pt = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
         const pw = NODE_W * cam.zoom;
         const ph = NODE_H * cam.zoom;
-        const px = pt.x - pw * 0.5;
-        const py = pt.y - ph * 0.5;
-        const cut = 7 * cam.zoom;
-        const rad = 2.5 * cam.zoom;
-        const placeCatalog = NODE_CATALOG[curTool.kind];
-        const placeMeta = getNodeDisplayMeta(curTool.kind, curState.cloudProvider);
-        const placeAccent = resolveChipAccent(placeCatalog.accentColor);
-
         ctx.save();
         if (!occupied) {
-          ctx.globalAlpha = 0.88;
-          const ghostGrad = ctx.createLinearGradient(px, py, px, py + ph);
-          ghostGrad.addColorStop(0, P.chipTop);
-          ghostGrad.addColorStop(1, P.chipBot);
-          if (placeCatalog.isSource) {
-            drawSourceTerminalPath(ctx, px, py, pw, ph, 8 * cam.zoom);
-          } else {
-            drawChamferedChipPath(ctx, px, py, pw, ph, cut, rad);
-          }
-          ctx.fillStyle = ghostGrad;
-          ctx.fill();
-
-          if (!placeCatalog.isSource) {
-            const stripeW = Math.max(2.0, 2.5 * cam.zoom);
-            drawRoundedRectPath(
-              ctx,
-              px + Math.max(2.6, 3.2 * cam.zoom),
-              py + 6 * cam.zoom,
-              stripeW,
-              Math.max(4, ph - 14 * cam.zoom),
-              stripeW * 0.5,
-            );
-            ctx.fillStyle = placeAccent;
-            ctx.fill();
-          }
-
-          if (placeCatalog.isSource) {
-            drawSourceTerminalPath(ctx, px, py, pw, ph, 8 * cam.zoom);
-          } else {
-            drawChamferedChipPath(ctx, px, py, pw, ph, cut, rad);
-          }
-          ctx.strokeStyle = P.volt;
-          ctx.lineWidth = Math.max(1.4, 1.6 * cam.zoom);
-          ctx.stroke();
-
-          // Tonal center icon well + precision vector icon
-          const wellCx = pt.x + (placeCatalog.isSource ? 0 : 1.2 * cam.zoom);
-          const wellCy = pt.y - 3 * cam.zoom;
-          const wellSz = 24 * cam.zoom;
-          drawRoundedRectPath(
-            ctx,
-            wellCx - wellSz * 0.5,
-            wellCy - wellSz * 0.5,
-            wellSz,
-            wellSz,
-            5 * cam.zoom,
-          );
-          ctx.fillStyle = hexWithAlpha(placeAccent, P.isLight ? 0.09 : 0.11);
-          ctx.fill();
-          ctx.strokeStyle = hexWithAlpha(placeAccent, P.isLight ? 0.22 : 0.24);
-          ctx.lineWidth = 1;
-          ctx.stroke();
-
-          renderMachineIcon(
-            ctx,
-            curTool.kind,
-            wellCx,
-            wellCy,
-            8.5 * cam.zoom,
-            cam.zoom,
-            1,
-            0.25,
-            0.35,
-            0.85,
-            0,
-            false,
-            wallTime,
-            true,
-          );
-
-          // Integrated short label inside preview chip (guarded at low zoom)
-          if (cam.zoom >= 0.32) {
-            ctx.font = `700 ${Math.max(6.8, 9.5 * cam.zoom)}px "JetBrains Mono", monospace`;
-            ctx.fillStyle = P.carbonInk;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(placeMeta.shortLabel, wellCx, py + ph - 11.5 * cam.zoom, pw - 16 * cam.zoom);
-          }
-
-          // Compact coordinate pill below chip (clamped inside safe viewport bounds)
-          ctx.globalAlpha = 1;
-          ctx.font = '700 8.5px "JetBrains Mono", monospace';
-          const lbl = `(${hover.tile.gx}, ${hover.tile.gy})`;
-          const pillW = ctx.measureText(lbl).width + 10;
-          const pillH = 14;
-          const clampedCoord = clampPlaquePos(
-            pt.x - pillW * 0.5,
-            pt.y + NODE_HALF_H * cam.zoom + 3,
-            pillW,
-            pillH,
-            width,
-            height,
-          );
-          drawRoundedRectPath(ctx, clampedCoord.x, clampedCoord.y, pillW, pillH, 2);
-          ctx.fillStyle = P.plaqueBg;
-          ctx.fill();
-          ctx.strokeStyle = P.volt;
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = P.volt;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(lbl, clampedCoord.x + pillW * 0.5, clampedCoord.y + pillH * 0.5 + 0.5);
+          ctx.globalAlpha = 0.9;
+          renderMachineTile(ctx, curTool.kind, pt.x, pt.y, cam.zoom, wallTime, P.volt);
         } else {
           const xArm = Math.min(pw, ph) * 0.24;
           ctx.strokeStyle = P.red;
@@ -4880,6 +3884,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           cam.zoom,
           wallTime,
           isRepairHovered,
+          occupiedTiles.has(`${ov.node.gridX},${ov.node.gridY - 1}`),
         );
         if (repairBox) {
           nextNodeHits[ov.hitIndex].repairPill = repairBox;
@@ -4898,10 +3903,12 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const meta = getNodeDisplayMeta(node.kind, curState.cloudProvider);
         const isDown = node.status === 'down' || node.status === 'degraded';
         const chassisHalfH = NODE_HALF_H * cam.zoom;
-        const plaqueY = cy + chassisHalfH + Math.max(10.5, 12 * cam.zoom);
+        const plaqueY = cy + chassisHalfH + Math.max(16, 15 * cam.zoom);
         const loadPct = Math.round(node.loadRatio * 100);
 
-        const displayTitle = node.label ?? meta.serviceName;
+        const role = PLAIN_BUILDING_LABELS[node.kind];
+        const displayTitle = curState.cloudProvider !== 'generic' && !NODE_CATALOG[node.kind].isSource
+          ? `${role} · ${meta.serviceName}` : node.label ?? role;
         const statusSuffix =
           node.status === 'down'
             ? 'DOWN'
@@ -4913,11 +3920,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const tierSuffix = node.tier > 1 ? ` · Lv ${node.tier}` : '';
         const fullText = `${displayTitle}${tierSuffix} · ${statusSuffix}`;
 
-        ctx.font = '600 9.5px "JetBrains Mono", monospace';
+        ctx.font = '600 14px "IBM Plex Sans", sans-serif';
         const tw = ctx.measureText(fullText).width;
         const maxPlaqueW = Math.max(80, width - 16);
         const pw = Math.min(tw + 18, maxPlaqueW);
-        const ph = 18;
+        const ph = 26;
         const clampedPlaque = clampPlaquePos(
           cx - pw * 0.5,
           plaqueY - ph * 0.5,
