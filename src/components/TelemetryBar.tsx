@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -27,6 +28,10 @@ export interface TelemetryBarProps {
   showTriangleOverlay: boolean;
   isSyllabusOpen?: boolean;
   isCleared?: boolean;
+  isLessonRailOpen?: boolean;
+  onToggleLessonRail?: () => void;
+  completedStepsCount?: number;
+  totalStepsCount?: number;
   onToggleTriangleOverlay: () => void;
   onChangeCloud: (cloud: CloudProviderId) => void;
   onToggleRunning: () => void;
@@ -203,6 +208,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   showTriangleOverlay,
   isSyllabusOpen = false,
   isCleared = false,
+  isLessonRailOpen = false,
+  onToggleLessonRail,
+  completedStepsCount,
+  totalStepsCount,
   onToggleTriangleOverlay,
   onChangeCloud,
   onToggleRunning,
@@ -220,7 +229,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   useEffect(() => {
     if (!cloudMenuOpen && !toolsMenuOpen) return;
 
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (
         cloudMenuOpen &&
@@ -246,10 +255,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
       }
     };
 
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
   }, [cloudMenuOpen, toolsMenuOpen]);
@@ -330,628 +339,787 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
     onChangeSpeed(nextSpeed);
   };
 
+  const hasStepProgress =
+    typeof totalStepsCount === 'number' && totalStepsCount > 0;
+  const completedSteps = completedStepsCount ?? 0;
+
   return (
-    <header className="h-12 bg-[#111318] border-b border-[#282D3A] w-full px-3 2xl:px-4 flex items-center justify-between gap-2.5 2xl:gap-3 select-none shrink-0 relative z-30">
+    <header className="w-full bg-[#111318] border-b border-[#282D3A] select-none shrink-0 relative z-30 pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
       {/* Crisp 2px Marathon graphic signal bar */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-[2px] marathon-signal-bar"
         aria-hidden="true"
       />
 
-      {/* Left Zone: Geometric Logo + STRATA | Rule | Unified Syllabus Toggle */}
-      <div className="flex items-center gap-2.5 2xl:gap-3 min-w-0 shrink-0">
-        <div
-          className="flex items-center gap-2 shrink-0"
-          title="STRATA — System Design City"
-        >
-          <MarathonLogoMark />
-          <span
-            className="font-display font-bold uppercase tracking-[0.22em] text-[13.5px] text-[#F4F6F9] leading-none"
-            style={{
-              fontFamily: "'Space Grotesk', var(--font-display), sans-serif",
-            }}
-          >
-            STRATA
-          </span>
-        </div>
-
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        <button
-          type="button"
-          onClick={onOpenCampaign}
-          aria-expanded={Boolean(isSyllabusOpen)}
-          title="Open course syllabus"
-          className={`group relative overflow-hidden h-8 px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer max-w-[178px] xl:max-w-[202px] 2xl:max-w-[252px] ${
-            isSyllabusOpen
-              ? 'bg-[#1F232C] border-[#D8FF00]'
-              : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00]'
-          }`}
-        >
-          <List
-            className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-              isSyllabusOpen
-                ? 'text-[#D8FF00]'
-                : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
-            }`}
-            aria-hidden="true"
-          />
-
-          <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.08em] text-[#D8FF00] leading-none shrink-0">
-            {mission.code}
-          </span>
-
-          <span
-            className="text-[#5E6678] text-[11px] leading-none shrink-0"
-            aria-hidden="true"
-          >
-            ·
-          </span>
-
-          <span className="font-display text-[12.5px] font-semibold tracking-[0.01em] text-[#F4F6F9] truncate">
-            {mission.title}
-          </span>
-
-          {hasChaos ? (
-            <Flame
-              className="w-3.5 h-3.5 text-[#FF2E4C] shrink-0"
-              aria-label="Active chaos event"
-            />
-          ) : missionCleared ? (
-            <CheckCircle2
-              className="w-3.5 h-3.5 text-[#22E584] shrink-0"
-              aria-label="Mission complete"
-            />
-          ) : null}
-
-          <ChevronDown
-            className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ml-auto ${
-              isSyllabusOpen
-                ? 'rotate-180 text-[#D8FF00]'
-                : 'text-[#5E6678] group-hover:text-[#D8FF00]'
-            }`}
-          />
-
-          {/* Subtle 2px bottom sustain bar */}
-          {sustainPct > 0 ? (
-            <span
-              className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#D8FF00] transition-[width] duration-300"
-              style={{ width: `${sustainPct}%` }}
-              aria-hidden="true"
-            />
-          ) : state.missionComplete ? (
-            <span
-              className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-[#22E584]/80"
-              aria-hidden="true"
-            />
-          ) : null}
-        </button>
-      </div>
-
-      {/* Center Zone: Unboxed Swiss Telemetry Strip + Progressive Grade Pill */}
-      <div
-        className="flex items-center gap-2 xl:gap-2.5 2xl:gap-4 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        aria-label="Live golden telemetry signals"
-      >
-        {/* QPS */}
-        <div
-          className="flex items-baseline gap-1.5 shrink-0"
-          title={
-            isEmptyUnwired
-              ? `Requests per second — wire nodes to route ${Math.round(
-                  telemetry.incomingQps
-                )} incoming QPS`
-              : `Requests per second — ${Math.round(
-                  telemetry.deliveredQps
-                )} delivered of ${Math.round(
-                  telemetry.incomingQps
-                )} incoming (${Math.round(telemetry.droppedQps)} dropped)`
-          }
-        >
-          <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-            QPS
-          </span>
-          <span
-            className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${qpsTone}`}
-          >
-            {formatCompactQps(telemetry.deliveredQps)}
-            <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-            <span className="text-[#9BA3B4] font-medium">
-              {formatCompactQps(telemetry.incomingQps)}
-            </span>
-          </span>
-        </div>
-
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        {/* P99 */}
-        <div
-          className="flex items-baseline gap-1.5 shrink-0"
-          title={
-            isEmptyUnwired
-              ? '99th-percentile latency — awaiting connected traffic'
-              : `99th-percentile latency — P99: ${Math.round(
-                  telemetry.p99LatencyMs
-                )} ms · P50: ${Math.round(telemetry.p50LatencyMs)} ms`
-          }
-        >
-          <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-            P99
-          </span>
-          <span
-            className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${p99Tone}`}
-          >
-            {isEmptyUnwired ? (
-              '—'
-            ) : (
-              <>
-                {Math.round(telemetry.p99LatencyMs)}
-                <span className="text-[10px] font-normal text-[#5E6678] ml-0.5">
-                  ms
-                </span>
-              </>
-            )}
-          </span>
-        </div>
-
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        {/* AVAIL */}
-        <div
-          className="flex items-baseline gap-1.5 shrink-0"
-          title={
-            isEmptyUnwired
-              ? 'Availability — awaiting connected traffic'
-              : `Availability — ${telemetry.availabilityPct.toFixed(3)}% (${
-                  telemetry.availabilityNines
-                })`
-          }
-        >
-          <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-            AVAIL
-          </span>
-          <span
-            className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${availTone}`}
-          >
-            {isEmptyUnwired ? '—' : telemetry.availabilityNines}
-          </span>
-        </div>
-
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        {/* COST */}
-        <div
-          className="flex items-baseline gap-1.5 shrink-0"
-          title={
-            hasBudget
-              ? `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
-                  2
-                )}/hr (Budget: $${mission.budgetPerHour}/hr)`
-              : `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
-                  2
-                )}/hr`
-          }
-        >
-          <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-            COST
-          </span>
-          <span
-            className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${costTone}`}
-          >
-            ${formatCost(telemetry.costPerHour)}
-            {hasBudget ? (
-              <>
-                <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-                <span className="text-[#9BA3B4] font-medium">
-                  ${formatCost(mission.budgetPerHour)}
-                </span>
-              </>
-            ) : (
-              <span className="text-[10px] font-normal text-[#5E6678]">
-                /hr
-              </span>
-            )}
-          </span>
-        </div>
-
-        {/* Progressive DDIA Grade & Radar Pill (hidden on beginner Lessons 01–02) */}
-        {showGradePill && (
-          <>
+      <div className="w-full flex flex-col lg:flex-row lg:h-12 xl:h-[52px] 2xl:h-14 lg:items-center lg:justify-between lg:gap-2 xl:gap-2.5 lg:px-3 2xl:px-5">
+        {/* Top Controls Row on < lg (unwrapped cleanly into 1-row flex at lg+) */}
+        <div className="h-11 px-2.5 sm:px-3 flex items-center justify-between gap-1.5 lg:contents">
+          {/* Left Zone: Geometric Logo + STRATA | Tasks Drawer Toggle (< lg) | Unified Syllabus Toggle */}
+          <div className="lg:order-1 flex items-center gap-1.5 sm:gap-2 2xl:gap-3 min-w-0 flex-1 lg:flex-none lg:shrink-0">
             <div
-              className="h-4 w-px bg-[#282D3A] shrink-0"
+              className="flex items-center gap-2 shrink-0"
+              title="STRATA — System Design City"
+            >
+              <MarathonLogoMark />
+              <span
+                className="hidden sm:inline font-display font-bold uppercase tracking-[0.22em] text-[13.5px] text-[#F4F6F9] leading-none"
+                style={{
+                  fontFamily:
+                    "'Space Grotesk', var(--font-display), sans-serif",
+                }}
+              >
+                STRATA
+              </span>
+            </div>
+
+            <div
+              className="hidden sm:block h-4 w-px bg-[#282D3A] shrink-0"
               aria-hidden="true"
             />
 
-            <button
-              type="button"
-              onClick={onToggleTriangleOverlay}
-              aria-pressed={showTriangleOverlay}
-              aria-expanded={showTriangleOverlay}
-              title={
-                isEmptyUnwired
-                  ? 'Architecture Radar — wire your nodes to compute live grade (Click to toggle)'
-                  : `Architecture Radar · Reliability ${Math.round(
-                      telemetry.reliabilityScore
-                    )} · Availability ${Math.round(
-                      telemetry.availabilityScore
-                    )} · Scalability ${Math.round(
-                      telemetry.scalabilityScore
-                    )}${
-                      spofCount > 0
-                        ? ` · ${spofCount} SPOF warning${
-                            spofCount > 1 ? 's' : ''
-                          }`
-                        : ''
-                    } (Click to toggle)`
-              }
-              className={`relative h-8 px-2 xl:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                showTriangleOverlay
-                  ? 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D]'
-                  : 'bg-[#181B22] border-[#282D3A] hover:border-[#D8FF00] hover:bg-[#1F232C]'
-              }`}
-            >
-              <MiniTriangleGlyph
-                rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
-                avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
-                scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
-                stroke={isEmptyUnwired ? '#5E6678' : gradeStyle.stroke}
-                active={showTriangleOverlay}
-              />
-
-              <span
-                className={`font-mono-tech tabular-nums text-[11px] font-bold uppercase tracking-[0.08em] leading-none whitespace-nowrap ${
-                  showTriangleOverlay
-                    ? 'text-[#090A0D]'
-                    : isEmptyUnwired
-                      ? 'text-[#5E6678]'
-                      : gradeStyle.text
+            {onToggleLessonRail && (
+              <button
+                type="button"
+                onClick={onToggleLessonRail}
+                aria-expanded={Boolean(isLessonRailOpen)}
+                aria-label={
+                  isLessonRailOpen ? 'Close lesson tasks' : 'Open lesson tasks'
+                }
+                title={
+                  isLessonRailOpen ? 'Close lesson tasks' : 'Open lesson tasks'
+                }
+                className={`lg:hidden h-9 min-w-[36px] px-2 rounded-[2px] border flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  isLessonRailOpen
+                    ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
+                    : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00] text-[#F4F6F9]'
                 }`}
               >
-                {isEmptyUnwired ? 'GRADE —' : `GRADE ${telemetry.overallGrade}`}
-              </span>
-
-              {!isEmptyUnwired && spofCount > 0 && (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
-                    showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
+                <BookOpen
+                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                    isLessonRailOpen ? 'text-[#D8FF00]' : 'text-[#9BA3B4]'
                   }`}
-                  aria-label={`${spofCount} single point of failure warnings`}
-                />
-              )}
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* Right Zone: Cloud Dropdown + Progressive Report + Compact Transport + Tools */}
-      <div className="flex items-center gap-1.5 2xl:gap-2 shrink-0">
-        {/* Single Cloud Stack Dropdown (1 click away) */}
-        <div ref={cloudDropdownRef} className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setCloudMenuOpen((prev) => !prev);
-              setToolsMenuOpen(false);
-            }}
-            aria-haspopup="menu"
-            aria-expanded={cloudMenuOpen}
-            title={`Active Cloud Stack: ${activeCloudMenuName} — Click to switch`}
-            className={`h-8 px-2 2xl:px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-1.5 transition-colors cursor-pointer ${
-              cloudMenuOpen
-                ? 'border-[#D8FF00]'
-                : 'border-[#282D3A] hover:border-[#3D4457]'
-            }`}
-          >
-            <span
-              className="w-1.5 h-1.5 rounded-[1px] shrink-0"
-              style={{ backgroundColor: activeCloudColor }}
-              aria-hidden="true"
-            />
-            <span className="font-mono-tech text-[11px] font-semibold tracking-[0.04em] text-[#F4F6F9] leading-none whitespace-nowrap">
-              {activeCloudTriggerLabel}
-            </span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ${
-                cloudMenuOpen
-                  ? 'rotate-180 text-[#D8FF00]'
-                  : 'text-[#5E6678]'
-              }`}
-            />
-          </button>
-
-          {cloudMenuOpen && (
-            <div
-              role="menu"
-              aria-label="Select cloud provider stack"
-              className="absolute right-0 top-[calc(100%+6px)] w-64 bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
-            >
-              <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A] flex items-center justify-between">
-                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
-                  CLOUD STACK
-                </span>
-                <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
-                  {activeCloudTriggerLabel}
-                </span>
-              </div>
-
-              <div className="divide-y divide-[#282D3A]">
-                {CLOUD_PROVIDER_LIST.map((provider) => {
-                  const active = provider.id === state.cloudProvider;
-                  const swatch = CLOUD_SWATCH[provider.id];
-                  const menuLabel = getCloudMenuName(provider.id);
-                  return (
-                    <button
-                      key={provider.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      onClick={() => {
-                        onChangeCloud(provider.id);
-                        setCloudMenuOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer border-l-2 ${
-                        active
-                          ? 'bg-[#181B22] border-l-[#D8FF00]'
-                          : 'bg-[#111318] border-l-transparent hover:bg-[#181B22]'
-                      }`}
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rounded-[1px] shrink-0 mt-1.5"
-                        style={{ backgroundColor: swatch }}
-                        aria-hidden="true"
-                      />
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-display text-[12px] font-semibold text-[#F4F6F9] leading-tight truncate">
-                            {menuLabel}
-                          </span>
-                          {provider.id !== 'generic' && (
-                            <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-[#5E6678] shrink-0">
-                              {provider.shortName}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[10.5px] text-[#9BA3B4] truncate leading-snug mt-0.5">
-                          {provider.philosophy}
-                        </p>
-                      </div>
-
-                      {active && (
-                        <Check
-                          className="w-3.5 h-3.5 text-[#D8FF00] shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Progressive Report Button (hidden during uncompleted Foundations) */}
-        {showTopReportButton && onOpenDebrief && (
-          <button
-            type="button"
-            onClick={onOpenDebrief}
-            title="Open Architecture Report & Capacity Estimator"
-            className={`group h-8 px-2 2xl:px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-              state.missionComplete
-                ? 'border-[#22E584]'
-                : 'border-[#282D3A]'
-            }`}
-          >
-            <ClipboardList
-              className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                state.missionComplete
-                  ? 'text-[#22E584]'
-                  : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
-              }`}
-            />
-            <span className="font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F4F6F9] leading-none whitespace-nowrap">
-              Report
-            </span>
-          </button>
-        )}
-
-        <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
-
-        {/* Compact Simulation Transport + Calm Tools Overflow */}
-        <div
-          role="group"
-          aria-label="Simulation transport controls"
-          className="flex items-center gap-1 shrink-0"
-        >
-          {/* Play / Pause */}
-          <button
-            type="button"
-            onClick={onToggleRunning}
-            aria-label={state.running ? 'Pause simulation' : 'Play simulation'}
-            title={
-              state.running
-                ? 'Pause simulation (Space)'
-                : 'Resume simulation (Space)'
-            }
-            className={`w-8 h-8 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
-              state.running
-                ? 'bg-[#181B22] border-[#282D3A] text-[#F4F6F9] hover:bg-[#1F232C] hover:border-[#3D4457]'
-                : 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D] hover:bg-[#E4FF4D]'
-            }`}
-          >
-            {state.running ? (
-              <Pause className="w-3.5 h-3.5" />
-            ) : (
-              <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
-            )}
-          </button>
-
-          {/* Single Click-to-Cycle Speed (1x -> 2x -> 4x) */}
-          <button
-            type="button"
-            onClick={handleCycleSpeed}
-            aria-label={`Simulation speed ${state.speed}x, click to cycle`}
-            title={`Simulation speed ${state.speed}x — click to cycle (1x → 2x → 4x)`}
-            className={`h-8 px-2 min-w-[38px] rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
-              state.speed > 1
-                ? 'border-[#D8FF00]/50 text-[#D8FF00] hover:border-[#D8FF00]'
-                : 'border-[#282D3A] text-[#F4F6F9] hover:border-[#3D4457]'
-            }`}
-          >
-            {state.speed}x
-          </button>
-
-          {/* Sound Toggle */}
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-pressed={soundEnabled}
-            aria-label={
-              soundEnabled ? 'Mute sound effects' : 'Enable sound effects'
-            }
-            title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-            className={`w-8 h-8 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] flex items-center justify-center transition-colors cursor-pointer ${
-              soundEnabled
-                ? 'text-[#F4F6F9]'
-                : 'text-[#5E6678] hover:text-[#9BA3B4]'
-            }`}
-          >
-            {soundEnabled ? (
-              <Volume2 className="w-3.5 h-3.5" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          {/* Calm Tools Overflow Dropdown */}
-          <div ref={toolsDropdownRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setToolsMenuOpen((prev) => !prev);
-                setCloudMenuOpen(false);
-              }}
-              aria-haspopup="menu"
-              aria-expanded={toolsMenuOpen}
-              aria-label="Architecture tools menu"
-              title="Architecture tools"
-              className={`relative w-8 h-8 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
-                toolsMenuOpen
-                  ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
-                  : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] text-[#9BA3B4] hover:text-[#F4F6F9]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {!showGradePill && showTriangleOverlay && (
-                <span
-                  className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D8FF00]"
                   aria-hidden="true"
                 />
-              )}
-            </button>
-
-            {toolsMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Architecture tools"
-                className="absolute right-0 top-[calc(100%+6px)] w-48 bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
-              >
-                <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A]">
-                  <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
-                    TOOLS
-                  </span>
-                </div>
-
-                <div className="divide-y divide-[#282D3A]">
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={showTriangleOverlay}
-                    onClick={() => {
-                      onToggleTriangleOverlay();
-                      setToolsMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                      showTriangleOverlay
-                        ? 'bg-[#181B22] text-[#F4F6F9]'
-                        : 'bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                <span className="hidden min-[400px]:inline font-mono-tech text-[10.5px] font-semibold uppercase tracking-[0.06em] leading-none">
+                  Tasks
+                </span>
+                {hasStepProgress && (
+                  <span
+                    className={`font-mono-tech tabular-nums text-[10.5px] font-bold leading-none ${
+                      isLessonRailOpen
+                        ? 'text-[#D8FF00]'
+                        : completedSteps >= totalStepsCount
+                          ? 'text-[#22E584]'
+                          : 'text-[#D8FF00]'
                     }`}
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <MiniTriangleGlyph
-                        rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
-                        avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
-                        scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
-                        stroke={
-                          showTriangleOverlay
-                            ? '#D8FF00'
-                            : isEmptyUnwired
-                              ? '#5E6678'
-                              : gradeStyle.stroke
-                        }
-                        active={false}
-                      />
-                      <span className="font-display text-[12px] font-medium truncate">
-                        Architecture Radar
-                      </span>
-                    </span>
-                    {showTriangleOverlay && (
-                      <Check
-                        className="w-3.5 h-3.5 text-[#D8FF00] shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-
-                  {onOpenDebrief && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onOpenDebrief();
-                        setToolsMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 flex items-center gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
-                    >
-                      <ClipboardList className="w-3.5 h-3.5 text-[#9BA3B4] shrink-0" />
-                      <span className="font-display text-[12px] font-medium truncate">
-                        Architecture Report
-                      </span>
-                    </button>
-                  )}
-
-                  {onToggleChaos && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onToggleChaos();
-                        setToolsMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <Flame
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            hasChaos ? 'text-[#FF2E4C]' : 'text-[#FF6B1A]'
-                          }`}
-                        />
-                        <span className="font-display text-[12px] font-medium truncate">
-                          Chaos Lab
-                        </span>
-                      </span>
-                      {hasChaos && (
-                        <span className="font-mono-tech tabular-nums text-[10px] font-bold text-[#FF2E4C] shrink-0">
-                          {state.activeChaos.length}
-                        </span>
-                      )}
-                    </button>
-                  )}
-                </div>
-              </div>
+                    {completedSteps}/{totalStepsCount}
+                  </span>
+                )}
+              </button>
             )}
+
+            <button
+              type="button"
+              onClick={onOpenCampaign}
+              aria-expanded={Boolean(isSyllabusOpen)}
+              title="Open course syllabus"
+              className={`group relative overflow-hidden h-9 lg:h-8 2xl:h-9 px-2 sm:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 max-w-[100px] sm:max-w-[200px] lg:max-w-[152px] xl:max-w-[208px] 2xl:max-w-[264px] ${
+                isSyllabusOpen
+                  ? 'bg-[#1F232C] border-[#D8FF00]'
+                  : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00]'
+              }`}
+            >
+              <List
+                className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                  isSyllabusOpen
+                    ? 'text-[#D8FF00]'
+                    : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
+                }`}
+                aria-hidden="true"
+              />
+
+              <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.08em] text-[#D8FF00] leading-none shrink-0">
+                {mission.code}
+              </span>
+
+              <span
+                className="hidden sm:inline text-[#5E6678] text-[11px] leading-none shrink-0"
+                aria-hidden="true"
+              >
+                ·
+              </span>
+
+              <span className="hidden sm:inline font-display text-[12.5px] font-semibold tracking-[0.01em] text-[#F4F6F9] truncate">
+                {mission.title}
+              </span>
+
+              {hasChaos ? (
+                <Flame
+                  className="w-3.5 h-3.5 text-[#FF2E4C] shrink-0"
+                  aria-label="Active chaos event"
+                />
+              ) : missionCleared ? (
+                <CheckCircle2
+                  className="w-3.5 h-3.5 text-[#22E584] shrink-0"
+                  aria-label="Mission complete"
+                />
+              ) : null}
+
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ml-auto ${
+                  isSyllabusOpen
+                    ? 'rotate-180 text-[#D8FF00]'
+                    : 'text-[#5E6678] group-hover:text-[#D8FF00]'
+                }`}
+              />
+
+              {/* Subtle 2px bottom sustain bar */}
+              {sustainPct > 0 ? (
+                <span
+                  className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#D8FF00] transition-[width] duration-300"
+                  style={{ width: `${sustainPct}%` }}
+                  aria-hidden="true"
+                />
+              ) : state.missionComplete ? (
+                <span
+                  className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-[#22E584]/80"
+                  aria-hidden="true"
+                />
+              ) : null}
+            </button>
           </div>
+
+          {/* Right Zone: Cloud Dropdown + Progressive Report + Compact Transport + Tools */}
+          <div className="lg:order-3 flex items-center gap-1 sm:gap-1.5 2xl:gap-2 shrink-0">
+            {/* Single Cloud Stack Dropdown (1 click away on sm+; inline in Tools menu on < sm) */}
+            <div ref={cloudDropdownRef} className="relative hidden sm:block">
+              <button
+                type="button"
+                onClick={() => {
+                  setCloudMenuOpen((prev) => !prev);
+                  setToolsMenuOpen(false);
+                }}
+                aria-haspopup="menu"
+                aria-expanded={cloudMenuOpen}
+                title={`Active Cloud Stack: ${activeCloudMenuName} — Click to switch`}
+                className={`h-9 lg:h-8 2xl:h-9 px-2 2xl:px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  cloudMenuOpen
+                    ? 'border-[#D8FF00]'
+                    : 'border-[#282D3A] hover:border-[#3D4457]'
+                }`}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-[1px] shrink-0"
+                  style={{ backgroundColor: activeCloudColor }}
+                  aria-hidden="true"
+                />
+                <span className="font-mono-tech text-[11px] font-semibold tracking-[0.04em] text-[#F4F6F9] leading-none whitespace-nowrap">
+                  {activeCloudTriggerLabel}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ${
+                    cloudMenuOpen
+                      ? 'rotate-180 text-[#D8FF00]'
+                      : 'text-[#5E6678]'
+                  }`}
+                />
+              </button>
+
+              {cloudMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Select cloud provider stack"
+                  className="absolute right-0 top-[calc(100%+6px)] w-64 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
+                >
+                  <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A] flex items-center justify-between">
+                    <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                      CLOUD STACK
+                    </span>
+                    <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
+                      {activeCloudTriggerLabel}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-[#282D3A]">
+                    {CLOUD_PROVIDER_LIST.map((provider) => {
+                      const active = provider.id === state.cloudProvider;
+                      const swatch = CLOUD_SWATCH[provider.id];
+                      const menuLabel = getCloudMenuName(provider.id);
+                      return (
+                        <button
+                          key={provider.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            onChangeCloud(provider.id);
+                            setCloudMenuOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer border-l-2 ${
+                            active
+                              ? 'bg-[#181B22] border-l-[#D8FF00]'
+                              : 'bg-[#111318] border-l-transparent hover:bg-[#181B22]'
+                          }`}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-[1px] shrink-0 mt-1.5"
+                            style={{ backgroundColor: swatch }}
+                            aria-hidden="true"
+                          />
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-display text-[12px] font-semibold text-[#F4F6F9] leading-tight truncate">
+                                {menuLabel}
+                              </span>
+                              {provider.id !== 'generic' && (
+                                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-[#5E6678] shrink-0">
+                                  {provider.shortName}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10.5px] text-[#9BA3B4] truncate leading-snug mt-0.5">
+                              {provider.philosophy}
+                            </p>
+                          </div>
+
+                          {active && (
+                            <Check
+                              className="w-3.5 h-3.5 text-[#D8FF00] shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Progressive Report Button (hidden during uncompleted Foundations & below md; always in Tools) */}
+            {showTopReportButton && onOpenDebrief && (
+              <button
+                type="button"
+                onClick={onOpenDebrief}
+                aria-label="Open Architecture Report"
+                title="Open Architecture Report & Capacity Estimator"
+                className={`group hidden md:flex h-9 w-9 lg:h-8 lg:w-8 xl:w-auto xl:px-2 2xl:h-9 2xl:px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  state.missionComplete
+                    ? 'border-[#22E584]'
+                    : 'border-[#282D3A]'
+                }`}
+              >
+                <ClipboardList
+                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                    state.missionComplete
+                      ? 'text-[#22E584]'
+                      : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
+                  }`}
+                />
+                <span className="hidden xl:inline font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F4F6F9] leading-none whitespace-nowrap">
+                  Report
+                </span>
+              </button>
+            )}
+
+            <div
+              className="hidden sm:block h-4 w-px bg-[#282D3A] shrink-0"
+              aria-hidden="true"
+            />
+
+            {/* Compact Simulation Transport + Calm Tools Overflow */}
+            <div
+              role="group"
+              aria-label="Simulation transport controls"
+              className="flex items-center gap-1 shrink-0"
+            >
+              {/* Play / Pause */}
+              <button
+                type="button"
+                onClick={onToggleRunning}
+                aria-label={
+                  state.running ? 'Pause simulation' : 'Play simulation'
+                }
+                title={
+                  state.running
+                    ? 'Pause simulation (Space)'
+                    : 'Resume simulation (Space)'
+                }
+                className={`w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
+                  state.running
+                    ? 'bg-[#181B22] border-[#282D3A] text-[#F4F6F9] hover:bg-[#1F232C] hover:border-[#3D4457]'
+                    : 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D] hover:bg-[#E4FF4D]'
+                }`}
+              >
+                {state.running ? (
+                  <Pause className="w-3.5 h-3.5" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current translate-x-[0.5px]" />
+                )}
+              </button>
+
+              {/* Single Click-to-Cycle Speed (1x -> 2x -> 4x) */}
+              <button
+                type="button"
+                onClick={handleCycleSpeed}
+                aria-label={`Simulation speed ${state.speed}x, click to cycle`}
+                title={`Simulation speed ${state.speed}x — click to cycle (1x → 2x → 4x)`}
+                className={`h-9 px-2 min-w-[38px] lg:h-8 2xl:h-9 2xl:min-w-[42px] rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
+                  state.speed > 1
+                    ? 'border-[#D8FF00]/50 text-[#D8FF00] hover:border-[#D8FF00]'
+                    : 'border-[#282D3A] text-[#F4F6F9] hover:border-[#3D4457]'
+                }`}
+              >
+                {state.speed}x
+              </button>
+
+              {/* Sound Toggle (on bar at sm+; inside Tools menu on < sm) */}
+              <button
+                type="button"
+                onClick={onToggleSound}
+                aria-pressed={soundEnabled}
+                aria-label={
+                  soundEnabled ? 'Mute sound effects' : 'Enable sound effects'
+                }
+                title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
+                className={`hidden sm:flex w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] items-center justify-center transition-colors cursor-pointer ${
+                  soundEnabled
+                    ? 'text-[#F4F6F9]'
+                    : 'text-[#5E6678] hover:text-[#9BA3B4]'
+                }`}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              {/* Calm Tools Overflow Dropdown */}
+              <div ref={toolsDropdownRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen((prev) => !prev);
+                    setCloudMenuOpen(false);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={toolsMenuOpen}
+                  aria-label="Architecture tools menu"
+                  title="Architecture tools"
+                  className={`relative w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
+                    toolsMenuOpen
+                      ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
+                      : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] text-[#9BA3B4] hover:text-[#F4F6F9]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  {!showGradePill && showTriangleOverlay && (
+                    <span
+                      className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D8FF00]"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+
+                {toolsMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Architecture tools"
+                    className="absolute right-0 top-[calc(100%+6px)] w-56 sm:w-52 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
+                  >
+                    <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A]">
+                      <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                        TOOLS
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-[#282D3A]">
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={showTriangleOverlay}
+                        onClick={() => {
+                          onToggleTriangleOverlay();
+                          setToolsMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          showTriangleOverlay
+                            ? 'bg-[#181B22] text-[#F4F6F9]'
+                            : 'bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <MiniTriangleGlyph
+                            rel={
+                              isEmptyUnwired ? 0 : telemetry.reliabilityScore
+                            }
+                            avl={
+                              isEmptyUnwired ? 0 : telemetry.availabilityScore
+                            }
+                            scl={
+                              isEmptyUnwired ? 0 : telemetry.scalabilityScore
+                            }
+                            stroke={
+                              showTriangleOverlay
+                                ? '#D8FF00'
+                                : isEmptyUnwired
+                                  ? '#5E6678'
+                                  : gradeStyle.stroke
+                            }
+                            active={false}
+                          />
+                          <span className="font-display text-[12px] font-medium truncate">
+                            Architecture Radar
+                          </span>
+                        </span>
+                        {showTriangleOverlay && (
+                          <Check
+                            className="w-3.5 h-3.5 text-[#D8FF00] shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+
+                      {onOpenDebrief && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onOpenDebrief();
+                            setToolsMenuOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5 text-[#9BA3B4] shrink-0" />
+                          <span className="font-display text-[12px] font-medium truncate">
+                            Architecture Report
+                          </span>
+                        </button>
+                      )}
+
+                      {onToggleChaos && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onToggleChaos();
+                            setToolsMenuOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Flame
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                hasChaos ? 'text-[#FF2E4C]' : 'text-[#FF6B1A]'
+                              }`}
+                            />
+                            <span className="font-display text-[12px] font-medium truncate">
+                              Chaos Lab
+                            </span>
+                          </span>
+                          {hasChaos && (
+                            <span className="font-mono-tech tabular-nums text-[10px] font-bold text-[#FF2E4C] shrink-0">
+                              {state.activeChaos.length}
+                            </span>
+                          )}
+                        </button>
+                      )}
+
+                      {/* Compact Sound toggle inside Tools menu on < sm */}
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={soundEnabled}
+                        onClick={() => {
+                          onToggleSound();
+                          setToolsMenuOpen(false);
+                        }}
+                        className="sm:hidden w-full text-left px-3 py-2 min-h-[38px] flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          {soundEnabled ? (
+                            <Volume2 className="w-3.5 h-3.5 text-[#F4F6F9] shrink-0" />
+                          ) : (
+                            <VolumeX className="w-3.5 h-3.5 text-[#5E6678] shrink-0" />
+                          )}
+                          <span className="font-display text-[12px] font-medium truncate">
+                            {soundEnabled ? 'Mute Sound' : 'Unmute Sound'}
+                          </span>
+                        </span>
+                        <span
+                          className={`font-mono-tech text-[10px] font-bold uppercase tracking-[0.06em] shrink-0 ${
+                            soundEnabled ? 'text-[#22E584]' : 'text-[#5E6678]'
+                          }`}
+                        >
+                          {soundEnabled ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+
+                      {/* Inline 5-Cloud Stack Switcher on < sm */}
+                      <div className="sm:hidden bg-[#0D0F14] px-3 py-2.5">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                            CLOUD STACK
+                          </span>
+                          <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
+                            {activeCloudTriggerLabel}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {CLOUD_PROVIDER_LIST.map((provider, idx) => {
+                            const active = provider.id === state.cloudProvider;
+                            const swatch = CLOUD_SWATCH[provider.id];
+                            const label = getCloudTriggerLabel(provider.id);
+                            const isLastOdd =
+                              idx === CLOUD_PROVIDER_LIST.length - 1 &&
+                              CLOUD_PROVIDER_LIST.length % 2 === 1;
+                            return (
+                              <button
+                                key={provider.id}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={active}
+                                onClick={() => {
+                                  onChangeCloud(provider.id);
+                                  setToolsMenuOpen(false);
+                                }}
+                                className={`min-h-[34px] px-2 py-1 rounded-[2px] border flex items-center gap-1.5 text-left transition-colors cursor-pointer ${
+                                  isLastOdd ? 'col-span-2' : ''
+                                } ${
+                                  active
+                                    ? 'bg-[#181B22] border-[#D8FF00] text-[#F4F6F9]'
+                                    : 'bg-[#111318] border-[#282D3A] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                                }`}
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-[1px] shrink-0"
+                                  style={{ backgroundColor: swatch }}
+                                  aria-hidden="true"
+                                />
+                                <span className="font-mono-tech text-[10.5px] font-semibold tracking-[0.03em] truncate flex-1">
+                                  {provider.id === 'vercel-supabase'
+                                    ? 'Vercel + Supabase'
+                                    : label}
+                                </span>
+                                {active && (
+                                  <Check
+                                    className="w-3 h-3 text-[#D8FF00] shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Zone (Row 2 on < lg / Center Strip on lg+): Unboxed Swiss Telemetry + Progressive Grade Pill */}
+        <div
+          className="lg:order-2 w-full lg:w-auto h-9 px-2.5 sm:px-3 bg-[#0D0F14] border-t border-[#282D3A] flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:h-auto lg:bg-transparent lg:border-t-0 lg:px-0 lg:justify-center lg:gap-1.5 xl:gap-3 2xl:gap-4 min-w-0"
+          aria-label="Live golden telemetry signals"
+        >
+          {/* QPS */}
+          <div
+            className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
+            title={
+              isEmptyUnwired
+                ? `Requests per second — wire nodes to route ${Math.round(
+                    telemetry.incomingQps
+                  )} incoming QPS`
+                : `Requests per second — ${Math.round(
+                    telemetry.deliveredQps
+                  )} delivered of ${Math.round(
+                    telemetry.incomingQps
+                  )} incoming (${Math.round(telemetry.droppedQps)} dropped)`
+            }
+          >
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+              QPS
+            </span>
+            <span
+              className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${qpsTone}`}
+            >
+              {formatCompactQps(telemetry.deliveredQps)}
+              <span className="hidden min-[380px]:inline">
+                <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
+                <span className="text-[#9BA3B4] font-medium">
+                  {formatCompactQps(telemetry.incomingQps)}
+                </span>
+              </span>
+            </span>
+          </div>
+
+          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+
+          {/* P99 */}
+          <div
+            className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
+            title={
+              isEmptyUnwired
+                ? '99th-percentile latency — awaiting connected traffic'
+                : `99th-percentile latency — P99: ${Math.round(
+                    telemetry.p99LatencyMs
+                  )} ms · P50: ${Math.round(telemetry.p50LatencyMs)} ms`
+            }
+          >
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+              P99
+            </span>
+            <span
+              className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${p99Tone}`}
+            >
+              {isEmptyUnwired ? (
+                '—'
+              ) : (
+                <>
+                  {Math.round(telemetry.p99LatencyMs)}
+                  <span className="text-[10px] font-normal text-[#5E6678] ml-0.5">
+                    ms
+                  </span>
+                </>
+              )}
+            </span>
+          </div>
+
+          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+
+          {/* AVAIL */}
+          <div
+            className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
+            title={
+              isEmptyUnwired
+                ? 'Availability — awaiting connected traffic'
+                : `Availability — ${telemetry.availabilityPct.toFixed(3)}% (${
+                    telemetry.availabilityNines
+                  })`
+            }
+          >
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+              <span className="sm:hidden">AVL</span>
+              <span className="hidden sm:inline">AVAIL</span>
+            </span>
+            <span
+              className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${availTone}`}
+            >
+              {isEmptyUnwired ? '—' : telemetry.availabilityNines}
+            </span>
+          </div>
+
+          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+
+          {/* COST */}
+          <div
+            className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
+            title={
+              hasBudget
+                ? `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                    2
+                  )}/hr (Budget: $${mission.budgetPerHour}/hr)`
+                : `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                    2
+                  )}/hr`
+            }
+          >
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+              COST
+            </span>
+            <span
+              className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${costTone}`}
+            >
+              ${formatCost(telemetry.costPerHour)}
+              {hasBudget ? (
+                <>
+                  <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
+                  <span className="text-[#9BA3B4] font-medium">
+                    ${formatCost(mission.budgetPerHour)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[10px] font-normal text-[#5E6678]">
+                  /hr
+                </span>
+              )}
+            </span>
+          </div>
+
+          {/* Progressive DDIA Grade & Radar Pill (hidden on beginner Lessons 01–02) */}
+          {showGradePill && (
+            <>
+              <div
+                className="h-4 w-px bg-[#282D3A] shrink-0"
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                onClick={onToggleTriangleOverlay}
+                aria-pressed={showTriangleOverlay}
+                aria-expanded={showTriangleOverlay}
+                title={
+                  isEmptyUnwired
+                    ? 'Architecture Radar — wire your nodes to compute live grade (Click to toggle)'
+                    : `Architecture Radar · Reliability ${Math.round(
+                        telemetry.reliabilityScore
+                      )} · Availability ${Math.round(
+                        telemetry.availabilityScore
+                      )} · Scalability ${Math.round(
+                        telemetry.scalabilityScore
+                      )}${
+                        spofCount > 0
+                          ? ` · ${spofCount} SPOF warning${
+                              spofCount > 1 ? 's' : ''
+                            }`
+                          : ''
+                      } (Click to toggle)`
+                }
+                className={`relative h-7 lg:h-8 2xl:h-9 px-2 xl:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  showTriangleOverlay
+                    ? 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D]'
+                    : 'bg-[#181B22] border-[#282D3A] hover:border-[#D8FF00] hover:bg-[#1F232C]'
+                }`}
+              >
+                <MiniTriangleGlyph
+                  rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
+                  avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
+                  scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
+                  stroke={isEmptyUnwired ? '#5E6678' : gradeStyle.stroke}
+                  active={showTriangleOverlay}
+                />
+
+                <span
+                  className={`font-mono-tech tabular-nums text-[11px] font-bold uppercase tracking-[0.08em] leading-none whitespace-nowrap ${
+                    showTriangleOverlay
+                      ? 'text-[#090A0D]'
+                      : isEmptyUnwired
+                        ? 'text-[#5E6678]'
+                        : gradeStyle.text
+                  }`}
+                >
+                  <span className="hidden xl:inline">GRADE </span>
+                  {isEmptyUnwired ? '—' : telemetry.overallGrade}
+                </span>
+
+                {!isEmptyUnwired && spofCount > 0 && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
+                      showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
+                    }`}
+                    aria-label={`${spofCount} single point of failure warnings`}
+                  />
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </header>

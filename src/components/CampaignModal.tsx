@@ -142,12 +142,12 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
       onClick={onClose}
     >
       <aside
-        className="w-[360px] max-w-[92vw] h-full bg-[#111318] border-r border-[#3D4457] flex flex-col shadow-[16px_0_48px_rgba(0,0,0,0.72)]"
+        className="w-[min(360px,90vw)] sm:w-[380px] xl:w-[408px] 2xl:w-[432px] h-full bg-[#111318] border-r border-[#3D4457] flex flex-col shadow-[16px_0_48px_rgba(0,0,0,0.72)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="h-[2px] w-full shrink-0 marathon-signal-bar" aria-hidden="true" />
 
-        <header className="shrink-0 px-4 py-3.5 border-b border-[#282D3A]">
+        <header className="shrink-0 pr-4 pb-3.5 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] border-b border-[#282D3A]">
           <div className="flex items-center justify-between gap-2">
             <h2
               id="syllabus-drawer-title"
@@ -160,7 +160,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               onClick={onClose}
               title="Close (Esc)"
               aria-label="Close syllabus"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-[2px] text-[#9BA3B4] hover:text-[#F4F6F9] hover:bg-[#181B22] border border-transparent hover:border-[#282D3A] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00]"
+              className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 rounded-[2px] text-[#9BA3B4] hover:text-[#F4F6F9] hover:bg-[#181B22] border border-transparent hover:border-[#282D3A] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -196,7 +196,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
 
         <nav
           aria-label="Course syllabus lessons"
-          className="flex-1 overflow-y-auto py-2"
+          className="flex-1 overflow-y-auto overscroll-contain pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-[env(safe-area-inset-left,0px)]"
         >
           {SYLLABUS_SECTIONS.map((section) => {
             const actMissions = groupedMissions[section.act];
@@ -215,7 +215,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                   type="button"
                   onClick={() => toggleSection(section.act)}
                   aria-expanded={!isCollapsed}
-                  className="w-full px-4 py-1.5 flex items-center justify-between gap-2 text-left text-[#9BA3B4] hover:text-[#F4F6F9] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00]"
+                  className="w-full px-3 sm:px-4 py-2.5 lg:py-2 flex items-center justify-between gap-2 text-left text-[#9BA3B4] hover:text-[#F4F6F9] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00]"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <ChevronDown
@@ -267,7 +267,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                           type="button"
                           onClick={() => handleSelectMission(mission.id)}
                           aria-current={isActive ? 'page' : undefined}
-                          className={`h-10 w-full px-4 flex items-center gap-2.5 text-left transition-colors cursor-pointer border-l-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00] ${
+                          className={`min-h-[44px] lg:min-h-0 lg:h-10 w-full px-3 sm:px-4 py-1.5 lg:py-0 flex items-center gap-2.5 text-left transition-colors cursor-pointer border-l-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00] ${
                             isActive
                               ? 'border-l-[#D8FF00] bg-[#181B22]'
                               : 'border-l-transparent hover:bg-[#181B22]/75'
@@ -313,7 +313,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                           </span>
 
                           {topicLabel && (
-                            <span className="ml-auto shrink-0 font-mono-tech text-[10px] text-[#5E6678]">
+                            <span className="hidden min-[400px]:inline ml-auto shrink-0 font-mono-tech text-[10px] text-[#5E6678]">
                               {topicLabel}
                             </span>
                           )}

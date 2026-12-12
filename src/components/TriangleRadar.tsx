@@ -580,8 +580,10 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
   return (
     <section
       aria-label="DDIA System Design Triangle Radar"
-      className={`relative flex max-h-full flex-col overflow-hidden rounded-[2px] bg-[#111318] border border-[#3D4457] shadow-[0_16px_40px_rgba(0,0,0,0.72)] text-[#F4F6F9] select-none transition-[width] duration-200 ${
-        isCompact ? 'w-[304px]' : 'w-[404px]'
+      className={`relative flex max-h-full flex-col overflow-hidden rounded-t-[4px] sm:rounded-[2px] bg-[#111318] border-t sm:border border-[#3D4457] shadow-[0_16px_40px_rgba(0,0,0,0.72)] text-[#F4F6F9] select-none transition-[width] duration-200 ${
+        isCompact
+          ? 'w-full md:w-[304px] 2xl:w-[328px] max-w-full'
+          : 'w-full md:w-[388px] xl:w-[404px] 2xl:w-[440px] max-w-full'
       } ${className}`}
     >
       {/* Top 2px Marathon signal bar */}
@@ -591,7 +593,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
       />
 
       {/* Dossier Header */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 bg-[#111318] border-b border-[#282D3A]">
+      <div className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 bg-[#111318] border-b border-[#282D3A]">
         <div className="min-w-0">
           <div className="font-mono-tech text-[9.5px] font-medium uppercase tracking-[0.16em] text-[#5E6678] leading-none">
             SYS // DDIA TRIAD
@@ -614,7 +616,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className="font-mono-tech tabular-nums text-[10px] text-[#9BA3B5] px-2 py-0.5 rounded-[2px] bg-[#090A0D] border border-[#282D3A]"
+            className="hidden min-[380px]:inline-block font-mono-tech tabular-nums text-[10px] text-[#9BA3B5] px-2 py-0.5 rounded-[2px] bg-[#090A0D] border border-[#282D3A]"
             title="Simulation elapsed time"
           >
             T+{formatElapsed(telemetry.elapsedSec)}
@@ -630,7 +632,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             aria-label={
               isCompact ? 'Expand telemetry radar' : 'Compact telemetry radar'
             }
-            className="w-7 h-7 rounded-[2px] border border-transparent hover:border-[#282D3A] hover:bg-[#181B22] text-[#5E6678] hover:text-[#F4F6F9] flex items-center justify-center transition-colors cursor-pointer"
+            className="hidden md:flex w-8 h-8 rounded-[2px] border border-transparent hover:border-[#282D3A] hover:bg-[#181B22] text-[#5E6678] hover:text-[#F4F6F9] items-center justify-center transition-colors cursor-pointer"
           >
             {isCompact ? (
               <Maximize2 className="w-3.5 h-3.5" />
@@ -644,16 +646,16 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               onClick={onClose}
               title="Close DDIA Triangle overlay"
               aria-label="Close DDIA Triangle overlay"
-              className="w-7 h-7 rounded-[2px] border border-transparent hover:border-[#FF2E4C]/60 hover:bg-[#181B22] text-[#5E6678] hover:text-[#FF2E4C] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 lg:w-7 lg:h-7 rounded-[2px] border border-transparent hover:border-[#FF2E4C]/60 hover:bg-[#181B22] text-[#5E6678] hover:text-[#FF2E4C] flex items-center justify-center transition-colors cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
             </button>
           )}
         </div>
       </div>
 
       {/* Scrollable Dossier Body */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 space-y-3 sm:space-y-4 overscroll-contain">
         {/* Stark Obsidian (#090A0D) Triangle Oscilloscope Plot Field */}
         <div className="rounded-[2px] bg-[#090A0D] border border-[#282D3A] p-3 relative">
           <div className="flex items-center justify-between font-mono-tech text-[9px] uppercase tracking-[0.14em] text-[#5E6678] mb-1">
@@ -663,7 +665,11 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
           <svg
             viewBox="0 0 320 248"
-            className={`w-full block mx-auto ${isCompact ? 'max-h-[192px]' : 'max-h-[224px]'}`}
+            className={`w-full block mx-auto ${
+              isCompact
+                ? 'max-h-[168px] sm:max-h-[192px] md:max-h-[192px] 2xl:max-h-[212px]'
+                : 'max-h-[168px] sm:max-h-[192px] md:max-h-[212px] 2xl:max-h-[244px]'
+            }`}
             role="img"
             aria-label={`DDIA radar: Reliability ${Math.round(rel)}, Availability ${Math.round(
               avl
@@ -999,10 +1005,10 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
                   return (
                     <div
                       key={item.label}
-                      className={`flex items-baseline justify-between gap-2 py-2 border-b border-[#282D3A] ${
+                      className={`flex min-w-0 items-baseline justify-between gap-1.5 sm:gap-2 py-2 border-b border-[#282D3A] ${
                         isLeft
-                          ? 'pr-3.5 border-r border-[#282D3A]'
-                          : 'pl-3.5'
+                          ? 'pr-2.5 sm:pr-3.5 border-r border-[#282D3A]'
+                          : 'pl-2.5 sm:pl-3.5'
                       }`}
                     >
                       <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[#5E6678] truncate">

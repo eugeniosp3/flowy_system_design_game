@@ -425,7 +425,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
           onClick={() => setIsCollapsed(false)}
           aria-expanded={false}
           aria-label="Expand traffic legend"
-          className="group flex h-8 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2.5 transition-colors duration-100 hover:border-[#3D4457] hover:bg-[#181B22] cursor-pointer"
+          className="group flex h-9 lg:h-8 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2 sm:px-2.5 transition-colors duration-100 hover:border-[#3D4457] hover:bg-[#181B22] cursor-pointer"
         >
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
@@ -434,7 +434,8 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-hidden="true"
           />
           <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4] transition-colors group-hover:text-[#F4F6F9]">
-            TRAFFIC
+            <span className="min-[380px]:hidden">PKT</span>
+            <span className="hidden min-[380px]:inline">TRAFFIC</span>
           </span>
           <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
             {totalLivePackets}
@@ -448,10 +449,10 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
   return (
     <aside
       aria-label="Live traffic legend"
-      className="pointer-events-auto absolute top-3 left-3 z-20 w-[224px] select-none overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+      className="pointer-events-auto absolute top-3 left-3 z-20 w-[min(232px,calc(100vw-1.5rem))] 2xl:w-[252px] select-none overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
     >
       {/* Header */}
-      <div className="flex h-8 items-center justify-between gap-2 border-b border-[#282D3A] px-2.5">
+      <div className="flex min-h-[38px] lg:min-h-0 lg:h-8 items-center justify-between gap-2 border-b border-[#282D3A] px-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
@@ -473,7 +474,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
               type="button"
               onClick={() => setShowAllKinds((prev) => !prev)}
               aria-pressed={showAllKinds}
-              className={`rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9.5px] leading-none transition-colors cursor-pointer ${
+              className={`inline-flex min-h-[28px] items-center rounded-[2px] border px-2 py-0.5 font-mono-tech text-[9.5px] leading-none transition-colors cursor-pointer ${
                 showAllKinds
                   ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
                   : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:text-[#F4F6F9]'
@@ -489,7 +490,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-expanded={true}
             aria-label="Collapse traffic legend"
             title="Collapse traffic legend"
-            className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-8 w-8 lg:h-6 lg:w-6 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -497,14 +498,14 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
       </div>
 
       {/* Hairline-Divided Packet Rows (Zero Tinted Row Backgrounds) */}
-      <div className="max-h-[296px] divide-y divide-[#282D3A] overflow-y-auto px-2.5">
+      <div className="max-h-[min(280px,42dvh)] divide-y divide-[#282D3A] overflow-y-auto overscroll-contain px-2.5">
         {visibleKinds.length === 0 ? (
           <div className="flex items-center justify-between py-2 text-[11px] text-[#9BA3B4]">
             <span>No active traffic</span>
             <button
               type="button"
               onClick={() => setShowAllKinds(true)}
-              className="font-mono-tech text-[10px] text-[#D8FF00] underline underline-offset-2 hover:text-[#F4F6F9] cursor-pointer"
+              className="inline-flex min-h-[28px] items-center px-1 font-mono-tech text-[10px] text-[#D8FF00] underline underline-offset-2 hover:text-[#F4F6F9] cursor-pointer"
             >
               All {PACKET_ORDER.length}
             </button>

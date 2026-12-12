@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Pause, Plus, Minus, Unplug, Trash2, Layers } from 'lucide-react';
+import { Maximize2, Pause, Plus, Minus, Unplug, Trash2, Layers, X } from 'lucide-react';
 import type {
   BlueprintNodeSpec,
   CityEdge,
@@ -49,6 +49,8 @@ interface RectBox {
 
 interface NodeHitArea {
   nodeId: string;
+  cx: number;
+  cy: number;
   box: RectBox;
   repairPill?: RectBox;
   wireHandle?: { x: number; y: number; r: number };
@@ -62,15 +64,32 @@ interface EdgeHitSegment {
   by: number;
 }
 
+interface ActivePointer {
+  x: number;
+  y: number;
+  pointerType: string;
+}
+
+interface PinchState {
+  active: boolean;
+  pointerIds: [number, number];
+  startDist: number;
+  startZoom: number;
+  startWorldX: number;
+  startWorldY: number;
+}
+
 interface DragState {
   active: boolean;
   mode: 'pan' | 'wire';
   button: number;
+  pointerId: number;
   startX: number;
   startY: number;
   startOriginX: number;
   startOriginY: number;
   wireFromId: string | null;
+  wireOrigin: 'handle' | 'connect' | null;
   moved: boolean;
 }
 
@@ -117,8 +136,8 @@ interface BeltPortPin {
   priority: number;
 }
 
-const MIN_ZOOM = 0.42;
-const MAX_ZOOM = 2.25;
+const MIN_ZOOM = 0.22;
+const MAX_ZOOM = 2.5;
 const NODE_W = 72;
 const NODE_H = 62;
 const NODE_HALF_W = NODE_W * 0.5;
@@ -308,6 +327,35 @@ function pointToSegmentDistance(
 
 function pointInRect(px: number, py: number, box: RectBox): boolean {
   return px >= box.x && px <= box.x + box.w && py >= box.y && py <= box.y + box.h;
+}
+
+function expandRectToMinSize(box: RectBox, minW: number, minH: number): RectBox {
+  const w = Math.max(box.w, minW);
+  const h = Math.max(box.h, minH);
+  const cx = box.x + box.w * 0.5;
+  const cy = box.y + box.h * 0.5;
+  return {
+    x: cx - w * 0.5,
+    y: cy - h * 0.5,
+    w,
+    h,
+  };
+}
+
+function clampPlaquePos(
+  rawX: number,
+  rawY: number,
+  pw: number,
+  ph: number,
+  viewW: number,
+  viewH: number,
+): { x: number; y: number } {
+  const maxX = Math.max(8, viewW - pw - 8);
+  const maxY = Math.max(52, viewH - 88 - ph);
+  return {
+    x: Math.max(8, Math.min(maxX, rawX)),
+    y: Math.max(52, Math.min(maxY, rawY)),
+  };
 }
 
 function drawRoundedRectPath(
@@ -1844,26 +1892,28 @@ function renderMachineTile(
     ctx.lineWidth = borderWidth;
     ctx.stroke();
 
-    // 5. Crisp INET / VIP top header with tiny live signal dot
-    const headerY = y + 9.5 * zoom;
-    const headerFontPx = Math.max(6.4, 8.2 * zoom);
-    ctx.font = `700 ${headerFontPx}px "JetBrains Mono", monospace`;
-    const labelW = ctx.measureText(shortLabel).width;
-    const dotR = Math.max(1.6, 2.0 * zoom);
-    const dotGap = Math.max(3, 4.2 * zoom);
-    const groupW = dotR * 2 + dotGap + labelW;
-    const groupX = cx - groupW * 0.5;
+    // 5. Crisp INET / VIP top header with tiny live signal dot (guarded at low zoom)
+    if (zoom >= 0.36) {
+      const headerY = y + 9.5 * zoom;
+      const headerFontPx = Math.max(6.4, 8.2 * zoom);
+      ctx.font = `700 ${headerFontPx}px "JetBrains Mono", monospace`;
+      const labelW = ctx.measureText(shortLabel).width;
+      const dotR = Math.max(1.6, 2.0 * zoom);
+      const dotGap = Math.max(3, 4.2 * zoom);
+      const groupW = dotR * 2 + dotGap + labelW;
+      const groupX = cx - groupW * 0.5;
 
-    const pulseAlpha = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(wallTime * 5));
-    ctx.beginPath();
-    ctx.arc(groupX + dotR, headerY, dotR, 0, Math.PI * 2);
-    ctx.fillStyle = hexWithAlpha(accent, pulseAlpha);
-    ctx.fill();
+      const pulseAlpha = 0.65 + 0.35 * (0.5 + 0.5 * Math.sin(wallTime * 5));
+      ctx.beginPath();
+      ctx.arc(groupX + dotR, headerY, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = hexWithAlpha(accent, pulseAlpha);
+      ctx.fill();
 
-    ctx.fillStyle = accent;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(shortLabel, groupX + dotR * 2 + dotGap, headerY + 0.4);
+      ctx.fillStyle = accent;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(shortLabel, groupX + dotR * 2 + dotGap, headerY + 0.4);
+    }
 
     // 6. Glowing subtle 12% tonal center well + crisp icon
     const wellCy = cy + 1.5 * zoom;
@@ -2022,49 +2072,51 @@ function renderMachineTile(
   ctx.lineWidth = outlineWidth;
   ctx.stroke();
 
-  // 6. ZONE 1: TOP MICRO-STRIP (y + 5 to y + 15)
-  const topMidY = y + 9.5 * zoom;
-  const leftTextX = x + 9.5 * zoom;
-  if (node.tier > 1) {
-    const tierFontPx = Math.max(6.0, 7.6 * zoom);
-    ctx.font = `700 ${tierFontPx}px "JetBrains Mono", monospace`;
-    ctx.fillStyle = isDown ? COLOR_RED : COLOR_VOLT;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`T${node.tier}`, leftTextX, topMidY + 0.3);
-  } else {
-    // Tiny crisp 6px-class status indicator dot for T1
-    const dotR = Math.max(1.8, 2.5 * zoom);
-    const dotColor = isDown
-      ? COLOR_RED
-      : isRepairing
-        ? COLOR_GREEN
-        : loadPct > 0
-          ? getTrafficSignalColor(node.loadRatio)
-          : '#434C61';
-    ctx.beginPath();
-    ctx.arc(leftTextX + dotR, topMidY, dotR, 0, Math.PI * 2);
-    ctx.fillStyle = dotColor;
-    ctx.fill();
-  }
-
-  // Right-aligned tabular load % (clear of 7*zoom top-right chamfer)
-  if (zoom >= 0.48) {
-    const pctFontPx = Math.max(6.2, 8.5 * zoom);
-    ctx.font = `600 ${pctFontPx}px "JetBrains Mono", monospace`;
-    let pctText = `${loadPct}%`;
-    let pctColor = loadPct === 0 ? COLOR_MUTED_TEXT : getTrafficSignalColor(node.loadRatio);
-    if (isDown) {
-      pctText = 'ERR';
-      pctColor = COLOR_RED;
-    } else if (isRepairing) {
-      pctText = `${Math.round(node.repairProgress * 100)}%`;
-      pctColor = COLOR_GREEN;
+  // 6. ZONE 1: TOP MICRO-STRIP (y + 5 to y + 15) — guarded below zoom 0.36 for Fold cover overview
+  if (zoom >= 0.36) {
+    const topMidY = y + 9.5 * zoom;
+    const leftTextX = x + 9.5 * zoom;
+    if (node.tier > 1) {
+      const tierFontPx = Math.max(6.0, 7.6 * zoom);
+      ctx.font = `700 ${tierFontPx}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = isDown ? COLOR_RED : COLOR_VOLT;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`T${node.tier}`, leftTextX, topMidY + 0.3);
+    } else {
+      // Tiny crisp 6px-class status indicator dot for T1
+      const dotR = Math.max(1.8, 2.5 * zoom);
+      const dotColor = isDown
+        ? COLOR_RED
+        : isRepairing
+          ? COLOR_GREEN
+          : loadPct > 0
+            ? getTrafficSignalColor(node.loadRatio)
+            : '#434C61';
+      ctx.beginPath();
+      ctx.arc(leftTextX + dotR, topMidY, dotR, 0, Math.PI * 2);
+      ctx.fillStyle = dotColor;
+      ctx.fill();
     }
-    ctx.fillStyle = pctColor;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(pctText, x + w - 8.5 * zoom, topMidY + 0.3, w * 0.46);
+
+    // Right-aligned tabular load % (clear of 7*zoom top-right chamfer)
+    if (zoom >= 0.48) {
+      const pctFontPx = Math.max(6.2, 8.5 * zoom);
+      ctx.font = `600 ${pctFontPx}px "JetBrains Mono", monospace`;
+      let pctText = `${loadPct}%`;
+      let pctColor = loadPct === 0 ? COLOR_MUTED_TEXT : getTrafficSignalColor(node.loadRatio);
+      if (isDown) {
+        pctText = 'ERR';
+        pctColor = COLOR_RED;
+      } else if (isRepairing) {
+        pctText = `${Math.round(node.repairProgress * 100)}%`;
+        pctColor = COLOR_GREEN;
+      }
+      ctx.fillStyle = pctColor;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pctText, x + w - 8.5 * zoom, topMidY + 0.3, w * 0.46);
+    }
   }
 
   // 7. ZONE 2: CENTER ICON WELL (cx, cy - 3) — 24x24 tonal recess + 1.5px Lucide-grade icon
@@ -2116,13 +2168,15 @@ function renderMachineTile(
     ctx.restore();
   }
 
-  // 8. ZONE 3: INTEGRATED SHORT CLOUD LABEL (9.5px 700 JetBrains Mono, optical white #F4F6F9)
-  const labelFontPx = Math.max(6.8, 9.5 * zoom);
-  ctx.font = `700 ${labelFontPx}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = isDown ? '#A8949B' : COLOR_CARBON_INK;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(shortLabel, contentCx, y + h - 11.5 * zoom, w - 16 * zoom);
+  // 8. ZONE 3: INTEGRATED SHORT CLOUD LABEL (9.5px 700 JetBrains Mono, guarded below zoom 0.32)
+  if (zoom >= 0.32) {
+    const labelFontPx = Math.max(6.8, 9.5 * zoom);
+    ctx.font = `700 ${labelFontPx}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = isDown ? '#A8949B' : COLOR_CARBON_INK;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shortLabel, contentCx, y + h - 11.5 * zoom, w - 16 * zoom);
+  }
 
   // Delete mode subtle crimson hover wash
   if (isDeleteHover && !node.locked) {
@@ -2576,10 +2630,16 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     onCancelTool,
   };
 
-  const sizeRef = useRef({ width: 960, height: 640 });
+  const sizeRef = useRef({ width: 0, height: 0 });
   const cameraRef = useRef<CameraTransform>({ originX: 80, originY: 88, zoom: 0.85 });
   const targetCameraRef = useRef<CameraTransform | null>(null);
   const hasAutoFitRef = useRef(false);
+  const userModifiedCameraRef = useRef(false);
+
+  const activePointersRef = useRef<Map<number, ActivePointer>>(new Map());
+  const pinchRef = useRef<PinchState | null>(null);
+  const suppressTapUntilIdleRef = useRef(false);
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   const hoverRef = useRef<HoverState>({
     mouseX: 0,
@@ -2596,11 +2656,13 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     active: false,
     mode: 'pan',
     button: 0,
+    pointerId: -1,
     startX: 0,
     startY: 0,
     startOriginX: 0,
     startOriginY: 0,
     wireFromId: null,
+    wireOrigin: null,
     moved: false,
   });
 
@@ -2616,6 +2678,39 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [cursorStyle, setCursorStyle] = useState<string>('default');
 
+  const clearHoverState = useCallback(() => {
+    hoverRef.current.insideCanvas = false;
+    hoverRef.current.tile = null;
+    hoverRef.current.nodeId = null;
+    hoverRef.current.edgeId = null;
+    hoverRef.current.repairPillNodeId = null;
+    hoverRef.current.wireHandleNodeId = null;
+  }, []);
+
+  const startPinchFromActivePointers = useCallback(() => {
+    const entries = Array.from(activePointersRef.current.entries());
+    if (entries.length < 2) {
+      pinchRef.current = null;
+      return;
+    }
+    const [id1, p1] = entries[0];
+    const [id2, p2] = entries[1];
+    const midX = (p1.x + p2.x) * 0.5;
+    const midY = (p1.y + p2.y) * 0.5;
+    const startDist = Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const cam = cameraRef.current;
+    const startWorld = screenToGrid(midX, midY, cam.originX, cam.originY, cam.zoom);
+
+    pinchRef.current = {
+      active: true,
+      pointerIds: [id1, id2],
+      startDist,
+      startZoom: cam.zoom,
+      startWorldX: startWorld.gx,
+      startWorldY: startWorld.gy,
+    };
+  }, []);
+
   useEffect(() => {
     if (tool.mode === 'connect') {
       localConnectFromRef.current = tool.fromNodeId;
@@ -2626,6 +2721,14 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     }
   }, [tool]);
 
+  // Clear armed quick-wire/connect source if that node was deleted
+  useEffect(() => {
+    if (connectPromptFromId && !state.nodes.some((n) => n.id === connectPromptFromId)) {
+      localConnectFromRef.current = null;
+      setConnectPromptFromId(null);
+    }
+  }, [connectPromptFromId, state.nodes]);
+
   const fitCameraToMission = useCallback((instant: boolean) => {
     const { width, height } = sizeRef.current;
     if (width < 40 || height < 40) {
@@ -2633,6 +2736,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     }
     const { gridCols, gridRows } = propsRef.current.mission;
     const fitted = computeAutoFitCamera(gridCols, gridRows, width, height);
+    hasAutoFitRef.current = true;
     if (instant) {
       cameraRef.current = fitted;
       targetCameraRef.current = null;
@@ -2644,11 +2748,12 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
   // Auto-fit when switching mission or grid dimensions
   useEffect(() => {
-    hasAutoFitRef.current = true;
+    userModifiedCameraRef.current = false;
+    hasAutoFitRef.current = false;
     fitCameraToMission(true);
   }, [mission.id, mission.gridCols, mission.gridRows, fitCameraToMission]);
 
-  // High-DPI ResizeObserver
+  // High-DPI ResizeObserver with adaptive DPR cap and Fold/rotation camera re-fit
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -2660,22 +2765,53 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       if (w < 2 || h < 2) {
         return;
       }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const maxDpr = w * h > 1_100_000 ? 2 : 2.5;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const prevW = sizeRef.current.width;
       const prevH = sizeRef.current.height;
+      const targetPixelW = Math.max(1, Math.round(w * dpr));
+      const targetPixelH = Math.max(1, Math.round(h * dpr));
+
+      if (
+        hasAutoFitRef.current &&
+        Math.abs(w - prevW) < 0.5 &&
+        Math.abs(h - prevH) < 0.5 &&
+        canvas.width === targetPixelW &&
+        canvas.height === targetPixelH
+      ) {
+        return;
+      }
+
       sizeRef.current = { width: w, height: h };
 
-      const targetPixelW = Math.round(w * dpr);
-      const targetPixelH = Math.round(h * dpr);
       if (canvas.width !== targetPixelW || canvas.height !== targetPixelH) {
         canvas.width = targetPixelW;
         canvas.height = targetPixelH;
       }
 
-      if (!hasAutoFitRef.current || prevW <= 2 || prevH <= 2) {
-        hasAutoFitRef.current = true;
+      const hadValidPrev = prevW >= 40 && prevH >= 40;
+      const aspectFlipped = hadValidPrev && (prevW > prevH) !== (w > h);
+      const deltaW = Math.abs(w - prevW);
+      const deltaH = Math.abs(h - prevH);
+      const relDeltaW = hadValidPrev ? deltaW / prevW : 1;
+      const relDeltaH = hadValidPrev ? deltaH / prevH : 1;
+      const isFoldOrLayoutJump =
+        hadValidPrev &&
+        (aspectFlipped || deltaW > 120 || deltaH > 120 || relDeltaW > 0.22 || relDeltaH > 0.22);
+
+      if (
+        !hasAutoFitRef.current ||
+        !hadValidPrev ||
+        !userModifiedCameraRef.current ||
+        isFoldOrLayoutJump
+      ) {
+        if (isFoldOrLayoutJump) {
+          userModifiedCameraRef.current = false;
+        }
+        targetCameraRef.current = null;
         fitCameraToMission(true);
       } else {
+        targetCameraRef.current = null;
         cameraRef.current.originX += (w - prevW) * 0.5;
         cameraRef.current.originY += (h - prevH) * 0.5;
       }
@@ -2696,7 +2832,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     };
   }, [fitCameraToMission]);
 
-  // Escape key clears canvas-local wire drag or connect anchor
+  // Escape key & window blur clean up canvas-local wire/pinch/drag states
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') {
@@ -2704,7 +2840,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
       if (dragRef.current.active && dragRef.current.mode === 'wire') {
         dragRef.current.active = false;
+        dragRef.current.moved = false;
         dragRef.current.wireFromId = null;
+        dragRef.current.wireOrigin = null;
+        dragRef.current.pointerId = -1;
         return;
       }
       if (localConnectFromRef.current) {
@@ -2713,12 +2852,28 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+    const handleWindowBlur = () => {
+      activePointersRef.current.clear();
+      pinchRef.current = null;
+      suppressTapUntilIdleRef.current = false;
+      dragRef.current.active = false;
+      dragRef.current.moved = false;
+      dragRef.current.wireFromId = null;
+      dragRef.current.wireOrigin = null;
+      dragRef.current.pointerId = -1;
+      clearHoverState();
+    };
 
-  // Compute live hit tests from pointer screen coordinates
-  const updateHoverAt = useCallback((sx: number, sy: number) => {
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [clearHoverState]);
+
+  // Compute live hit tests from pointer screen coordinates (touch-adaptive targets & tie-breaking)
+  const updateHoverAt = useCallback((sx: number, sy: number, isTouch = false) => {
     const cam = cameraRef.current;
     const { mission: curMission, state: curState, tool: curTool } = propsRef.current;
     const rawTile = screenToTile(sx, sy, cam.originX, cam.originY, cam.zoom);
@@ -2732,32 +2887,67 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     let edgeId: string | null = null;
 
     const hits = nodeHitsRef.current;
-    for (let i = hits.length - 1; i >= 0; i -= 1) {
-      const h = hits[i];
-      if (h.repairPill && pointInRect(sx, sy, h.repairPill)) {
-        repairPillNodeId = h.nodeId;
-        nodeId = h.nodeId;
-        break;
-      }
-      if (h.wireHandle && Math.hypot(sx - h.wireHandle.x, sy - h.wireHandle.y) <= h.wireHandle.r + 4) {
-        wireHandleNodeId = h.nodeId;
-        nodeId = h.nodeId;
-        break;
-      }
-    }
 
-    if (!nodeId) {
+    // 1. Repair pills (min 44x44px on touch; skipped in delete mode so edge corridors stay clear)
+    if (curTool.mode !== 'delete') {
+      let bestPillDistSq = Number.POSITIVE_INFINITY;
       for (let i = hits.length - 1; i >= 0; i -= 1) {
-        if (pointInRect(sx, sy, hits[i].box)) {
-          nodeId = hits[i].nodeId;
-          break;
+        const h = hits[i];
+        if (!h.repairPill) {
+          continue;
+        }
+        const pillBox = isTouch ? expandRectToMinSize(h.repairPill, 44, 44) : h.repairPill;
+        if (pointInRect(sx, sy, pillBox)) {
+          const pcx = h.repairPill.x + h.repairPill.w * 0.5;
+          const pcy = h.repairPill.y + h.repairPill.h * 0.5;
+          const distSq = (sx - pcx) * (sx - pcx) + (sy - pcy) * (sy - pcy);
+          if (distSq < bestPillDistSq) {
+            bestPillDistSq = distSq;
+            repairPillNodeId = h.nodeId;
+            nodeId = h.nodeId;
+          }
         }
       }
     }
 
-    // Edge hit test for delete mode (run before full-tile fallback so short belts in 48px corridors hit cleanly)
+    // 2. Quick-wire '+' handle (expanded radius Math.max(22, r + 12) on touch)
+    if (!nodeId) {
+      let bestHandleDist = Number.POSITIVE_INFINITY;
+      for (let i = hits.length - 1; i >= 0; i -= 1) {
+        const h = hits[i];
+        if (!h.wireHandle) {
+          continue;
+        }
+        const handleRadius = isTouch ? Math.max(22, h.wireHandle.r + 12) : h.wireHandle.r + 4;
+        const dist = Math.hypot(sx - h.wireHandle.x, sy - h.wireHandle.y);
+        if (dist <= handleRadius && dist < bestHandleDist) {
+          bestHandleDist = dist;
+          wireHandleNodeId = h.nodeId;
+          nodeId = h.nodeId;
+        }
+      }
+    }
+
+    // 3. Tight visual chip body hit with nearest-center tie-breaking
+    if (!nodeId) {
+      const tightHalfW = (NODE_HALF_W + (isTouch ? 1 : 3)) * cam.zoom;
+      const tightHalfH = (NODE_HALF_H + (isTouch ? 1 : 3)) * cam.zoom;
+      let bestNodeDistSq = Number.POSITIVE_INFINITY;
+      for (let i = hits.length - 1; i >= 0; i -= 1) {
+        const h = hits[i];
+        if (Math.abs(sx - h.cx) <= tightHalfW && Math.abs(sy - h.cy) <= tightHalfH) {
+          const distSq = (sx - h.cx) * (sx - h.cx) + (sy - h.cy) * (sy - h.cy);
+          if (distSq < bestNodeDistSq) {
+            bestNodeDistSq = distSq;
+            nodeId = h.nodeId;
+          }
+        }
+      }
+    }
+
+    // 4. Edge delete corridor (24px touch / 12px mouse — checked BEFORE expanded touch node fallback)
     if (!nodeId && curTool.mode === 'delete') {
-      let bestDist = 12;
+      let bestDist = isTouch ? 24 : 12;
       const segs = edgeHitsRef.current;
       for (let i = 0; i < segs.length; i += 1) {
         const seg = segs[i];
@@ -2769,6 +2959,24 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
     }
 
+    // 5. Expanded node hit box fallback (hitHalfW >= 22, hitHalfH >= 22 on touch) with nearest-center tie-breaking
+    if (!nodeId && !edgeId) {
+      const expHalfW = Math.max(22, (NODE_HALF_W + 4) * cam.zoom);
+      const expHalfH = Math.max(isTouch ? 22 : 19, (NODE_HALF_H + 4) * cam.zoom);
+      let bestNodeDistSq = Number.POSITIVE_INFINITY;
+      for (let i = hits.length - 1; i >= 0; i -= 1) {
+        const h = hits[i];
+        if (Math.abs(sx - h.cx) <= expHalfW && Math.abs(sy - h.cy) <= expHalfH) {
+          const distSq = (sx - h.cx) * (sx - h.cx) + (sy - h.cy) * (sy - h.cy);
+          if (distSq < bestNodeDistSq) {
+            bestNodeDistSq = distSq;
+            nodeId = h.nodeId;
+          }
+        }
+      }
+    }
+
+    // 6. Full-tile occupant fallback
     if (!nodeId && !edgeId && tile) {
       const tileNode = curState.nodes.find((n) => n.gridX === tile.gx && n.gridY === tile.gy);
       if (tileNode) {
@@ -2793,7 +3001,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       nextCursor = 'pointer';
     } else if (curTool.mode === 'place') {
       nextCursor = tile ? 'crosshair' : 'not-allowed';
-    } else if (curTool.mode === 'connect') {
+    } else if (curTool.mode === 'connect' || localConnectFromRef.current) {
       nextCursor = nodeId ? 'pointer' : 'crosshair';
     } else if (curTool.mode === 'delete') {
       nextCursor = nodeId || edgeId ? 'pointer' : 'crosshair';
@@ -2808,6 +3016,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   // Cursor-anchored zoom
   const applyZoomAround = useCallback((factor: number, anchorX: number, anchorY: number) => {
     targetCameraRef.current = null;
+    userModifiedCameraRef.current = true;
     const cam = cameraRef.current;
     const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.zoom * factor));
     if (Math.abs(nextZoom - cam.zoom) < 0.0005) {
@@ -2821,7 +3030,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     setZoomPercent(Math.round(nextZoom * 100));
   }, []);
 
-  // Non-passive wheel listener for cursor-anchored zoom
+  // Non-passive wheel & Safari gesture listeners for cursor-anchored / trackpad pinch zoom
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -2833,12 +3042,22 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
       const delta = Math.max(-120, Math.min(120, event.deltaY));
-      const factor = Math.pow(1.0014, -delta);
+      const base = event.ctrlKey ? 1.01 : 1.0014;
+      const factor = Math.pow(base, -delta);
       applyZoomAround(factor, sx, sy);
-      updateHoverAt(sx, sy);
+      updateHoverAt(sx, sy, false);
+    };
+    const preventSafariGesture = (event: Event) => {
+      event.preventDefault();
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', onWheel);
+    canvas.addEventListener('gesturestart', preventSafariGesture, { passive: false });
+    canvas.addEventListener('gesturechange', preventSafariGesture, { passive: false });
+    return () => {
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('gesturestart', preventSafariGesture);
+      canvas.removeEventListener('gesturechange', preventSafariGesture);
+    };
   }, [applyZoomAround, updateHoverAt]);
 
   const handlePointerDown = useCallback(
@@ -2850,54 +3069,129 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const rect = canvas.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
+      const isTouch = event.pointerType === 'touch';
+      lastPointerTypeRef.current = event.pointerType || 'mouse';
+
+      activePointersRef.current.set(event.pointerId, {
+        x: sx,
+        y: sy,
+        pointerType: event.pointerType || 'mouse',
+      });
+
+      if (isTouch) {
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore if capture is rejected for synthetic pointers
+        }
+      }
+
+      // 2+ active pointers -> enter pinch-to-zoom + 2-finger pan in ALL tool modes
+      if (activePointersRef.current.size >= 2) {
+        suppressTapUntilIdleRef.current = true;
+        targetCameraRef.current = null;
+        if (dragRef.current.active) {
+          dragRef.current.active = false;
+          dragRef.current.moved = false;
+          dragRef.current.wireFromId = null;
+          dragRef.current.wireOrigin = null;
+          dragRef.current.pointerId = -1;
+        }
+        clearHoverState();
+        startPinchFromActivePointers();
+        return;
+      }
+
       hoverRef.current.insideCanvas = true;
-      updateHoverAt(sx, sy);
+      updateHoverAt(sx, sy, isTouch);
 
       const { tool: curTool } = propsRef.current;
       const hover = hoverRef.current;
+      const isPrimaryButton = event.button === 0 || (isTouch && event.button <= 0);
 
-      // Quick-wire drag from selected node handle
-      if (event.button === 0 && curTool.mode === 'select' && hover.wireHandleNodeId) {
-        canvas.setPointerCapture(event.pointerId);
+      // Quick-wire drag or tap-to-arm from selected node '+' handle
+      if (isPrimaryButton && curTool.mode === 'select' && hover.wireHandleNodeId) {
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore capture errors
+        }
         dragRef.current = {
           active: true,
           mode: 'wire',
-          button: 0,
+          button: event.button,
+          pointerId: event.pointerId,
           startX: sx,
           startY: sy,
           startOriginX: cameraRef.current.originX,
           startOriginY: cameraRef.current.originY,
           wireFromId: hover.wireHandleNodeId,
+          wireOrigin: 'handle',
           moved: false,
         };
         setCursorStyle('crosshair');
         return;
       }
 
-      // Pan starts on right-drag, middle-drag, or empty-canvas left-drag in select mode
+      // Connect mode: press-and-drag A -> B wiring (falls back to 2-tap arming on release if !moved)
+      if (
+        isPrimaryButton &&
+        curTool.mode === 'connect' &&
+        !localConnectFromRef.current &&
+        hover.nodeId
+      ) {
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore capture errors
+        }
+        dragRef.current = {
+          active: true,
+          mode: 'wire',
+          button: event.button,
+          pointerId: event.pointerId,
+          startX: sx,
+          startY: sy,
+          startOriginX: cameraRef.current.originX,
+          startOriginY: cameraRef.current.originY,
+          wireFromId: hover.nodeId,
+          wireOrigin: 'connect',
+          moved: false,
+        };
+        setCursorStyle('crosshair');
+        return;
+      }
+
+      // Pan starts on right-drag, middle-drag, or empty-canvas primary-drag in select mode
       const allowLeftPan =
-        event.button === 0 &&
+        isPrimaryButton &&
         curTool.mode === 'select' &&
         !hover.nodeId &&
         !hover.repairPillNodeId;
 
       if (event.button === 1 || event.button === 2 || allowLeftPan) {
         targetCameraRef.current = null;
-        canvas.setPointerCapture(event.pointerId);
+        try {
+          canvas.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore capture errors
+        }
         dragRef.current = {
           active: true,
           mode: 'pan',
           button: event.button,
+          pointerId: event.pointerId,
           startX: sx,
           startY: sy,
           startOriginX: cameraRef.current.originX,
           startOriginY: cameraRef.current.originY,
           wireFromId: null,
+          wireOrigin: null,
           moved: false,
         };
       }
     },
-    [updateHoverAt],
+    [clearHoverState, startPinchFromActivePointers, updateHoverAt],
   );
 
   const handlePointerMove = useCallback(
@@ -2909,23 +3203,78 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const rect = canvas.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
+      const isTouch = event.pointerType === 'touch';
+      lastPointerTypeRef.current = event.pointerType || 'mouse';
+
+      // Prune stale uncaptured mouse pointers if buttons were released outside canvas
+      if (
+        event.pointerType === 'mouse' &&
+        event.buttons === 0 &&
+        activePointersRef.current.has(event.pointerId)
+      ) {
+        activePointersRef.current.delete(event.pointerId);
+      }
+
+      if (activePointersRef.current.has(event.pointerId)) {
+        activePointersRef.current.set(event.pointerId, {
+          x: sx,
+          y: sy,
+          pointerType: event.pointerType || 'mouse',
+        });
+      } else if (isTouch) {
+        // Ignore stray touch moves without an active touch contact
+        return;
+      }
+
+      // Active 2-finger pinch-to-zoom + 2-finger pan
+      const pinch = pinchRef.current;
+      if (pinch && pinch.active) {
+        const p1 = activePointersRef.current.get(pinch.pointerIds[0]);
+        const p2 = activePointersRef.current.get(pinch.pointerIds[1]);
+        if (p1 && p2) {
+          const midX = (p1.x + p2.x) * 0.5;
+          const midY = (p1.y + p2.y) * 0.5;
+          const dist = Math.max(12, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+          const nextZoom = Math.max(
+            MIN_ZOOM,
+            Math.min(MAX_ZOOM, pinch.startZoom * (dist / pinch.startDist)),
+          );
+          const step = TILE_SIZE * nextZoom;
+          const cam = cameraRef.current;
+          cam.zoom = nextZoom;
+          cam.originX = midX - (pinch.startWorldX + 0.5) * step;
+          cam.originY = midY - (pinch.startWorldY + 0.5) * step;
+          targetCameraRef.current = null;
+          userModifiedCameraRef.current = true;
+          const nextPct = Math.round(nextZoom * 100);
+          setZoomPercent((prev) => (prev === nextPct ? prev : nextPct));
+        }
+        return;
+      }
+
+      if (suppressTapUntilIdleRef.current) {
+        return;
+      }
+
       hoverRef.current.insideCanvas = true;
 
       const drag = dragRef.current;
-      if (drag.active) {
+      if (drag.active && (drag.pointerId === -1 || drag.pointerId === event.pointerId)) {
         const dx = sx - drag.startX;
         const dy = sy - drag.startY;
-        if (Math.hypot(dx, dy) > 4) {
+        const dragSlop = isTouch ? 10 : 4;
+        if (Math.hypot(dx, dy) > dragSlop) {
           drag.moved = true;
         }
         if (drag.mode === 'pan' && drag.moved) {
           cameraRef.current.originX = drag.startOriginX + dx;
           cameraRef.current.originY = drag.startOriginY + dy;
+          userModifiedCameraRef.current = true;
           setCursorStyle('grabbing');
         }
       }
 
-      updateHoverAt(sx, sy);
+      updateHoverAt(sx, sy, isTouch);
     },
     [updateHoverAt],
   );
@@ -2939,21 +3288,56 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const rect = canvas.getBoundingClientRect();
       const sx = event.clientX - rect.left;
       const sy = event.clientY - rect.top;
-      updateHoverAt(sx, sy);
+      const isTouch = event.pointerType === 'touch';
+      lastPointerTypeRef.current = event.pointerType || 'mouse';
+
+      activePointersRef.current.delete(event.pointerId);
+      if (canvas.hasPointerCapture(event.pointerId)) {
+        try {
+          canvas.releasePointerCapture(event.pointerId);
+        } catch {
+          // Ignore already-released capture
+        }
+      }
+
+      // If lifting a finger during/after multi-touch pinch, never fire accidental taps or cancel tools
+      if (
+        pinchRef.current &&
+        (pinchRef.current.pointerIds[0] === event.pointerId ||
+          pinchRef.current.pointerIds[1] === event.pointerId)
+      ) {
+        pinchRef.current = null;
+        if (activePointersRef.current.size >= 2) {
+          startPinchFromActivePointers();
+        }
+      }
+
+      if (suppressTapUntilIdleRef.current) {
+        if (activePointersRef.current.size === 0) {
+          suppressTapUntilIdleRef.current = false;
+        }
+        if (isTouch) {
+          clearHoverState();
+        }
+        return;
+      }
+
+      updateHoverAt(sx, sy, isTouch);
 
       const drag = dragRef.current;
-      const wasDragging = drag.active;
-      const didMove = drag.moved;
+      const matchesDrag = drag.active && (drag.pointerId === -1 || drag.pointerId === event.pointerId);
+      const wasDragging = matchesDrag;
+      const didMove = matchesDrag ? drag.moved : false;
       const dragMode = drag.mode;
       const wireFromId = drag.wireFromId;
+      const wireOrigin = drag.wireOrigin;
 
       if (wasDragging) {
         drag.active = false;
         drag.moved = false;
         drag.wireFromId = null;
-        if (canvas.hasPointerCapture(event.pointerId)) {
-          canvas.releasePointerCapture(event.pointerId);
-        }
+        drag.wireOrigin = null;
+        drag.pointerId = -1;
       }
 
       const {
@@ -2970,110 +3354,209 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       } = propsRef.current;
       const hover = hoverRef.current;
 
-      // Finish quick-wire drag
-      if (wasDragging && dragMode === 'wire' && wireFromId) {
-        if (hover.nodeId && hover.nodeId !== wireFromId) {
-          connectNodes(wireFromId, hover.nodeId);
-        }
-        updateHoverAt(sx, sy);
-        return;
-      }
-
-      // Right-click without dragging cancels active tool
-      if (event.button === 2 && !didMove) {
-        if (localConnectFromRef.current) {
-          localConnectFromRef.current = null;
-          setConnectPromptFromId(null);
-        }
-        if (curTool.mode !== 'select') {
-          cancelTool();
-        }
-        updateHoverAt(sx, sy);
-        return;
-      }
-
-      if (event.button !== 0 || didMove) {
-        updateHoverAt(sx, sy);
-        return;
-      }
-
-      // Left-click tool dispatch
-      if (curTool.mode === 'place') {
-        if (hover.tile) {
-          const occupied = curState.nodes.some(
-            (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
-          );
-          if (!occupied) {
-            placeNode(curTool.kind, hover.tile.gx, hover.tile.gy);
-          }
-        }
-        return;
-      }
-
-      if (curTool.mode === 'connect') {
-        const activeFrom = localConnectFromRef.current;
-        if (hover.nodeId) {
-          if (!activeFrom) {
-            localConnectFromRef.current = hover.nodeId;
-            setConnectPromptFromId(hover.nodeId);
-          } else if (activeFrom === hover.nodeId) {
+      try {
+        // Finish quick-wire / connect press-and-drag OR tap-to-arm
+        if (wasDragging && dragMode === 'wire' && wireFromId) {
+          if (didMove) {
+            if (hover.nodeId && hover.nodeId !== wireFromId) {
+              connectNodes(wireFromId, hover.nodeId);
+            }
             localConnectFromRef.current = null;
             setConnectPromptFromId(null);
+          } else if (wireOrigin === 'handle') {
+            // Tapping '+' quick-wire handle without dragging arms 2-tap wiring (or toggles off)
+            if (localConnectFromRef.current === wireFromId) {
+              localConnectFromRef.current = null;
+              setConnectPromptFromId(null);
+            } else {
+              localConnectFromRef.current = wireFromId;
+              setConnectPromptFromId(wireFromId);
+            }
+          } else if (wireOrigin === 'connect') {
+            // Tapping a node in connect mode arms it for 2-tap wiring
+            const activeFrom = localConnectFromRef.current;
+            if (!activeFrom) {
+              localConnectFromRef.current = wireFromId;
+              setConnectPromptFromId(wireFromId);
+            } else if (activeFrom === wireFromId) {
+              localConnectFromRef.current = null;
+              setConnectPromptFromId(null);
+            } else {
+              connectNodes(activeFrom, wireFromId);
+              localConnectFromRef.current = null;
+              setConnectPromptFromId(null);
+            }
+          }
+          if (!isTouch) {
+            updateHoverAt(sx, sy, false);
+          }
+          return;
+        }
+
+        // Right-click without dragging cancels active tool
+        if (event.button === 2 && !didMove) {
+          if (localConnectFromRef.current) {
+            localConnectFromRef.current = null;
+            setConnectPromptFromId(null);
+          }
+          if (curTool.mode !== 'select') {
+            cancelTool();
+          }
+          if (!isTouch) {
+            updateHoverAt(sx, sy, false);
+          }
+          return;
+        }
+
+        const isPrimaryAction = event.button === 0 || (isTouch && event.button <= 0);
+        if (!isPrimaryAction || didMove) {
+          if (!isTouch) {
+            updateHoverAt(sx, sy, false);
+          }
+          return;
+        }
+
+        // Primary tap / click tool dispatch
+        if (curTool.mode === 'place') {
+          if (hover.tile) {
+            const occupied = curState.nodes.some(
+              (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
+            );
+            if (!occupied) {
+              placeNode(curTool.kind, hover.tile.gx, hover.tile.gy);
+            }
+          }
+          return;
+        }
+
+        if (curTool.mode === 'connect') {
+          const activeFrom = localConnectFromRef.current;
+          if (hover.nodeId) {
+            if (!activeFrom) {
+              localConnectFromRef.current = hover.nodeId;
+              setConnectPromptFromId(hover.nodeId);
+            } else if (activeFrom === hover.nodeId) {
+              localConnectFromRef.current = null;
+              setConnectPromptFromId(null);
+            } else {
+              connectNodes(activeFrom, hover.nodeId);
+              localConnectFromRef.current = null;
+              setConnectPromptFromId(null);
+            }
           } else {
-            connectNodes(activeFrom, hover.nodeId);
             localConnectFromRef.current = null;
             setConnectPromptFromId(null);
           }
-        } else {
+          return;
+        }
+
+        if (curTool.mode === 'delete') {
+          if (hover.nodeId) {
+            const target = curState.nodes.find((n) => n.id === hover.nodeId);
+            if (target && !target.locked) {
+              deleteNode(target.id);
+            }
+          } else if (hover.edgeId) {
+            deleteEdge(hover.edgeId);
+          }
+          return;
+        }
+
+        // Select mode: complete or disarm 2-tap quick-wire if armed via '+' handle
+        if (localConnectFromRef.current) {
+          const armedFrom = localConnectFromRef.current;
+          if (hover.nodeId && hover.nodeId !== armedFrom) {
+            connectNodes(armedFrom, hover.nodeId);
+          }
           localConnectFromRef.current = null;
           setConnectPromptFromId(null);
+          return;
         }
-        return;
-      }
 
-      if (curTool.mode === 'delete') {
+        // Select mode
+        if (hover.repairPillNodeId) {
+          selectNode(hover.repairPillNodeId);
+          repairNode(hover.repairPillNodeId);
+          return;
+        }
+
         if (hover.nodeId) {
-          const target = curState.nodes.find((n) => n.id === hover.nodeId);
-          if (target && !target.locked) {
-            deleteNode(target.id);
+          // Shift+click from an already selected node wires them immediately
+          if (event.shiftKey && curSelectedId && curSelectedId !== hover.nodeId) {
+            connectNodes(curSelectedId, hover.nodeId);
+            return;
           }
-        } else if (hover.edgeId) {
-          deleteEdge(hover.edgeId);
-        }
-        return;
-      }
 
-      // Select mode
-      if (hover.repairPillNodeId) {
-        selectNode(hover.repairPillNodeId);
-        repairNode(hover.repairPillNodeId);
-        return;
-      }
+          const clicked = curState.nodes.find((n) => n.id === hover.nodeId);
+          if (clicked && (clicked.status === 'down' || clicked.status === 'degraded')) {
+            selectNode(clicked.id);
+            repairNode(clicked.id);
+            return;
+          }
+          if (clicked && clicked.status === 'repairing' && curSelectedId === clicked.id) {
+            repairNode(clicked.id);
+            return;
+          }
 
-      if (hover.nodeId) {
-        // Shift+click from an already selected node wires them immediately
-        if (event.shiftKey && curSelectedId && curSelectedId !== hover.nodeId) {
-          connectNodes(curSelectedId, hover.nodeId);
-          return;
+          selectNode(hover.nodeId);
+        } else {
+          selectNode(null);
         }
-
-        const clicked = curState.nodes.find((n) => n.id === hover.nodeId);
-        if (clicked && (clicked.status === 'down' || clicked.status === 'degraded')) {
-          selectNode(clicked.id);
-          repairNode(clicked.id);
-          return;
+      } finally {
+        if (isTouch) {
+          clearHoverState();
         }
-        if (clicked && clicked.status === 'repairing' && curSelectedId === clicked.id) {
-          repairNode(clicked.id);
-          return;
-        }
-
-        selectNode(hover.nodeId);
-      } else {
-        selectNode(null);
       }
     },
-    [updateHoverAt],
+    [clearHoverState, startPinchFromActivePointers, updateHoverAt],
+  );
+
+  const handlePointerCancel = useCallback(
+    (event: React.PointerEvent<HTMLCanvasElement>) => {
+      const canvas = canvasRef.current;
+      activePointersRef.current.delete(event.pointerId);
+      if (canvas && canvas.hasPointerCapture(event.pointerId)) {
+        try {
+          canvas.releasePointerCapture(event.pointerId);
+        } catch {
+          // Ignore already-released capture
+        }
+      }
+
+      if (dragRef.current.active && (dragRef.current.pointerId === -1 || dragRef.current.pointerId === event.pointerId)) {
+        dragRef.current.active = false;
+        dragRef.current.moved = false;
+        dragRef.current.wireFromId = null;
+        dragRef.current.wireOrigin = null;
+        dragRef.current.pointerId = -1;
+      }
+
+      if (
+        pinchRef.current &&
+        (pinchRef.current.pointerIds[0] === event.pointerId ||
+          pinchRef.current.pointerIds[1] === event.pointerId)
+      ) {
+        pinchRef.current = null;
+        if (activePointersRef.current.size >= 2) {
+          startPinchFromActivePointers();
+        }
+      }
+
+      if (activePointersRef.current.size === 0) {
+        suppressTapUntilIdleRef.current = false;
+        dragRef.current.active = false;
+        dragRef.current.moved = false;
+        dragRef.current.wireFromId = null;
+        dragRef.current.wireOrigin = null;
+        dragRef.current.pointerId = -1;
+        pinchRef.current = null;
+      }
+
+      if (event.pointerType === 'touch') {
+        clearHoverState();
+      }
+    },
+    [clearHoverState, startPinchFromActivePointers],
   );
 
   const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
@@ -3081,13 +3564,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   }, []);
 
   const handlePointerLeave = useCallback(() => {
-    hoverRef.current.insideCanvas = false;
-    hoverRef.current.tile = null;
-    hoverRef.current.nodeId = null;
-    hoverRef.current.edgeId = null;
-    hoverRef.current.repairPillNodeId = null;
-    hoverRef.current.wireHandleNodeId = null;
-  }, []);
+    clearHoverState();
+  }, [clearHoverState]);
 
   // Main 60fps Canvas 2D requestAnimationFrame render loop
   useEffect(() => {
@@ -3148,8 +3626,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const speedMult = curState.running ? curState.speed : 0.16;
       simVisualTime += dt * speedMult;
 
-      const dpr = canvas.width / width;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
 
       // =========================================================================
       // LAYER 1: CALM MATTE VOID & SWISS DRAFTING FLOOR
@@ -3352,7 +3829,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.lineWidth = Math.max(1.1, 1.4 * cam.zoom);
           ctx.stroke();
 
-          if (!existing) {
+          if (!existing && cam.zoom >= 0.32) {
             const ghostMeta = getNodeDisplayMeta(bn.kind, curState.cloudProvider);
             ctx.setLineDash([]);
             ctx.font = `700 ${Math.max(8.5, Math.round(9.5 * Math.min(1.15, Math.max(0.85, cam.zoom))))}px "JetBrains Mono", monospace`;
@@ -3520,92 +3997,173 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const liveWireFromId =
         drag.active && drag.mode === 'wire'
           ? drag.wireFromId
-          : curTool.mode === 'connect'
+          : curTool.mode === 'connect' || curTool.mode === 'select'
             ? localConnectFromRef.current
             : null;
 
       if (liveWireFromId) {
         const srcNode = nodeMap.get(liveWireFromId);
         if (srcNode) {
-          const hoveredTarget =
-            hover.nodeId && hover.nodeId !== liveWireFromId ? nodeMap.get(hover.nodeId) : undefined;
-          const wireColor = hoveredTarget ? COLOR_GREEN : COLOR_CYAN;
+          const isTouchArmedIdle =
+            lastPointerTypeRef.current === 'touch' &&
+            !drag.active &&
+            activePointersRef.current.size === 0;
 
-          let previewPoly: BeltPolyline;
-          if (hoveredTarget) {
-            previewPoly = buildOrthogonalBeltRoute(
+          if (isTouchArmedIdle) {
+            // Touch 2-tap armed state: pulsing cyan source halo + dashed cyan target rings
+            const srcCenter = gridToScreen(
               srcNode.gridX,
               srcNode.gridY,
-              hoveredTarget.gridX,
-              hoveredTarget.gridY,
-              cam,
-              occupiedTiles,
-              rows,
-              cols,
               0,
-              1,
-              0,
+              cam.originX,
+              cam.originY,
+              cam.zoom,
             );
-          } else {
-            const srcCenter = gridToScreen(srcNode.gridX, srcNode.gridY, 0, cam.originX, cam.originY, cam.zoom);
-            const dstX = hover.mouseX;
-            const dstY = hover.mouseY;
-            const midX = (srcCenter.x + dstX) * 0.5;
-            const pts =
-              Math.abs(dstY - srcCenter.y) < 12 * cam.zoom
-                ? [srcCenter, { x: dstX, y: dstY }]
-                : bevelPolylineCorners(
-                    [srcCenter, { x: midX, y: srcCenter.y }, { x: midX, y: dstY }, { x: dstX, y: dstY }],
-                    8 * cam.zoom,
-                  );
-            previewPoly = createPolyline(pts);
-          }
+            const pulse = 0.5 + 0.5 * Math.sin(wallTime * 5.2);
+            const outerPad = (9 + pulse * 4) * cam.zoom;
+            const innerPad = 5 * cam.zoom;
 
-          ctx.save();
-          ctx.lineJoin = 'round';
-          ctx.lineCap = 'round';
-          ctx.setLineDash([8 * cam.zoom, 5 * cam.zoom]);
-          ctx.lineDashOffset = -wallTime * 34 * cam.zoom;
-          strokePolylinePath(ctx, previewPoly.points);
-          ctx.strokeStyle = wireColor;
-          ctx.globalAlpha = 0.22;
-          ctx.lineWidth = Math.max(6.5, 9 * cam.zoom);
-          ctx.stroke();
+            ctx.save();
+            // Outer pulsing cyan aura frame (zero shadowBlur)
+            drawRoundedRectPath(
+              ctx,
+              srcCenter.x - NODE_HALF_W * cam.zoom - outerPad,
+              srcCenter.y - NODE_HALF_H * cam.zoom - outerPad,
+              NODE_W * cam.zoom + outerPad * 2,
+              NODE_H * cam.zoom + outerPad * 2,
+              5 * cam.zoom,
+            );
+            ctx.strokeStyle = hexWithAlpha(COLOR_CYAN, 0.28 + pulse * 0.3);
+            ctx.lineWidth = Math.max(2, 3.2 * cam.zoom);
+            ctx.stroke();
 
-          ctx.globalAlpha = 0.94;
-          ctx.strokeStyle = wireColor;
-          ctx.lineWidth = Math.max(2.2, 2.8 * cam.zoom);
-          ctx.stroke();
-
-          ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = COLOR_CARBON_INK;
-          ctx.lineWidth = Math.max(0.9, 1.1 * cam.zoom);
-          ctx.stroke();
-          ctx.restore();
-
-          const endS = samplePolylineAtDist(previewPoly, previewPoly.totalLen);
-          drawSolidArrowhead(
-            ctx,
-            endS.x,
-            endS.y,
-            endS.angle,
-            Math.max(6.5, 8.5 * cam.zoom),
-            wireColor,
-            COLOR_OUTLINE,
-          );
-
-          if (hoveredTarget) {
-            const tc = gridToScreen(hoveredTarget.gridX, hoveredTarget.gridY, 0, cam.originX, cam.originY, cam.zoom);
+            // Crisp cyan source corner brackets
             drawTileCornerBrackets(
               ctx,
-              tc.x,
-              tc.y,
-              (NODE_HALF_W + 6) * cam.zoom,
-              (NODE_HALF_H + 6) * cam.zoom,
-              11 * cam.zoom,
-              COLOR_GREEN,
-              Math.max(1.8, 2.2 * cam.zoom),
+              srcCenter.x,
+              srcCenter.y,
+              NODE_HALF_W * cam.zoom + innerPad,
+              NODE_HALF_H * cam.zoom + innerPad,
+              10 * cam.zoom,
+              COLOR_CYAN,
+              Math.max(1.6, 2.0 * cam.zoom),
             );
+
+            // Subtle dashed cyan target rings on connectable nodes
+            ctx.setLineDash([5 * cam.zoom, 4 * cam.zoom]);
+            ctx.lineDashOffset = -wallTime * 18 * cam.zoom;
+            ctx.strokeStyle = hexWithAlpha(COLOR_CYAN, 0.45 + pulse * 0.22);
+            ctx.lineWidth = Math.max(1.25, 1.55 * cam.zoom);
+            const targetPad = 6 * cam.zoom;
+            for (let ni = 0; ni < curState.nodes.length; ni += 1) {
+              const candidate = curState.nodes[ni];
+              if (
+                candidate.id === srcNode.id ||
+                edgeKeySet.has(`${srcNode.id}->${candidate.id}`) ||
+                NODE_CATALOG[candidate.kind].isSource
+              ) {
+                continue;
+              }
+              const tc = gridToScreen(
+                candidate.gridX,
+                candidate.gridY,
+                0,
+                cam.originX,
+                cam.originY,
+                cam.zoom,
+              );
+              drawRoundedRectPath(
+                ctx,
+                tc.x - NODE_HALF_W * cam.zoom - targetPad,
+                tc.y - NODE_HALF_H * cam.zoom - targetPad,
+                NODE_W * cam.zoom + targetPad * 2,
+                NODE_H * cam.zoom + targetPad * 2,
+                4 * cam.zoom,
+              );
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            const hoveredTarget =
+              hover.nodeId && hover.nodeId !== liveWireFromId ? nodeMap.get(hover.nodeId) : undefined;
+            const wireColor = hoveredTarget ? COLOR_GREEN : COLOR_CYAN;
+
+            let previewPoly: BeltPolyline;
+            if (hoveredTarget) {
+              previewPoly = buildOrthogonalBeltRoute(
+                srcNode.gridX,
+                srcNode.gridY,
+                hoveredTarget.gridX,
+                hoveredTarget.gridY,
+                cam,
+                occupiedTiles,
+                rows,
+                cols,
+                0,
+                1,
+                0,
+              );
+            } else {
+              const srcCenter = gridToScreen(srcNode.gridX, srcNode.gridY, 0, cam.originX, cam.originY, cam.zoom);
+              const dstX = hover.mouseX;
+              const dstY = hover.mouseY;
+              const midX = (srcCenter.x + dstX) * 0.5;
+              const pts =
+                Math.abs(dstY - srcCenter.y) < 12 * cam.zoom
+                  ? [srcCenter, { x: dstX, y: dstY }]
+                  : bevelPolylineCorners(
+                      [srcCenter, { x: midX, y: srcCenter.y }, { x: midX, y: dstY }, { x: dstX, y: dstY }],
+                      8 * cam.zoom,
+                    );
+              previewPoly = createPolyline(pts);
+            }
+
+            ctx.save();
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.setLineDash([8 * cam.zoom, 5 * cam.zoom]);
+            ctx.lineDashOffset = -wallTime * 34 * cam.zoom;
+            strokePolylinePath(ctx, previewPoly.points);
+            ctx.strokeStyle = wireColor;
+            ctx.globalAlpha = 0.22;
+            ctx.lineWidth = Math.max(6.5, 9 * cam.zoom);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.94;
+            ctx.strokeStyle = wireColor;
+            ctx.lineWidth = Math.max(2.2, 2.8 * cam.zoom);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = COLOR_CARBON_INK;
+            ctx.lineWidth = Math.max(0.9, 1.1 * cam.zoom);
+            ctx.stroke();
+            ctx.restore();
+
+            const endS = samplePolylineAtDist(previewPoly, previewPoly.totalLen);
+            drawSolidArrowhead(
+              ctx,
+              endS.x,
+              endS.y,
+              endS.angle,
+              Math.max(6.5, 8.5 * cam.zoom),
+              wireColor,
+              COLOR_OUTLINE,
+            );
+
+            if (hoveredTarget) {
+              const tc = gridToScreen(hoveredTarget.gridX, hoveredTarget.gridY, 0, cam.originX, cam.originY, cam.zoom);
+              drawTileCornerBrackets(
+                ctx,
+                tc.x,
+                tc.y,
+                (NODE_HALF_W + 6) * cam.zoom,
+                (NODE_HALF_H + 6) * cam.zoom,
+                11 * cam.zoom,
+                COLOR_GREEN,
+                Math.max(1.8, 2.2 * cam.zoom),
+              );
+            }
           }
         }
       }
@@ -3722,6 +4280,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const hitIndex = nextNodeHits.length;
         nextNodeHits.push({
           nodeId: node.id,
+          cx: pos.x,
+          cy: pos.y,
           box: hitBox,
           wireHandle,
         });
@@ -3831,20 +4391,30 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             true,
           );
 
-          // Integrated short label inside preview chip
-          ctx.font = `700 ${Math.max(6.8, 9.5 * cam.zoom)}px "JetBrains Mono", monospace`;
-          ctx.fillStyle = COLOR_CARBON_INK;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(placeMeta.shortLabel, wellCx, py + ph - 11.5 * cam.zoom, pw - 16 * cam.zoom);
+          // Integrated short label inside preview chip (guarded at low zoom)
+          if (cam.zoom >= 0.32) {
+            ctx.font = `700 ${Math.max(6.8, 9.5 * cam.zoom)}px "JetBrains Mono", monospace`;
+            ctx.fillStyle = COLOR_CARBON_INK;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(placeMeta.shortLabel, wellCx, py + ph - 11.5 * cam.zoom, pw - 16 * cam.zoom);
+          }
 
-          // Compact coordinate pill below chip
+          // Compact coordinate pill below chip (clamped inside safe viewport bounds)
           ctx.globalAlpha = 1;
           ctx.font = '700 8.5px "JetBrains Mono", monospace';
           const lbl = `(${hover.tile.gx}, ${hover.tile.gy})`;
-          const lw = ctx.measureText(lbl).width + 10;
-          const ly = pt.y + NODE_HALF_H * cam.zoom + 10;
-          drawRoundedRectPath(ctx, pt.x - lw * 0.5, ly - 7, lw, 14, 2);
+          const pillW = ctx.measureText(lbl).width + 10;
+          const pillH = 14;
+          const clampedCoord = clampPlaquePos(
+            pt.x - pillW * 0.5,
+            pt.y + NODE_HALF_H * cam.zoom + 3,
+            pillW,
+            pillH,
+            width,
+            height,
+          );
+          drawRoundedRectPath(ctx, clampedCoord.x, clampedCoord.y, pillW, pillH, 2);
           ctx.fillStyle = COLOR_PLAQUE_BG;
           ctx.fill();
           ctx.strokeStyle = COLOR_VOLT;
@@ -3853,7 +4423,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.fillStyle = COLOR_VOLT;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(lbl, pt.x, ly + 0.5);
+          ctx.fillText(lbl, clampedCoord.x + pillW * 0.5, clampedCoord.y + pillH * 0.5 + 0.5);
         } else {
           const xArm = Math.min(pw, ph) * 0.24;
           ctx.strokeStyle = COLOR_RED;
@@ -3934,8 +4504,16 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const textW = ctx.measureText(tagText).width;
         const pw = textW + 10;
         const ph = 14;
+        const clampedTag = clampPlaquePos(
+          center.x - pw * 0.5,
+          tagY - ph * 0.5,
+          pw,
+          ph,
+          width,
+          height,
+        );
 
-        drawRoundedRectPath(ctx, center.x - pw * 0.5, tagY - ph * 0.5, pw, ph, 2);
+        drawRoundedRectPath(ctx, clampedTag.x, clampedTag.y, pw, ph, 2);
         ctx.fillStyle = COLOR_PLAQUE_BG;
         ctx.fill();
         ctx.strokeStyle = burstColor;
@@ -3945,7 +4523,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         ctx.fillStyle = burstColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(tagText, center.x, tagY + 0.5);
+        ctx.fillText(tagText, clampedTag.x + pw * 0.5, clampedTag.y + ph * 0.5 + 0.5);
         ctx.restore();
       });
 
@@ -4040,10 +4618,20 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
         ctx.font = '600 9.5px "JetBrains Mono", monospace';
         const tw = ctx.measureText(fullText).width;
-        const pw = tw + 18;
+        const maxPlaqueW = Math.max(80, width - 16);
+        const pw = Math.min(tw + 18, maxPlaqueW);
         const ph = 18;
-        const px = cx - pw * 0.5;
-        const py = plaqueY - ph * 0.5;
+        const clampedPlaque = clampPlaquePos(
+          cx - pw * 0.5,
+          plaqueY - ph * 0.5,
+          pw,
+          ph,
+          width,
+          height,
+        );
+        const px = clampedPlaque.x;
+        const py = clampedPlaque.y;
+        const clampedPlaqueCenterY = py + ph * 0.5;
 
         // Grounded shadow behind hovered/selected tooltip
         drawRoundedRectPath(ctx, px, py + 2.5, pw, ph, 2.5);
@@ -4063,13 +4651,17 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         ctx.fillStyle = COLOR_CARBON_INK;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(fullText, px + 10.5, plaqueY + 0.5);
+        ctx.fillText(fullText, px + 10.5, clampedPlaqueCenterY + 0.5, Math.max(20, pw - 15));
 
         if (curTool.mode === 'delete' && isHovered && node.locked) {
           ctx.font = '700 8.5px "JetBrains Mono", monospace';
           ctx.fillStyle = COLOR_YELLOW;
           ctx.textAlign = 'center';
-          ctx.fillText('LOCKED SOURCE', cx, plaqueY + 15);
+          ctx.fillText(
+            'LOCKED SOURCE',
+            px + pw * 0.5,
+            Math.min(height - 74, py + ph + 9),
+          );
         }
       }
 
@@ -4091,11 +4683,25 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   }, [applyZoomAround]);
 
   const handleResetView = useCallback(() => {
+    userModifiedCameraRef.current = false;
     fitCameraToMission(false);
   }, [fitCameraToMission]);
 
+  const handleCancelActiveTool = useCallback(() => {
+    if (dragRef.current.active && dragRef.current.mode === 'wire') {
+      dragRef.current.active = false;
+      dragRef.current.moved = false;
+      dragRef.current.wireFromId = null;
+      dragRef.current.wireOrigin = null;
+      dragRef.current.pointerId = -1;
+    }
+    localConnectFromRef.current = null;
+    setConnectPromptFromId(null);
+    propsRef.current.onCancelTool();
+  }, []);
+
   const activeConnectName = (() => {
-    if (tool.mode !== 'connect' || !connectPromptFromId) {
+    if (!connectPromptFromId) {
       return null;
     }
     const src = state.nodes.find((n) => n.id === connectPromptFromId);
@@ -4111,13 +4717,14 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden select-none bg-[#090A0D]"
+      className="@container relative h-full w-full overflow-hidden select-none bg-[#090A0D]"
     >
       <canvas
         ref={canvasRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         onPointerLeave={handlePointerLeave}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
@@ -4125,8 +4732,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         style={{ cursor: cursorStyle }}
       />
 
-      {/* Top-Center Contextual Status Pill (Solid Marathon #111318, #D8FF00 accent when paused/placing) */}
-      <div className="pointer-events-none absolute top-3 left-1/2 z-20 flex max-w-[min(360px,calc(100%-34rem))] -translate-x-1/2 items-center gap-1.5">
+      {/* Top-Center Contextual Status Pill (Solid Marathon #111318, container-query adaptive) */}
+      <div className="pointer-events-none absolute top-[52px] left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1.5 @[860px]:top-3 @[860px]:max-w-[min(420px,calc(100%-24rem))]">
         {!state.running && (
           <div className="flex shrink-0 items-center gap-1.5 rounded-[2px] border border-[#D8FF00] bg-[#111318] px-2.5 py-1">
             <Pause className="h-3 w-3 shrink-0 text-[#D8FF00]" />
@@ -4137,48 +4744,75 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         )}
 
         {tool.mode === 'place' && placeMeta && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#D8FF00] bg-[#111318] px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#D8FF00] bg-[#111318] py-0.5 pr-1 pl-2.5">
             <Layers className="h-3 w-3 shrink-0 text-[#D8FF00]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
-              Place <strong className="text-[#D8FF00]">{placeMeta.shortLabel}</strong> · Click tile · Esc cancels
+              Place <strong className="text-[#D8FF00]">{placeMeta.shortLabel}</strong> · Tap tile
             </span>
+            <button
+              type="button"
+              onClick={handleCancelActiveTool}
+              aria-label="Cancel placement"
+              title="Cancel"
+              className="pointer-events-auto ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#171A22] text-[#9DA5B4] transition hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 
-        {tool.mode === 'connect' && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2.5 py-1">
+        {(tool.mode === 'connect' || (tool.mode === 'select' && Boolean(activeConnectName))) && (
+          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] py-0.5 pr-1 pl-2.5">
             <Unplug className="h-3 w-3 shrink-0 text-[#00E5FF]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
               {activeConnectName
-                ? `${activeConnectName} → Click target node`
-                : 'Wire · Click source, then target'}
+                ? `${activeConnectName} → Tap target`
+                : 'Wire · Tap or drag source → target'}
             </span>
+            <button
+              type="button"
+              onClick={handleCancelActiveTool}
+              aria-label="Cancel wiring"
+              title="Cancel"
+              className="pointer-events-auto ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#171A22] text-[#9DA5B4] transition hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
 
         {tool.mode === 'delete' && (
-          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#FF2E4C] bg-[#111318] px-2.5 py-1">
+          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#FF2E4C] bg-[#111318] py-0.5 pr-1 pl-2.5">
             <Trash2 className="h-3 w-3 shrink-0 text-[#FF2E4C]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
-              Delete · Click node or belt · Esc
+              Delete · Tap node or belt
             </span>
+            <button
+              type="button"
+              onClick={handleCancelActiveTool}
+              aria-label="Cancel delete mode"
+              title="Cancel"
+              className="pointer-events-auto ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#171A22] text-[#9DA5B4] transition hover:border-[#FF2E4C] hover:text-[#FF2E4C] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           </div>
         )}
       </div>
 
-      {/* Quiet Marathon Corner Zoom / Fit Controls (top-right, always clear of BuildDock & NodeInspector) */}
-      <div className="pointer-events-auto absolute top-3 right-3 z-20 flex h-8 items-center rounded-[2px] border border-[#282D3A] bg-[#111318] px-0.5">
+      {/* Quiet Marathon Corner Zoom / Fit Controls (top-right, clear of TrafficLegend & NodeInspector) */}
+      <div className="pointer-events-auto absolute top-2.5 right-3 z-20 flex h-9 items-center rounded-[2px] border border-[#282D3A] bg-[#111318] px-0.5 2xl:h-10">
         <button
           type="button"
           onClick={handleZoomOut}
           aria-label="Zoom out"
           title="Zoom out"
-          className="flex h-7 w-7 items-center justify-center rounded-[2px] text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-[2px] text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer 2xl:h-9 2xl:w-9"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
 
-        <span className="min-w-[38px] text-center font-mono-tech text-[10px] font-semibold text-[#F0F1EC] tabular-nums">
+        <span className="hidden min-w-[38px] text-center font-mono-tech text-[10px] font-semibold text-[#F0F1EC] tabular-nums @[420px]:inline-block">
           {zoomPercent}%
         </span>
 
@@ -4187,7 +4821,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           onClick={handleZoomIn}
           aria-label="Zoom in"
           title="Zoom in"
-          className="flex h-7 w-7 items-center justify-center rounded-[2px] text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer"
+          className="flex h-8 w-8 items-center justify-center rounded-[2px] text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer 2xl:h-9 2xl:w-9"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
@@ -4199,10 +4833,10 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           onClick={handleResetView}
           aria-label="Reset camera view"
           title="Fit factory floor to viewport"
-          className="flex h-7 items-center gap-1 rounded-[2px] px-2 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer"
+          className="flex h-8 min-w-8 items-center justify-center gap-1 rounded-[2px] font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer @[460px]:px-2 2xl:h-9 2xl:min-w-9"
         >
-          <Maximize2 className="h-3 w-3" />
-          <span>Fit</span>
+          <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden @[460px]:inline">Fit</span>
         </button>
       </div>
     </div>

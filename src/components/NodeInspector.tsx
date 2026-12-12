@@ -496,7 +496,7 @@ export function NodeInspector({
   return (
     <aside
       aria-label={`Inspecting ${meta.serviceName}`}
-      className="pointer-events-auto absolute top-[52px] right-3 z-30 flex w-[320px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-7.75rem)] flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[68dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-[#3D4457] bg-[#111318] shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(56dvh,430px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:right-3 md:z-30 md:w-[320px] xl:w-[344px] 2xl:w-[368px] md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))] md:shadow-[0_14px_34px_rgba(0,0,0,0.72)]"
     >
       {/* Top 2px painted accent bar */}
       <div
@@ -505,7 +505,7 @@ export function NodeInspector({
       />
 
       {/* SPACIOUS 2-ROW SWISS HEADER */}
-      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 py-3.5">
+      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-3.5 sm:px-4 py-2.5 sm:py-3.5">
         {/* Row 1: Service Title + Close Button */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -522,9 +522,9 @@ export function NodeInspector({
             type="button"
             onClick={onClose}
             aria-label="Close Node Inspector"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
           </button>
         </div>
 
@@ -587,7 +587,7 @@ export function NodeInspector({
       <div
         role="tablist"
         aria-label="Node Inspector Tabs"
-        className="flex shrink-0 items-center gap-5 border-b border-[#282D3A] bg-[#111318] px-4"
+        className="flex shrink-0 items-center gap-3 sm:gap-5 border-b border-[#282D3A] bg-[#111318] px-3 sm:px-4"
       >
         {tabs.map((tab) => {
           const isActive = effectiveTab === tab.id;
@@ -603,7 +603,7 @@ export function NodeInspector({
                   scrollBodyRef.current.scrollTo({ top: 0 });
                 }
               }}
-              className={`relative flex items-center gap-1.5 py-2.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+              className={`relative flex min-h-[42px] lg:min-h-[36px] items-center gap-1.5 px-1.5 py-2.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
                 isActive
                   ? 'text-[#F4F6F9]'
                   : 'text-[#5E6678] hover:text-[#B4BCCB]'
@@ -625,11 +625,11 @@ export function NodeInspector({
       <div
         ref={scrollBodyRef}
         role="tabpanel"
-        className="min-h-0 flex-1 overflow-y-auto scroll-smooth"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"
       >
         {/* TAB 1: MODES (Instant stacked Swiss option cards) */}
         {effectiveTab === 'modes' && hasModes && (
-          <div className="p-4 space-y-3">
+          <div className="p-3 sm:p-4 space-y-3">
             {hasVariants && (
               <>
                 <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
@@ -639,7 +639,7 @@ export function NodeInspector({
                 <div
                   role="radiogroup"
                   aria-label={guide.variantGroupLabel ?? 'Architecture Mode'}
-                  className="space-y-3"
+                  className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2.5"
                 >
                   {variants.map((variant) => {
                     const isSelected = variant.value === activeVariant?.value;
@@ -650,7 +650,7 @@ export function NodeInspector({
                     return (
                       <div
                         key={variant.value}
-                        className={`rounded-[2px] border transition-colors ${
+                        className={`min-w-0 rounded-[2px] border transition-colors ${
                           isSelected
                             ? 'border-[#D8FF00] bg-[#191D12]'
                             : 'border-[#282D3A] bg-[#181B22] hover:border-[#3D4457]'
@@ -717,7 +717,7 @@ export function NodeInspector({
                             type="button"
                             aria-expanded={isExpanded}
                             onClick={() => handleToggleTradeoffs(variant.value)}
-                            className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-medium text-[#7C8599] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                            className="inline-flex items-center gap-1 py-2 -my-1 lg:py-0.5 lg:my-0 font-mono-tech text-[10px] font-medium text-[#7C8599] transition-colors hover:text-[#F4F6F9] cursor-pointer"
                           >
                             <span>Pros &amp; Trade-offs</span>
                             <ChevronRight
@@ -804,7 +804,7 @@ export function NodeInspector({
                     onClick={() =>
                       onUpdateConfig(node.id, { replicationMode: 'async' })
                     }
-                    className={`rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       replicationMode === 'async'
                         ? 'bg-[#D8FF00] text-[#090A0D]'
                         : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
@@ -818,7 +818,7 @@ export function NodeInspector({
                     onClick={() =>
                       onUpdateConfig(node.id, { replicationMode: 'sync' })
                     }
-                    className={`rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       replicationMode === 'sync'
                         ? 'bg-[#D8FF00] text-[#090A0D]'
                         : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
@@ -840,7 +840,7 @@ export function NodeInspector({
 
         {/* TAB 2: OVERVIEW (Clean solid meters + flat hairline stat row) */}
         {effectiveTab === 'overview' && (
-          <div className="p-4 space-y-4">
+          <div className="p-3 sm:p-4 space-y-4">
             {/* Solid Thin Telemetry Meters */}
             <section aria-label="Live Node Telemetry" className="space-y-3.5">
               {/* Load */}
@@ -999,7 +999,7 @@ export function NodeInspector({
 
         {/* TAB 3: GUIDE (Clean hairline-separated encyclopedia) */}
         {effectiveTab === 'guide' && (
-          <div className="p-4 space-y-3.5">
+          <div className="p-3 sm:p-4 space-y-3.5">
             {/* What is this? */}
             <section>
               <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
@@ -1098,12 +1098,12 @@ export function NodeInspector({
       </div>
 
       {/* PINNED MINIMAL ACTION FOOTER */}
-      <footer className="shrink-0 space-y-2 border-t border-[#282D3A] bg-[#0D0F14] px-4 py-3">
+      <footer className="shrink-0 space-y-2 border-t border-[#282D3A] bg-[#0D0F14] px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3">
         {(needsRepair || isRepairing) && (
           <button
             type="button"
             onClick={() => onRepairNode(node.id)}
-            className={`flex w-full items-center justify-center gap-2 rounded-[2px] px-3 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] text-[#090A0D] transition-colors cursor-pointer ${
+            className={`flex min-h-[40px] lg:min-h-[36px] w-full items-center justify-center gap-2 rounded-[2px] px-3 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] text-[#090A0D] transition-colors cursor-pointer ${
               isRepairing
                 ? 'bg-[#D8FF00] hover:bg-[#E4FF4D]'
                 : 'bg-[#22E584] hover:bg-[#42EC98]'
@@ -1125,7 +1125,7 @@ export function NodeInspector({
             onClick={() => {
               if (nextTier !== null) onUpgradeNode(node.id);
             }}
-            className={`flex w-full items-center justify-between gap-2 rounded-[2px] border px-3 py-2 text-left transition-colors ${
+            className={`flex min-h-[40px] lg:min-h-[36px] w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[2px] border px-3 py-2 text-left transition-colors ${
               nextTier !== null
                 ? 'border-[#282D3A] bg-[#181B22] text-[#F4F6F9] hover:border-[#D8FF00] hover:bg-[#191D12] cursor-pointer'
                 : 'border-[#282D3A] bg-[#111318] text-[#5E6678] cursor-not-allowed'
@@ -1161,7 +1161,7 @@ export function NodeInspector({
             type="button"
             onClick={() => onStartConnect(node.id)}
             title="Wire outgoing conduit from this node"
-            className="flex items-center justify-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#F4F6F9] transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
+            className="flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#F4F6F9] transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
           >
             <Cable className="h-3.5 w-3.5 text-[#00E5FF]" />
             Wire
@@ -1176,7 +1176,7 @@ export function NodeInspector({
                 ? 'Locked mission node cannot be deleted'
                 : 'Remove node and connected conduits'
             }
-            className={`flex items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider transition-colors ${
+            className={`flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider transition-colors ${
               node.locked
                 ? 'border-[#282D3A] bg-[#111318] text-[#5E6678] cursor-not-allowed'
                 : 'border-[#282D3A] bg-[#181B22] text-[#FF2E4C] hover:border-[#FF2E4C] hover:bg-[#1E1317] cursor-pointer'

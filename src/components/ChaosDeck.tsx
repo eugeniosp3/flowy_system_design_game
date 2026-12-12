@@ -323,13 +323,13 @@ export function ChaosDeck({
   return (
     <aside
       aria-label="GameDay Chaos and Traffic Deck"
-      className="pointer-events-auto absolute bottom-16 right-3 z-30 flex w-[360px] max-w-[calc(100%-1.5rem)] max-h-[calc(100%-5.5rem)] flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[72dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-[#3D4457] bg-[#111318] shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(60dvh,450px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-3 md:z-30 md:w-[356px] xl:w-[376px] 2xl:w-[404px] md:max-h-[calc(100%-8.5rem-env(safe-area-inset-bottom,0px))] md:shadow-[0_14px_34px_rgba(0,0,0,0.72)]"
     >
       {/* Top 2px Marathon crimson accent bar */}
       <div className="h-[2px] w-full shrink-0 bg-[#FF2E4C]" />
 
       {/* Header */}
-      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 py-3.5">
+      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-3 sm:px-4 py-2.5 sm:py-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Flame className="h-4 w-4 shrink-0 text-[#FF2E4C]" />
@@ -348,13 +348,13 @@ export function ChaosDeck({
             type="button"
             onClick={onClose}
             aria-label="Close Chaos Deck"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
           </button>
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-2 font-mono-tech text-[10px] leading-none">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] leading-none">
           <span className="uppercase tracking-[0.14em] text-[#5E6678]">
             Fault Injection // Traffic Mix
           </span>
@@ -366,7 +366,7 @@ export function ChaosDeck({
       </header>
 
       {/* Scrollable Body */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-4 overscroll-contain">
         {/* SECTION A: FAULT INJECTION */}
         <section aria-labelledby="chaos-injector-heading" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -391,7 +391,7 @@ export function ChaosDeck({
           )}
 
           {/* Calm Marathon Fault Buttons */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 gap-2">
             {CHAOS_CARDS.map((card) => {
               const Icon = card.icon;
               const isActive = activeTypes.has(card.type);
@@ -401,7 +401,7 @@ export function ChaosDeck({
                   key={card.type}
                   type="button"
                   onClick={() => onTriggerChaos(card.type)}
-                  className={`group flex flex-col items-start rounded-[2px] border p-3 text-left transition-colors cursor-pointer ${
+                  className={`group flex flex-col items-start rounded-[2px] border p-2.5 sm:p-3 text-left transition-colors cursor-pointer ${
                     card.fullWidth ? 'col-span-2' : ''
                   } ${
                     isActive
@@ -504,7 +504,7 @@ export function ChaosDeck({
 
           {/* Sandbox quick storm presets */}
           {isSandbox && (
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {SANDBOX_PRESETS.map((preset) => {
                 const isPresetActive = mixesMatch(activeMix, preset.mix);
                 return (
@@ -512,7 +512,7 @@ export function ChaosDeck({
                     key={preset.id}
                     type="button"
                     onClick={() => onUpdateSandboxTraffic({ ...preset.mix })}
-                    className={`rounded-[2px] border px-2 py-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] border px-2 py-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       isPresetActive
                         ? 'border-[#D8FF00] bg-[#D8FF00] text-[#090A0D]'
                         : 'border-[#282D3A] bg-[#181B22] text-[#B4BCCB] hover:border-[#D8FF00] hover:text-[#F4F6F9]'
@@ -527,7 +527,7 @@ export function ChaosDeck({
 
           {/* Traffic Channels */}
           {isSandbox ? (
-            <div className="space-y-2">
+            <div className="space-y-2 sm:grid sm:grid-cols-2 sm:gap-2.5 sm:space-y-0 md:block md:space-y-2">
               {TRAFFIC_CHANNELS.map((ch) => {
                 const Icon = ch.icon;
                 const value = Math.max(0, activeMix[ch.key]);
@@ -540,7 +540,7 @@ export function ChaosDeck({
                 return (
                   <div
                     key={ch.key}
-                    className="rounded-[2px] border border-[#282D3A] bg-[#181B22] px-3 py-2"
+                    className="min-w-0 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
@@ -563,24 +563,26 @@ export function ChaosDeck({
                       </div>
                     </div>
 
-                    <div className="mt-2 flex items-center gap-2.5">
-                      <input
-                        type="range"
-                        aria-label={`${ch.label} QPS`}
-                        min={0}
-                        max={ch.maxQps}
-                        step={ch.step}
-                        value={value}
-                        onChange={(e) =>
-                          handleSliderChange(ch.key, Number(e.target.value))
-                        }
-                        className="h-1.5 w-full cursor-pointer appearance-none rounded-[2px] bg-[#0D0F14] focus:outline-none focus:ring-1 focus:ring-[#D8FF00]"
-                        style={{
-                          accentColor: ch.colorHex,
-                          background: `linear-gradient(to right, ${ch.colorHex} ${sliderPct}%, #0D0F14 ${sliderPct}%)`,
-                        }}
-                      />
-                      <span className="w-8 text-right font-mono-tech text-[10px] text-[#7C8599] tabular-nums">
+                    <div className="mt-1 flex items-center gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-center py-2 touch-pan-x">
+                        <input
+                          type="range"
+                          aria-label={`${ch.label} QPS`}
+                          min={0}
+                          max={ch.maxQps}
+                          step={ch.step}
+                          value={value}
+                          onChange={(e) =>
+                            handleSliderChange(ch.key, Number(e.target.value))
+                          }
+                          className="marathon-range h-1.5 w-full cursor-pointer appearance-none rounded-[2px] bg-[#0D0F14] focus:outline-none focus:ring-1 focus:ring-[#D8FF00]"
+                          style={{
+                            accentColor: ch.colorHex,
+                            background: `linear-gradient(to right, ${ch.colorHex} ${sliderPct}%, #0D0F14 ${sliderPct}%)`,
+                          }}
+                        />
+                      </div>
+                      <span className="w-8 shrink-0 text-right font-mono-tech text-[10px] text-[#7C8599] tabular-nums">
                         {sharePct}%
                       </span>
                     </div>

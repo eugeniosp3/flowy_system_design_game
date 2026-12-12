@@ -226,17 +226,65 @@ export function App() {
   const missionRef = useRef<MissionDefinition>(currentMission);
   missionRef.current = currentMission;
 
+  // Responsive viewport breakpoints (Galaxy Z Fold cover/unfolded, iPad Mini, iPad Ultra)
+  const [isDesktopDock, setIsDesktopDock] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true
+  );
+  const [canDualRightPanels, setCanDualRightPanels] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 1280px)').matches
+      : true
+  );
+
   // UI & editor state
   const [tool, setTool] = useState<EditorTool>({ mode: 'select' });
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showGhostBlueprint, setShowGhostBlueprint] = useState<boolean>(false);
-  const [railCollapsed, setRailCollapsed] = useState<boolean>(false);
+  const [railCollapsed, setRailCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? !window.matchMedia('(min-width: 1024px)').matches
+      : false
+  );
   const [showTriangleOverlay, setShowTriangleOverlay] = useState<boolean>(false);
   const [chaosOpen, setChaosOpen] = useState<boolean>(false);
   const [campaignOpen, setCampaignOpen] = useState<boolean>(false);
   const [debriefOpen, setDebriefOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [capAlert, setCapAlert] = useState<CapAlertState | null>(null);
+
+  // Sync breakpoints across live fold/unfold transitions and iPad orientation changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const lgQuery = window.matchMedia('(min-width: 1024px)');
+    const xlQuery = window.matchMedia('(min-width: 1280px)');
+
+    const syncBreakpoints = () => {
+      const nextDesktop = lgQuery.matches;
+      const nextDual = xlQuery.matches;
+      setIsDesktopDock((prev) => {
+        if (prev && !nextDesktop) {
+          // Dropping from docked tablet/desktop into narrow/unfolded overlay tier: collapse drawer cleanly
+          setRailCollapsed(true);
+        }
+        return nextDesktop;
+      });
+      setCanDualRightPanels((prev) => {
+        if (prev && !nextDual) {
+          setShowTriangleOverlay(false);
+        }
+        return nextDual;
+      });
+    };
+
+    lgQuery.addEventListener('change', syncBreakpoints);
+    xlQuery.addEventListener('change', syncBreakpoints);
+    return () => {
+      lgQuery.removeEventListener('change', syncBreakpoints);
+      xlQuery.removeEventListener('change', syncBreakpoints);
+    };
+  }, []);
 
   // Undo topology history stack (last 25 edits)
   const historyRef = useRef<TopologySnapshot[]>([]);
@@ -633,18 +681,26 @@ export function App() {
 
       // Instant Learn-On-Drop: open Node Inspector immediately for components with
       // configurable variants (e.g. L4 Network vs L7 Application LB) on L2+.
-      // Suppress auto-open on Lesson 01 so first-time learners finish Place -> Wire smoothly.
+      // Suppress auto-open on Lesson 01 and for non-LB nodes on narrow phone cover screens (< 640px).
       const guide = COMPONENT_GUIDES[kind];
       const hasConfigurableVariants = Boolean(guide.variants?.length);
       const isFirstOfKind = cap.currentCount === 0;
+      const isNarrowViewport =
+        typeof window !== 'undefined' && window.innerWidth < 640;
       if (
         activeMission.order >= 2 &&
-        (kind === 'load_balancer'
-          ? isFirstOfKind
-          : hasConfigurableVariants && isFirstOfKind)
+        isFirstOfKind &&
+        (kind === 'load_balancer' ||
+          (hasConfigurableVariants && !isNarrowViewport))
       ) {
         setSelectedNodeId(created.id);
         setChaosOpen(false);
+        if (!canDualRightPanels) {
+          setShowTriangleOverlay(false);
+        }
+        if (!isDesktopDock) {
+          setRailCollapsed(true);
+        }
       }
 
       // Gentle Lesson 01 onboarding prompt right when both core buildings are placed
@@ -665,8 +721,10 @@ export function App() {
       // Deliberately keep `place` tool active smoothly so multi-drop remains effortless
     },
     [
+      canDualRightPanels,
       commitSimState,
       dismissCapAlert,
+      isDesktopDock,
       pushUndoSnapshot,
       showToast,
       triggerCapAlert,
@@ -1027,18 +1085,39 @@ export function App() {
     (nodeId: string) => {
       setSelectedNodeId(null);
       setTool({ mode: 'connect', fromNodeId: nodeId });
-      showToast('Click any target node on the grid to wire conduit', 'info');
+      showToast('Tap or click any target node on the grid to wire conduit', 'info');
     },
     [showToast]
   );
 
-  // Coordinated right-side overlay handlers so NodeInspector, ChaosDeck & TriangleRadar never stack
-  const handleSelectNode = useCallback((nodeId: string | null) => {
-    setSelectedNodeId(nodeId);
-    if (nodeId !== null) {
-      setChaosOpen(false);
-    }
-  }, []);
+  // Coordinated overlay handlers so panels never collide across Fold, iPad Mini, and iPad Ultra
+  const handleToggleLessonRail = useCallback(() => {
+    setRailCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      if (!nextCollapsed && !isDesktopDock) {
+        setSelectedNodeId(null);
+        setChaosOpen(false);
+        setShowTriangleOverlay(false);
+      }
+      return nextCollapsed;
+    });
+  }, [isDesktopDock]);
+
+  const handleSelectNode = useCallback(
+    (nodeId: string | null) => {
+      setSelectedNodeId(nodeId);
+      if (nodeId !== null) {
+        setChaosOpen(false);
+        if (!canDualRightPanels) {
+          setShowTriangleOverlay(false);
+        }
+        if (!isDesktopDock) {
+          setRailCollapsed(true);
+        }
+      }
+    },
+    [canDualRightPanels, isDesktopDock]
+  );
 
   const handleToggleChaos = useCallback(() => {
     setChaosOpen((prev) => {
@@ -1046,20 +1125,29 @@ export function App() {
       if (next) {
         setSelectedNodeId(null);
         setShowTriangleOverlay(false);
+        if (!isDesktopDock) {
+          setRailCollapsed(true);
+        }
       }
       return next;
     });
-  }, []);
+  }, [isDesktopDock]);
 
   const handleToggleTriangleOverlay = useCallback(() => {
     setShowTriangleOverlay((prev) => {
       const next = !prev;
       if (next) {
         setChaosOpen(false);
+        if (!canDualRightPanels) {
+          setSelectedNodeId(null);
+        }
+        if (!isDesktopDock) {
+          setRailCollapsed(true);
+        }
       }
       return next;
     });
-  }, []);
+  }, [canDualRightPanels, isDesktopDock]);
 
   // Global keyboard shortcuts (Space, V, W, X/Delete/Backspace, Escape, Ctrl/Cmd+Z, G)
   useEffect(() => {
@@ -1097,6 +1185,10 @@ export function App() {
         }
         if (showTriangleOverlay) {
           setShowTriangleOverlay(false);
+          return;
+        }
+        if (!isDesktopDock && !railCollapsed) {
+          setRailCollapsed(true);
           return;
         }
         return;
@@ -1202,6 +1294,8 @@ export function App() {
     handleUndo,
     hasNextMission,
     hasPrevMission,
+    isDesktopDock,
+    railCollapsed,
     selectedNodeId,
     showToast,
     showTriangleOverlay,
@@ -1221,18 +1315,28 @@ export function App() {
       ? simState.sandboxTraffic
       : currentMission.traffic;
 
-  // Active sequential guided step (drives BuildDock highlighting across all 15 lessons)
+  // Guided steps summary & active sequential step (drives BuildDock + TelemetryBar Tasks badge)
+  const guidedSteps = useMemo(
+    () =>
+      getMissionGuidedSteps(
+        currentMission,
+        simState,
+        simState.cloudProvider
+      ),
+    [currentMission, simState]
+  );
+
+  const completedStepsCount = useMemo(
+    () => guidedSteps.filter((step) => step.passed).length,
+    [guidedSteps]
+  );
+
   const activeGuidedStep = useMemo(() => {
     if (simState.missionComplete) {
       return null;
     }
-    const steps = getMissionGuidedSteps(
-      currentMission,
-      simState,
-      simState.cloudProvider
-    );
-    return steps.find((step) => !step.passed) ?? null;
-  }, [currentMission, simState]);
+    return guidedSteps.find((step) => !step.passed) ?? null;
+  }, [guidedSteps, simState.missionComplete]);
 
   const showChaosInDock = useMemo(() => {
     return (
@@ -1272,7 +1376,7 @@ export function App() {
   })();
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#090A0D] text-[#F4F6F9]">
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#090A0D] text-[#F4F6F9]">
       {/* Top Telemetry Bar */}
       <TelemetryBar
         mission={currentMission}
@@ -1281,6 +1385,10 @@ export function App() {
         showTriangleOverlay={showTriangleOverlay}
         isSyllabusOpen={campaignOpen}
         isCleared={isCurrentMissionCleared}
+        isLessonRailOpen={!railCollapsed}
+        completedStepsCount={completedStepsCount}
+        totalStepsCount={guidedSteps.length}
+        onToggleLessonRail={handleToggleLessonRail}
         onToggleTriangleOverlay={handleToggleTriangleOverlay}
         onChangeCloud={handleChangeCloud}
         onToggleRunning={handleToggleRunning}
@@ -1303,7 +1411,8 @@ export function App() {
           completedMissionIds={completedMissionIds}
           showGhostBlueprint={showGhostBlueprint}
           collapsed={railCollapsed}
-          onToggleCollapse={() => setRailCollapsed((prev) => !prev)}
+          isOverlayMode={!isDesktopDock}
+          onToggleCollapse={handleToggleLessonRail}
           onToggleGhostBlueprint={handleToggleGhostBlueprint}
           onApplyBlueprint={handleApplyBlueprint}
           onResetMission={handleResetMission}
@@ -1346,14 +1455,14 @@ export function App() {
 
           {/* Marathon Engineering Cap Guardrail Banner (top-center, 100% opaque) */}
           {capAlert && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-40 w-[min(496px,calc(100%-2rem))] -translate-x-1/2">
+            <div className="pointer-events-none absolute top-2 sm:top-3 left-1/2 z-40 w-[min(496px,calc(100%-1rem))] sm:w-[min(496px,calc(100%-2rem))] -translate-x-1/2">
               <div
                 role="alert"
                 aria-live="assertive"
-                className="pointer-events-auto relative overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.8)]"
+                className="pointer-events-auto relative max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.8)]"
               >
                 <div className="h-[2px] w-full bg-[#FF2E4C]" aria-hidden="true" />
-                <div className="p-3.5 space-y-2.5">
+                <div className="p-3 sm:p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
@@ -1366,7 +1475,7 @@ export function App() {
                       type="button"
                       onClick={dismissCapAlert}
                       aria-label="Dismiss engineering cap warning"
-                      className="font-mono-tech inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+                      className="font-mono-tech inline-flex min-h-[36px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
                     >
                       <span>Got it</span>
                       <X className="h-3 w-3" />
@@ -1374,7 +1483,7 @@ export function App() {
                   </div>
 
                   <div>
-                    <h3 className="font-display text-[15px] font-bold uppercase leading-tight tracking-[0.01em] text-[#F4F6F9]">
+                    <h3 className="font-display text-[14px] sm:text-[15px] font-bold uppercase leading-tight tracking-[0.01em] text-[#F4F6F9]">
                       {capAlert.title}
                     </h3>
                     <p className="mt-1 text-[12px] leading-relaxed text-[#9BA3B4]">
@@ -1393,34 +1502,40 @@ export function App() {
             </div>
           )}
 
-          {/* Non-blocking Floating Completion Payoff Bar (above BuildDock) */}
+          {/* Non-blocking Floating Completion Payoff Bar (above BuildDock + safe area) */}
           {simState.missionComplete && !capAlert && (
-            <div className="pointer-events-none absolute bottom-[68px] left-1/2 z-30 -translate-x-1/2 px-3">
+            <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-30 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(560px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
                 aria-live="polite"
-                className="pointer-events-auto flex items-center gap-3 rounded-[2px] border border-[#22E584]/60 bg-[#111318] py-1.5 pl-3 pr-2 shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
+                className="pointer-events-auto flex w-full sm:w-auto flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 rounded-[2px] border border-[#22E584]/60 bg-[#111318] py-1.5 pl-3 pr-2 shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
               >
-                <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11.5px] font-semibold text-[#22E584] whitespace-nowrap">
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-mono-tech text-[11.5px] font-semibold text-[#22E584]">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {currentMission.code} {currentMission.title} Complete
+                  <span className="truncate">
+                    <span className="sm:hidden">{currentMission.code} Complete</span>
+                    <span className="hidden sm:inline">
+                      {currentMission.code} {currentMission.title} Complete
+                    </span>
                   </span>
                 </span>
                 {hasNextMission && nextMission ? (
                   <button
                     type="button"
                     onClick={handleNextMission}
-                    className="inline-flex items-center gap-1.5 rounded-[2px] bg-[#D8FF00] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#090A0D] transition-colors hover:bg-[#E5FF4D] whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] bg-[#D8FF00] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#090A0D] transition-colors hover:bg-[#E5FF4D] whitespace-nowrap cursor-pointer"
                   >
-                    <span>Next: {nextMission.title}</span>
+                    <span>
+                      <span className="sm:hidden">Next Lesson</span>
+                      <span className="hidden sm:inline">Next: {nextMission.title}</span>
+                    </span>
                     <ArrowRight className="h-3 w-3 shrink-0" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setCampaignOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] whitespace-nowrap cursor-pointer"
                   >
                     <span>Open Syllabus</span>
                   </button>
@@ -1429,13 +1544,13 @@ export function App() {
             </div>
           )}
 
-          {/* Calm Transient Toast (above BuildDock, hidden when completion bar is up) */}
+          {/* Calm Transient Toast (above BuildDock + safe area, hidden when completion bar is up) */}
           {toast && !capAlert && !simState.missionComplete && (
-            <div className="pointer-events-none absolute bottom-[68px] left-1/2 z-40 -translate-x-1/2 px-3">
+            <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(540px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
                 aria-live="polite"
-                className={`pointer-events-auto flex items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] py-1.5 px-3 text-[12px] text-[#F4F6F9] transition-colors ${toastToneStyle}`}
+                className={`pointer-events-auto flex max-w-full items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] py-1.5 pl-3 pr-2 text-[11.5px] sm:text-[12px] text-[#F4F6F9] transition-colors ${toastToneStyle}`}
               >
                 {toast.tone === 'success' && (
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22E584]" />
@@ -1449,31 +1564,33 @@ export function App() {
                 {toast.tone === 'info' && (
                   <Info className="h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
                 )}
-                <span className="whitespace-nowrap font-mono-tech text-[12px] font-medium tracking-[0.01em] text-[#F4F6F9]">
+                <span className="min-w-0 font-mono-tech text-[11.5px] sm:text-[12px] font-medium tracking-[0.01em] text-[#F4F6F9] sm:whitespace-nowrap line-clamp-2">
                   {toast.text}
                 </span>
                 <button
                   type="button"
                   onClick={dismissToast}
                   aria-label="Dismiss notification"
-                  className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
+                  className="-mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
                 >
-                  <X className="h-3 w-3" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
           )}
 
-          {/* Floating DDIA Triangle Radar Popover */}
+          {/* Floating DDIA Triangle Radar Popover (< md bottom sheet, md+ right panel, xl+ dual-panel offset) */}
           {showTriangleOverlay && (
             <div
-              className={`pointer-events-auto absolute top-[52px] z-30 flex max-h-[calc(100%-7.75rem)] flex-col transition-all duration-200 ${
-                selectedNode ? 'right-[336px]' : 'right-3'
+              className={`pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex max-h-[72dvh] flex-col sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:max-h-[62dvh] md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:z-30 md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))] transition-all duration-200 ${
+                selectedNode && canDualRightPanels
+                  ? 'md:right-3 xl:right-[368px] 2xl:right-[392px]'
+                  : 'md:right-3'
               }`}
             >
               <TriangleRadar
                 telemetry={simState.telemetry}
-                compact={Boolean(selectedNode)}
+                compact={Boolean(selectedNode) && canDualRightPanels}
                 nodes={simState.nodes}
                 onClose={() => setShowTriangleOverlay(false)}
               />

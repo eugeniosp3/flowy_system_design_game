@@ -114,9 +114,9 @@ export function isInsideGrid(
 }
 
 /**
- * Computes an auto-fit camera transform that frames the rectangular cols x rows
- * 2D drafting floor cleanly inside the viewport with generous negative space
- * around the Swiss axis indices, top HUD bar, and slimmed bottom BuildDock.
+ * Computes a viewport-adaptive auto-fit camera transform that frames the rectangular
+ * cols x rows 2D drafting floor cleanly across Fold cover, Fold unfolded, iPad Mini,
+ * iPad Ultra, and desktop viewports while clearing axis indices, top HUD, and BuildDock.
  */
 export function computeAutoFitCamera(
   cols: number,
@@ -129,18 +129,37 @@ export function computeAutoFitCamera(
   const boardW = Math.max(1, cols * TILE_SIZE);
   const boardH = Math.max(1, rows * TILE_SIZE);
 
-  // Generous breathable clearance around every edge + slimmed BuildDock bottom pad
-  const leftPad = Math.max(paddingX, 82);
-  const rightPad = Math.max(paddingX - 10, 68);
-  const topPad = Math.max(paddingY, 82);
-  const bottomPad = Math.max(paddingY + 26, 114);
+  let leftPad: number;
+  let rightPad: number;
+  let topPad: number;
+  let bottomPad: number;
+
+  if (viewportW < 520) {
+    // Compact (Fold cover / phone): clears axis indices + 2-row mobile BuildDock
+    leftPad = 30;
+    rightPad = 16;
+    topPad = viewportH < 660 ? 54 : 64;
+    bottomPad = viewportH < 660 ? 104 : 114;
+  } else if (viewportW < 960) {
+    // Medium (Fold unfolded / iPad portrait)
+    leftPad = 44;
+    rightPad = 32;
+    topPad = viewportH < 660 ? 54 : 64;
+    bottomPad = 94;
+  } else {
+    // Wide (iPad landscape / desktop)
+    leftPad = Math.max(paddingX, 72);
+    rightPad = Math.max(paddingX - 10, 60);
+    topPad = Math.max(paddingY, 72);
+    bottomPad = Math.max(paddingY + 22, 104);
+  }
 
   const availW = Math.max(120, viewportW - leftPad - rightPad);
   const availH = Math.max(120, viewportH - topPad - bottomPad);
 
   const zoom = Math.max(
-    0.46,
-    Math.min(1.16, Math.min(availW / boardW, availH / boardH)),
+    0.22,
+    Math.min(1.28, Math.min(availW / boardW, availH / boardH)),
   );
 
   const scaledW = boardW * zoom;

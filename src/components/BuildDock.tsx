@@ -97,7 +97,6 @@ const NODE_ICONS: Record<NodeKind, LucideIcon> = {
 };
 
 const HOVER_CARD_WIDTH = 268;
-const QUICK_REF_WIDTH = 400;
 
 interface AnchoredCardState {
   kind: NodeKind;
@@ -217,7 +216,7 @@ export function BuildDock({
   const dockRef = useRef<HTMLDivElement | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const [hovered, setHovered] = useState<AnchoredCardState | null>(null);
-  const [pinnedRef, setPinnedRef] = useState<AnchoredCardState | null>(null);
+  const [pinnedKind, setPinnedKind] = useState<NodeKind | null>(null);
   const providerProfile = CLOUD_PROVIDERS[cloudProvider];
 
   const safeNodes = useMemo(() => nodes ?? [], [nodes]);
@@ -276,36 +275,43 @@ export function BuildDock({
   // Reset hover & pinned quick-reference when switching missions
   useEffect(() => {
     cancelHoverClose();
-    setPinnedRef(null);
+    setPinnedKind(null);
     setHovered(null);
   }, [mission.id, cancelHoverClose]);
 
-  // Dismiss pinned quick-reference on Escape or outside click
+  // Dismiss pinned quick-reference on Escape or outside pointerdown
   useEffect(() => {
-    if (!pinnedRef) return;
+    if (!pinnedKind) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setPinnedRef(null);
+        setPinnedKind(null);
       }
     };
 
-    const handlePointerDown = (event: MouseEvent) => {
+    const handlePointerDown = (event: PointerEvent) => {
       const dockEl = dockRef.current;
       if (dockEl && !dockEl.contains(event.target as Node)) {
-        setPinnedRef(null);
+        setPinnedKind(null);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('pointerdown', handlePointerDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('pointerdown', handlePointerDown);
     };
-  }, [pinnedRef]);
+  }, [pinnedKind]);
 
   const handleHoverEnter = (kind: NodeKind, el: HTMLElement) => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      !window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
+      return;
+    }
     cancelHoverClose();
     const { anchorX, rawCenterX } = measureTileAnchor(
       dockRef.current,
@@ -315,30 +321,16 @@ export function BuildDock({
     setHovered({ kind, anchorX, rawCenterX });
   };
 
-  const handleToggleQuickRef = (kind: NodeKind, el: HTMLElement) => {
+  const handleToggleQuickRef = (kind: NodeKind) => {
     cancelHoverClose();
     setHovered(null);
-    setPinnedRef((prev) => {
-      if (prev && prev.kind === kind) {
-        return null;
-      }
-      const { anchorX, rawCenterX } = measureTileAnchor(
-        dockRef.current,
-        el,
-        QUICK_REF_WIDTH
-      );
-      return { kind, anchorX, rawCenterX };
-    });
+    setPinnedKind((prev) => (prev === kind ? null : kind));
   };
 
   const handleOpenQuickRefFromHover = (state: AnchoredCardState) => {
     cancelHoverClose();
     setHovered(null);
-    setPinnedRef({
-      kind: state.kind,
-      rawCenterX: state.rawCenterX,
-      anchorX: clampAnchorX(dockRef.current, state.rawCenterX, QUICK_REF_WIDTH),
-    });
+    setPinnedKind(state.kind);
   };
 
   const handlePlaceClick = (kind: NodeKind) => {
@@ -359,7 +351,7 @@ export function BuildDock({
   };
 
   // Hover Card data (hidden while Quick Reference Popover is pinned)
-  const showHoverCard = Boolean(hovered && !pinnedRef);
+  const showHoverCard = Boolean(hovered && !pinnedKind);
   const hoveredKind = showHoverCard && hovered ? hovered.kind : null;
   const hoveredEntry = hoveredKind ? NODE_CATALOG[hoveredKind] : null;
   const hoveredMeta = hoveredKind
@@ -371,7 +363,6 @@ export function BuildDock({
     : null;
 
   // Pinned Quick Reference Popover data
-  const pinnedKind = pinnedRef ? pinnedRef.kind : null;
   const pinnedEntry = pinnedKind ? NODE_CATALOG[pinnedKind] : null;
   const pinnedMeta = pinnedKind
     ? getNodeDisplayMeta(pinnedKind, cloudProvider)
@@ -383,6 +374,9 @@ export function BuildDock({
     : null;
   const PinnedIcon = pinnedKind ? NODE_ICONS[pinnedKind] : null;
 
+  const placingMeta =
+    tool.mode === 'place' ? getNodeDisplayMeta(tool.kind, cloudProvider) : null;
+
   const pinnedLatencyDelta =
     pinnedEntry && pinnedMeta && pinnedEntry.baseLatencyMs > 0
       ? pinnedMeta.effectiveLatency - pinnedEntry.baseLatencyMs
@@ -391,7 +385,9 @@ export function BuildDock({
   return (
     <div
       ref={dockRef}
-      className="pointer-events-auto absolute bottom-3 left-1/2 z-30 max-w-[calc(100%-1.5rem)] -translate-x-1/2"
+      className={`pointer-events-auto absolute inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:left-1/2 sm:w-auto sm:max-w-[calc(100%-1.5rem)] sm:-translate-x-1/2 ${
+        pinnedKind ? 'z-50' : 'z-30'
+      }`}
     >
       {/* Lightweight Calm Hover Card */}
       {showHoverCard &&
@@ -493,9 +489,8 @@ export function BuildDock({
           </div>
         )}
 
-      {/* Pinned Full Quick Reference Popover (Right-Click tile or Hover Card Guide button) */}
-      {pinnedRef &&
-        pinnedKind &&
+      {/* Pinned Full Quick Reference Popover (Guide button, Right-Click tile, or Hover Card Guide button) */}
+      {pinnedKind &&
         pinnedEntry &&
         pinnedMeta &&
         pinnedGuide &&
@@ -504,8 +499,7 @@ export function BuildDock({
           <div
             role="dialog"
             aria-label={`${pinnedMeta.serviceName} Quick Reference`}
-            style={{ left: `${pinnedRef.anchorX}px` }}
-            className="pointer-events-auto absolute bottom-full mb-2 flex max-h-[min(70vh,540px)] w-[400px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.82)]"
+            className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto translate-x-0 flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.82)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:max-h-[min(62dvh,calc(100dvh-10rem),520px)] sm:w-[400px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 2xl:w-[436px]"
           >
             {/* Top 2px solid color bar */}
             <div
@@ -554,16 +548,16 @@ export function BuildDock({
 
               <button
                 type="button"
-                onClick={() => setPinnedRef(null)}
+                onClick={() => setPinnedKind(null)}
                 aria-label="Close quick reference"
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#111318] text-[#9BA3B4] transition-colors hover:border-[#3D4457] hover:text-[#F4F6F9] cursor-pointer"
+                className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#111318] text-[#9BA3B4] transition-colors hover:border-[#3D4457] hover:text-[#F4F6F9] cursor-pointer"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               </button>
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 space-y-2.5 overflow-y-auto p-3">
+            <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
               {/* Headline & Plain-English What is it? */}
               <div>
                 <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.1em] text-[#D8FF00]">
@@ -676,7 +670,7 @@ export function BuildDock({
                       {pinnedGuide.variantGroupLabel ?? 'Selectable Modes'}
                     </span>
                     <span className="font-mono-tech text-[9px] text-[#6E778B]">
-                      Click node after drop
+                      Tap node after drop
                     </span>
                   </div>
 
@@ -709,7 +703,7 @@ export function BuildDock({
                             {variant.summary}
                           </p>
 
-                          <div className="mt-2 grid grid-cols-2 gap-2 text-[10.5px] leading-snug">
+                          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10.5px] leading-snug">
                             <div className="rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5">
                               <div className="font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#22E584]">
                                 Pros
@@ -850,8 +844,8 @@ export function BuildDock({
               <span className="font-mono-tech text-[9.5px] text-[#6E778B]">
                 {pinnedCap.allowed
                   ? pinnedGuide.variants && pinnedGuide.variants.length > 0
-                    ? 'Drop on canvas, then click to switch modes.'
-                    : 'Press Esc or click outside to close.'
+                    ? 'Drop on canvas, then tap to switch modes.'
+                    : 'Tap Guide or right-click a building for specs'
                   : `Hard-capped at ${pinnedCap.maxCount} for realistic scaling.`}
               </span>
 
@@ -860,9 +854,9 @@ export function BuildDock({
                   type="button"
                   onClick={() => {
                     onSetTool({ mode: 'place', kind: pinnedKind });
-                    setPinnedRef(null);
+                    setPinnedKind(null);
                   }}
-                  className="shrink-0 rounded-[2px] border border-[#D8FF00] bg-[#D8FF00] px-2.5 py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
+                  className="shrink-0 rounded-[2px] border border-[#D8FF00] bg-[#D8FF00] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
                 >
                   Place {pinnedMeta.shortLabel}
                 </button>
@@ -870,10 +864,10 @@ export function BuildDock({
                 <button
                   type="button"
                   onClick={() => {
-                    setPinnedRef(null);
+                    setPinnedKind(null);
                     onCapBlocked?.(pinnedKind);
                   }}
-                  className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#FF2E4C] bg-[#FF2E4C] px-2.5 py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:bg-[#E02440] cursor-pointer"
+                  className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#FF2E4C] bg-[#FF2E4C] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:bg-[#E02440] cursor-pointer"
                 >
                   <Lock className="h-3 w-3" />
                   MAX {pinnedCap.currentCount}/{pinnedCap.maxCount}
@@ -883,102 +877,14 @@ export function BuildDock({
           </div>
         )}
 
-      {/* Slim Single-Row Marathon Build Dock (~50px height) */}
+      {/* 2-Row Compact Mobile (< sm) -> Single-Row Tablet/Desktop (sm+) Marathon Build Dock */}
       <nav
         aria-label="Architecture Build Dock"
-        className="flex items-center gap-2 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2 py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+        className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5 sm:px-2 sm:py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
       >
-        {/* LEFT TOOL SWITCHES: Select (V), Wire (W), Delete (X) */}
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onSetTool({ mode: 'select' })}
-            title="Select & Inspect Nodes (V)"
-            aria-pressed={tool.mode === 'select'}
-            className={`flex h-9 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
-              tool.mode === 'select'
-                ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
-                : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
-            }`}
-          >
-            <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-[11px] leading-none">Select</span>
-            <span
-              className={`font-mono-tech text-[10px] leading-none ${
-                tool.mode === 'select'
-                  ? 'text-[#090A0D]/60'
-                  : 'text-[#5C6475]'
-              }`}
-            >
-              V
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSetTool({ mode: 'connect', fromNodeId: null })}
-            title="Wire Conduit Between Nodes (W)"
-            aria-pressed={tool.mode === 'connect'}
-            className={`relative flex h-9 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
-              tool.mode === 'connect'
-                ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
-                : highlightWire
-                  ? 'border-[#22E584] bg-[#181B22] font-medium text-[#F4F6F9] hover:bg-[#1E222B]'
-                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
-            }`}
-          >
-            {highlightWire && tool.mode !== 'connect' && (
-              <span
-                className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 rounded-[1px] border border-[#111318] bg-[#22E584]"
-                aria-hidden="true"
-              />
-            )}
-            <Cable className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-[11px] leading-none">Wire</span>
-            <span
-              className={`font-mono-tech text-[10px] leading-none ${
-                tool.mode === 'connect'
-                  ? 'text-[#090A0D]/60'
-                  : highlightWire
-                    ? 'text-[#22E584]'
-                    : 'text-[#5C6475]'
-              }`}
-            >
-              W
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSetTool({ mode: 'delete' })}
-            title="Delete Node or Conduit (X)"
-            aria-pressed={tool.mode === 'delete'}
-            className={`flex h-9 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
-              tool.mode === 'delete'
-                ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9]'
-                : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF2E4C] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
-            }`}
-          >
-            <Trash2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-[11px] leading-none">Delete</span>
-            <span
-              className={`font-mono-tech text-[10px] leading-none ${
-                tool.mode === 'delete'
-                  ? 'text-[#F4F6F9]/75'
-                  : 'text-[#5C6475]'
-              }`}
-            >
-              X
-            </span>
-          </button>
-        </div>
-
-        {/* Hairline Divider */}
-        <div className="h-5 w-px shrink-0 bg-[#282D3A]" aria-hidden="true" />
-
-        {/* CENTER BUILDING PALETTE: Clean Single-Row Marathon Tiles */}
+        {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
         <div
-          className="flex min-w-0 max-w-[min(72vw,980px)] items-center gap-1.5 overflow-x-auto"
+          className="order-1 sm:order-3 flex w-full sm:w-auto sm:min-w-0 sm:flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           onScroll={() => {
             cancelHoverClose();
             setHovered(null);
@@ -1012,7 +918,7 @@ export function BuildDock({
                     !isPlacing &&
                     !isCapped &&
                     Boolean(highlightKinds && highlightKinds.includes(kind));
-                  const isPinned = pinnedRef?.kind === kind;
+                  const isPinned = pinnedKind === kind;
                   const inlineCount = buildInlineCount(
                     expectedCount,
                     cap.currentCount,
@@ -1038,21 +944,25 @@ export function BuildDock({
                       aria-pressed={isPlacing}
                       aria-label={
                         isCapped
-                          ? `${meta.serviceName} capped at ${cap.currentCount} of ${cap.maxCount}. Click for scaling guidance, right-click for guide.`
-                          : `Place ${meta.serviceName}. Right-click for quick guide.`
+                          ? `${meta.serviceName} capped at ${cap.currentCount} of ${cap.maxCount}. Tap for scaling guidance, right-click for guide.`
+                          : `Place ${meta.serviceName}. Tap Guide or right-click for quick guide.`
                       }
                       onClick={() => handlePlaceClick(kind)}
                       onContextMenu={(e) => {
                         e.preventDefault();
-                        handleToggleQuickRef(kind, e.currentTarget);
+                        handleToggleQuickRef(kind);
                       }}
                       onMouseEnter={(e) =>
                         handleHoverEnter(kind, e.currentTarget)
                       }
                       onMouseLeave={scheduleHoverClose}
-                      onFocus={(e) => handleHoverEnter(kind, e.currentTarget)}
+                      onFocus={(e) => {
+                        if (e.currentTarget.matches(':focus-visible')) {
+                          handleHoverEnter(kind, e.currentTarget);
+                        }
+                      }}
                       onBlur={scheduleHoverClose}
-                      className={`group relative flex h-9 shrink-0 items-center gap-1.5 overflow-hidden rounded-[2px] border px-2.5 pt-[1px] transition-colors duration-100 cursor-pointer focus:outline-none ${tileClass}`}
+                      className={`group relative flex h-10 2xl:h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-[2px] border px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00] ${tileClass}`}
                     >
                       {/* Flush 2px top color bar */}
                       <span
@@ -1110,43 +1020,176 @@ export function BuildDock({
           ))}
         </div>
 
-        {/* Hairline Divider & RIGHT CHAOS SWITCH (progressive disclosure) */}
-        {(showChaos || activeChaosCount > 0) && (
-          <>
-            <div className="h-5 w-px shrink-0 bg-[#282D3A]" aria-hidden="true" />
+        {/* TOOLS + GUIDE + CHAOS: Row 2 on mobile (< sm), split Left (Tools+Guide) and Right (Chaos) on sm+ */}
+        <div className="order-2 flex w-full items-center gap-1 sm:contents">
+          {/* LEFT TOOL SWITCHES: Select (V), Wire (W), Delete (X), plus inline Guide when placing */}
+          <div className="contents sm:order-1 sm:flex sm:shrink-0 sm:items-center sm:gap-1">
+            <button
+              type="button"
+              onClick={() => onSetTool({ mode: 'select' })}
+              title="Select & Inspect Nodes (V)"
+              aria-label="Select and Inspect Nodes"
+              aria-pressed={tool.mode === 'select'}
+              className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
+                tool.mode === 'select'
+                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
+                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+              }`}
+            >
+              <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
+                Select
+              </span>
+              <span
+                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                  tool.mode === 'select'
+                    ? 'text-[#090A0D]/60'
+                    : 'text-[#5C6475]'
+                }`}
+              >
+                V
+              </span>
+            </button>
 
             <button
               type="button"
-              onClick={() => {
-                cancelHoverClose();
-                setHovered(null);
-                setPinnedRef(null);
-                onToggleChaos();
-              }}
-              aria-expanded={chaosOpen}
-              title="Toggle GameDay Chaos & Traffic Deck"
-              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] border px-2.5 transition-colors duration-100 cursor-pointer ${
-                activeChaosCount > 0
-                  ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
-                  : chaosOpen
-                    ? 'border-[#FF6B1A] bg-[#181B22] font-medium text-[#F4F6F9]'
-                    : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF6B1A] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+              onClick={() => onSetTool({ mode: 'connect', fromNodeId: null })}
+              title="Wire Conduit Between Nodes (W)"
+              aria-label="Wire Conduit Between Nodes"
+              aria-pressed={tool.mode === 'connect'}
+              className={`relative flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
+                tool.mode === 'connect'
+                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
+                  : highlightWire
+                    ? 'border-[#22E584] bg-[#181B22] font-medium text-[#F4F6F9] hover:bg-[#1E222B]'
+                    : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
               }`}
             >
-              <Flame
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
-                }`}
-              />
-              <span className="text-[11px] leading-none">Chaos</span>
-              {activeChaosCount > 0 && (
-                <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">
-                  {activeChaosCount}
-                </span>
+              {highlightWire && tool.mode !== 'connect' && (
+                <span
+                  className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 rounded-[1px] border border-[#111318] bg-[#22E584]"
+                  aria-hidden="true"
+                />
               )}
+              <Cable className="h-3.5 w-3.5 shrink-0" />
+              <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
+                Wire
+              </span>
+              <span
+                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                  tool.mode === 'connect'
+                    ? 'text-[#090A0D]/60'
+                    : highlightWire
+                      ? 'text-[#22E584]'
+                      : 'text-[#5C6475]'
+                }`}
+              >
+                W
+              </span>
             </button>
-          </>
-        )}
+
+            <button
+              type="button"
+              onClick={() => onSetTool({ mode: 'delete' })}
+              title="Delete Node or Conduit (X)"
+              aria-label="Delete Node or Conduit"
+              aria-pressed={tool.mode === 'delete'}
+              className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
+                tool.mode === 'delete'
+                  ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9]'
+                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF2E4C] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+              }`}
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
+                Delete
+              </span>
+              <span
+                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                  tool.mode === 'delete'
+                    ? 'text-[#F4F6F9]/75'
+                    : 'text-[#5C6475]'
+                }`}
+              >
+                X
+              </span>
+            </button>
+
+            {tool.mode === 'place' && placingMeta && (
+              <button
+                type="button"
+                onClick={() => handleToggleQuickRef(tool.kind)}
+                title={`Quick Reference Guide: ${placingMeta.serviceName}`}
+                aria-label={`Quick Reference Guide for ${placingMeta.serviceName}`}
+                aria-expanded={pinnedKind === tool.kind}
+                className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
+                  pinnedKind === tool.kind
+                    ? 'border-[#00E5FF] bg-[#00E5FF] font-bold text-[#090A0D]'
+                    : 'border-[#00E5FF]/55 bg-[#181B22] font-medium text-[#00E5FF] hover:border-[#00E5FF] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
+                  Guide
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Left Hairline Divider (sm+ only) */}
+          <div
+            className="hidden sm:block sm:order-2 h-5 w-px shrink-0 bg-[#282D3A]"
+            aria-hidden="true"
+          />
+
+          {/* Right Hairline Divider & CHAOS SWITCH (progressive disclosure) */}
+          {(showChaos || activeChaosCount > 0) && (
+            <>
+              <div
+                className="hidden sm:block sm:order-4 h-5 w-px shrink-0 bg-[#282D3A]"
+                aria-hidden="true"
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  cancelHoverClose();
+                  setHovered(null);
+                  setPinnedKind(null);
+                  onToggleChaos();
+                }}
+                aria-expanded={chaosOpen}
+                aria-label={
+                  activeChaosCount > 0
+                    ? `Toggle GameDay Chaos & Traffic Deck (${activeChaosCount} active)`
+                    : 'Toggle GameDay Chaos & Traffic Deck'
+                }
+                title="Toggle GameDay Chaos & Traffic Deck"
+                className={`flex h-10 2xl:h-11 flex-auto sm:order-5 sm:flex-none sm:min-w-[40px] shrink-0 items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
+                  activeChaosCount > 0
+                    ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
+                    : chaosOpen
+                      ? 'border-[#FF6B1A] bg-[#181B22] font-medium text-[#F4F6F9]'
+                      : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF6B1A] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                }`}
+              >
+                <Flame
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
+                  }`}
+                />
+                <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
+                  Chaos
+                </span>
+                {activeChaosCount > 0 && (
+                  <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">
+                    {activeChaosCount}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
+        </div>
       </nav>
     </div>
   );
