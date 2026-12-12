@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { BuildDock } from '../components/BuildDock';
 import { CampaignModal } from '../components/CampaignModal';
 import { LearningRail } from '../components/LearningRail';
 import { NodeInspector } from '../components/NodeInspector';
@@ -11,7 +12,12 @@ import {
   recalculateLiveMetrics,
 } from '../engine/simulation';
 import { BoardMenu } from './BoardMenu';
-import { canMoveBuilding } from './movement';
+import { gridToScreen } from './isoMath';
+import {
+  canMoveBuilding,
+  classifyDockDragIntent,
+  resolveCanvasDropTile,
+} from './movement';
 
 const mission = getMissionById('L1');
 const initial = createInitialSimulationState(mission, 'generic', false);
@@ -297,5 +303,54 @@ describe('Board editing', () => {
     expect(railHtml).toContain('Config settings to think about');
     expect(railHtml).not.toContain('Step 1 of');
     expect(railHtml).not.toContain('Place App Server');
+  });
+
+  it('resolves dock drag-and-drop coordinates to valid grid tiles and distinguishes touch scroll vs drag', () => {
+    const canvasRect = { left: 370, top: 57, width: 910, height: 663 };
+    const camera = { originX: 85, originY: 63, zoom: 0.61 };
+    const targetScreen = gridToScreen(6, 3, 0, camera.originX, camera.originY, camera.zoom);
+
+    // Drop squarely on tile (6, 3)
+    expect(
+      resolveCanvasDropTile(
+        canvasRect.left + targetScreen.x,
+        canvasRect.top + targetScreen.y,
+        canvasRect,
+        camera,
+        mission
+      )
+    ).toEqual({ gx: 6, gy: 3 });
+
+    // Drop over left Lesson panel (outside canvasRect) -> null
+    expect(resolveCanvasDropTile(120, 300, canvasRect, camera, mission)).toBeNull();
+
+    // Drop inside canvasRect but off-grid (negative tile) -> null
+    expect(resolveCanvasDropTile(canvasRect.left + 5, canvasRect.top + 5, canvasRect, camera, mission)).toBeNull();
+
+    // Mouse drag activates cleanly after >= 6px
+    expect(classifyDockDragIntent('mouse', 2, 2, 680, 650)).toBe('pending');
+    expect(classifyDockDragIntent('mouse', 7, 1, 680, 650)).toBe('drag');
+
+    // Touch horizontal swipe preserves dock scrolling; upward drag toward map starts drag
+    expect(classifyDockDragIntent('touch', 18, -2, 675, 650)).toBe('scroll');
+    expect(classifyDockDragIntent('touch', 2, -16, 660, 650)).toBe('drag');
+    expect(classifyDockDragIntent('touch', 4, -6, 640, 650)).toBe('drag');
+
+    const dockHtml = renderToStaticMarkup(
+      <BuildDock
+        mission={mission}
+        cloudProvider="generic"
+        tool={{ mode: 'select' }}
+        chaosOpen={false}
+        activeChaosCount={0}
+        nodes={state.nodes}
+        onSetTool={vi.fn()}
+        onToggleChaos={vi.fn()}
+        onDockDragChange={vi.fn()}
+        onDockDrop={vi.fn()}
+      />
+    );
+    expect(dockHtml).toContain('cursor-grab');
+    expect(dockHtml).toContain('Drag onto the grid or click to place');
   });
 });

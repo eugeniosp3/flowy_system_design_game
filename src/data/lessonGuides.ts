@@ -41,7 +41,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       {
         lead: 'Place components and connect them',
         details: [
-          'Pick a component in the bottom dock, then click an empty square to place it.',
+          'Drag any component from the bottom dock straight onto an open square (or click it, then click a square).',
           'Choose **Wire** in the dock and click two components left-to-right to connect them.',
         ],
       },
@@ -68,7 +68,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     challengeSummary:
       'People open 55 posts and save 20 new ones every second. Connect **Public Internet → App Server → SQL Database** to handle all **75 requests** within the **$60/hr** budget.',
     labProcedure: [
-      'Place one **App Server** and one **SQL Database** from the bottom dock onto open squares (optionally place **DNS Lookup** first).',
+      'Drag one **App Server** and one **SQL Database** from the bottom dock onto open squares (optionally place **DNS Lookup** first).',
       'Wire **Public Internet → App Server → SQL Database** left-to-right so reads and writes reach storage.',
       'Watch the live top bar confirm **75/75** traffic handled, **98%+** uptime, and fast response speed.',
       'Click your **SQL Database** and **App Server** to inspect their live capacity, speed, and hourly cost.',

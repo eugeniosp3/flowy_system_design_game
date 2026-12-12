@@ -377,6 +377,12 @@ export type EditorTool =
   | { mode: 'connect'; fromNodeId: string | null }
   | { mode: 'delete' };
 
+export interface DockDragState {
+  kind: NodeKind;
+  clientX: number;
+  clientY: number;
+}
+
 export interface SimulationState {
   missionId: string;
   cloudProvider: CloudProviderId;

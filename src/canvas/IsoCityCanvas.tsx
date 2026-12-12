@@ -4,6 +4,7 @@ import type {
   BlueprintNodeSpec,
   CityEdge,
   CityNode,
+  DockDragState,
   EditorTool,
   MissionDefinition,
   NodeKind,
@@ -13,7 +14,7 @@ import type {
   VisualBurst,
 } from '../types/game';
 import { NODE_CATALOG } from '../data/nodeCatalog';
-import { canMoveBuilding } from './movement';
+import { canMoveBuilding, resolveCanvasDropTile } from './movement';
 import { BoardMenu, type BoardTarget } from './BoardMenu';
 import { routeTraffic, trafficColors, type Flow } from './traffic';
 import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
@@ -37,6 +38,10 @@ export interface IsoCityCanvasProps {
   selectedNodeId: string | null;
   showGhostBlueprint: boolean;
   theme?: ThemeMode;
+  dockDrag?: DockDragState | null;
+  dropTileResolverRef?: React.MutableRefObject<
+    ((clientX: number, clientY: number) => { gx: number; gy: number } | null) | null
+  >;
   onSelectNode: (nodeId: string | null) => void;
   onMoveNode: (nodeId: string, gridX: number, gridY: number) => void;
   onStartConnect: (nodeId: string) => void;
@@ -2096,6 +2101,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   selectedNodeId,
   showGhostBlueprint,
   theme = 'dark',
+  dockDrag = null,
+  dropTileResolverRef,
   onSelectNode,
   onMoveNode,
   onStartConnect,
@@ -2119,6 +2126,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     tool,
     selectedNodeId,
     showGhostBlueprint,
+    dockDrag,
     onSelectNode,
     onMoveNode,
     onPlaceNode,
@@ -2134,6 +2142,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     tool,
     selectedNodeId,
     showGhostBlueprint,
+    dockDrag,
     onSelectNode,
     onMoveNode,
     onPlaceNode,
@@ -2200,6 +2209,36 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     hoverRef.current.repairPillNodeId = null;
     hoverRef.current.wireHandleNodeId = null;
   }, []);
+
+  const resolveDropAtClient = useCallback((clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.elementFromPoint === 'function' &&
+      document.elementFromPoint(clientX, clientY) !== canvas
+    ) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    return resolveCanvasDropTile(
+      clientX,
+      clientY,
+      rect,
+      cameraRef.current,
+      propsRef.current.mission,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!dropTileResolverRef) return;
+    dropTileResolverRef.current = resolveDropAtClient;
+    return () => {
+      if (dropTileResolverRef.current === resolveDropAtClient) {
+        dropTileResolverRef.current = null;
+      }
+    };
+  }, [dropTileResolverRef, resolveDropAtClient]);
 
   const startPinchFromActivePointers = useCallback(() => {
     const entries = Array.from(activePointersRef.current.entries());
@@ -3358,16 +3397,25 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
 
       // =========================================================================
-      // HOVERED TILE GROUND INDICATOR (SELECT / PLACE PREVIEW)
+      // HOVERED TILE GROUND INDICATOR (SELECT / PLACE / DOCK-DRAG PREVIEW)
       // =========================================================================
-      if (hover.insideCanvas && hover.tile) {
+      const curDockDrag = propsRef.current.dockDrag;
+      const dockDropTile = curDockDrag
+        ? resolveDropAtClient(curDockDrag.clientX, curDockDrag.clientY)
+        : null;
+      const activePreviewTile = dockDropTile ?? (hover.insideCanvas ? hover.tile : null);
+      const activePlaceKind: NodeKind | null = curDockDrag
+        ? (dockDropTile ? curDockDrag.kind : null)
+        : (curTool.mode === 'place' && hover.insideCanvas && hover.tile ? curTool.kind : null);
+
+      if (activePreviewTile) {
         const occupant = curState.nodes.find(
-          (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
+          (n) => n.gridX === activePreviewTile.gx && n.gridY === activePreviewTile.gy,
         );
-        const tCenter = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
+        const tCenter = gridToScreen(activePreviewTile.gx, activePreviewTile.gy, 0, cam.originX, cam.originY, cam.zoom);
         const tHalf = tilePx * 0.46;
 
-        if (curTool.mode === 'place' || movingId) {
+        if (activePlaceKind !== null || movingId) {
           const valid = !occupant || occupant.id === movingId;
           ctx.save();
           ctx.fillStyle = valid ? P.placeValidFill : P.placeInvalidFill;
@@ -3780,17 +3828,17 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
 
       // =========================================================================
-      // PLACE MODE GHOST MACHINE PREVIEW
+      // PLACE & DOCK-DRAG GHOST MACHINE PREVIEW
       // =========================================================================
-      if (curTool.mode === 'place' && hover.insideCanvas && hover.tile) {
-        const occupied = occupiedTiles.has(`${hover.tile.gx},${hover.tile.gy}`);
-        const pt = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
+      if (activePlaceKind !== null && activePreviewTile) {
+        const occupied = occupiedTiles.has(`${activePreviewTile.gx},${activePreviewTile.gy}`);
+        const pt = gridToScreen(activePreviewTile.gx, activePreviewTile.gy, 0, cam.originX, cam.originY, cam.zoom);
         const pw = NODE_W * cam.zoom;
         const ph = NODE_H * cam.zoom;
         ctx.save();
         if (!occupied) {
           ctx.globalAlpha = 0.9;
-          renderMachineTile(ctx, curTool.kind, pt.x, pt.y, cam.zoom, wallTime, P.volt);
+          renderMachineTile(ctx, activePlaceKind, pt.x, pt.y, cam.zoom, wallTime, P.volt);
         } else {
           const xArm = Math.min(pw, ph) * 0.24;
           ctx.strokeStyle = P.red;
@@ -4086,6 +4134,9 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
   const placeMeta =
     tool.mode === 'place' ? getNodeDisplayMeta(tool.kind, state.cloudProvider) : null;
+  const dockDragMeta = dockDrag
+    ? getNodeDisplayMeta(dockDrag.kind, state.cloudProvider)
+    : null;
 
   return (
     <div
@@ -4121,7 +4172,16 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           </div>
         )}
 
-        {tool.mode === 'place' && placeMeta && (
+        {dockDrag && dockDragMeta && (
+          <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-volt-ink bg-panel px-2.5 py-1 shadow-[var(--t-shadow-panel)]">
+            <Layers className="h-3 w-3 shrink-0 text-volt-ink" />
+            <span className="truncate font-mono-tech text-[10px] font-medium text-ink">
+              Drop <strong className="text-volt-ink">{dockDragMeta.serviceName}</strong> on an open square · Esc cancels
+            </span>
+          </div>
+        )}
+
+        {!dockDrag && tool.mode === 'place' && placeMeta && (
           <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-volt-ink bg-panel py-0.5 pr-1 pl-2.5 shadow-[var(--t-shadow-panel)]">
             <Layers className="h-3 w-3 shrink-0 text-volt-ink" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-ink">

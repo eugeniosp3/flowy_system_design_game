@@ -49,6 +49,7 @@ import type {
   CityEdge,
   CityNode,
   CloudProviderId,
+  DockDragState,
   EditorTool,
   MissionDefinition,
   NodeConfig,
@@ -258,6 +259,10 @@ export function App() {
 
   // UI & editor state
   const [tool, setTool] = useState<EditorTool>({ mode: 'select' });
+  const [dockDrag, setDockDrag] = useState<DockDragState | null>(null);
+  const dropTileResolverRef = useRef<
+    ((clientX: number, clientY: number) => { gx: number; gy: number } | null) | null
+  >(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showGhostBlueprint, setShowGhostBlueprint] = useState<boolean>(false);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() =>
@@ -602,6 +607,7 @@ export function App() {
       historyRef.current = [];
       setSelectedNodeId(null);
       setTool({ mode: 'select' });
+      setDockDrag(null);
       setShowGhostBlueprint(false);
       setChaosOpen(nextMission.act === 'sandbox');
       setRailCollapsed(!isDesktopDock && nextMission.act === 'sandbox');
@@ -794,6 +800,15 @@ export function App() {
       pushUndoSnapshot,
       triggerCapAlert,
     ]
+  );
+
+  const handleDockDrop = useCallback(
+    (kind: NodeKind, clientX: number, clientY: number) => {
+      const tile = dropTileResolverRef.current?.(clientX, clientY);
+      if (!tile) return;
+      handlePlaceNode(kind, tile.gx, tile.gy);
+    },
+    [handlePlaceNode]
   );
 
   const handleConnectNodes = useCallback(
@@ -1098,6 +1113,7 @@ export function App() {
     setTheme('dark');
     setInSolution(false);
     setTool({ mode: 'select' });
+    setDockDrag(null);
     setSelectedNodeId(null);
     setShowGhostBlueprint(false);
     wasMobileRailOpenRef.current = !isDesktopDock;
@@ -1559,6 +1575,8 @@ export function App() {
             selectedNodeId={selectedNodeId}
             showGhostBlueprint={showGhostBlueprint}
             theme={theme}
+            dockDrag={dockDrag}
+            dropTileResolverRef={dropTileResolverRef}
             onSelectNode={handleSelectNode}
             onPlaceNode={handlePlaceNode}
             onMoveNode={handleMoveNode}
@@ -1745,6 +1763,9 @@ export function App() {
             chaosOpen={chaosOpen}
             showChaos={showChaosInDock}
             activeChaosCount={simState.activeChaos.length}
+            dockDrag={dockDrag}
+            onDockDragChange={setDockDrag}
+            onDockDrop={handleDockDrop}
             onSetTool={setTool}
             onToggleChaos={handleToggleChaos}
             onCapBlocked={(kind) => triggerCapAlert(kind)}

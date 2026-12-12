@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
@@ -33,6 +34,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { classifyDockDragIntent } from '../canvas/movement';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from '../data/cloudProviders';
 import {
   COMPONENT_GUIDES,
@@ -43,6 +45,7 @@ import { NODE_CATALOG } from '../data/nodeCatalog';
 import type {
   CityNode,
   CloudProviderId,
+  DockDragState,
   EditorTool,
   MissionDefinition,
   NodeCategory,
@@ -59,6 +62,9 @@ export interface BuildDockProps {
   nodes?: CityNode[];
   highlightKinds?: readonly NodeKind[];
   highlightWire?: boolean;
+  dockDrag?: DockDragState | null;
+  onDockDragChange?: (drag: DockDragState | null) => void;
+  onDockDrop?: (kind: NodeKind, clientX: number, clientY: number) => void;
   onSetTool: (tool: EditorTool) => void;
   onToggleChaos: () => void;
   onCapBlocked?: (kind: NodeKind) => void;
@@ -216,12 +222,17 @@ export function BuildDock({
   nodes,
   highlightKinds,
   highlightWire = false,
+  dockDrag = null,
+  onDockDragChange,
+  onDockDrop,
   onSetTool,
   onToggleChaos,
   onCapBlocked,
 }: BuildDockProps) {
   const dockRef = useRef<HTMLDivElement | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+  const suppressNextClickRef = useRef<boolean>(false);
   const [hovered, setHovered] = useState<AnchoredCardState | null>(null);
   const [pinnedKind, setPinnedKind] = useState<NodeKind | null>(null);
   const providerProfile = CLOUD_PROVIDERS[cloudProvider];
@@ -246,6 +257,8 @@ export function BuildDock({
   useEffect(() => {
     return () => {
       cancelHoverClose();
+      cleanupDragRef.current?.();
+      cleanupDragRef.current = null;
     };
   }, [cancelHoverClose]);
 
@@ -270,12 +283,15 @@ export function BuildDock({
     [uniqueUnlocked]
   );
 
-  // Reset hover & pinned quick-reference when switching missions
+  // Reset hover, pinned quick-reference, and active drag when switching missions
   useEffect(() => {
     cancelHoverClose();
+    cleanupDragRef.current?.();
+    cleanupDragRef.current = null;
+    onDockDragChange?.(null);
     setPinnedKind(null);
     setHovered(null);
-  }, [mission.id, cancelHoverClose]);
+  }, [mission.id, cancelHoverClose, onDockDragChange]);
 
   // Dismiss pinned quick-reference on Escape or outside pointerdown
   useEffect(() => {
@@ -332,6 +348,10 @@ export function BuildDock({
   };
 
   const handlePlaceClick = (kind: NodeKind) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     const cap = checkPlacementCap(kind, safeNodes);
     if (!cap.allowed) {
       if (tool.mode === 'place' && tool.kind === kind) {
@@ -346,6 +366,122 @@ export function BuildDock({
     } else {
       onSetTool({ mode: 'place', kind });
     }
+  };
+
+  const handleTilePointerDown = (
+    kind: NodeKind,
+    event: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    if (!onDockDragChange || !onDockDrop) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+
+    const cap = checkPlacementCap(kind, safeNodes);
+    if (!cap.allowed) return;
+
+    cleanupDragRef.current?.();
+
+    const pointerId = event.pointerId;
+    const pointerType = event.pointerType;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let active = false;
+    let prevUserSelect = '';
+    let prevCursor = '';
+
+    const teardown = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onCancel);
+      if (active) {
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+      }
+      cleanupDragRef.current = null;
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if (!active) {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        const dockTop = dockRef.current?.getBoundingClientRect().top ?? startY;
+        const intent = classifyDockDragIntent(
+          pointerType,
+          dx,
+          dy,
+          moveEvent.clientY,
+          dockTop
+        );
+        if (intent === 'scroll') {
+          teardown();
+          return;
+        }
+        if (intent === 'pending') return;
+
+        active = true;
+        suppressNextClickRef.current = true;
+        cancelHoverClose();
+        setHovered(null);
+        setPinnedKind(null);
+        prevUserSelect = document.body.style.userSelect;
+        prevCursor = document.body.style.cursor;
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = 'grabbing';
+        if (tool.mode !== 'select') {
+          onSetTool({ mode: 'select' });
+        }
+      }
+
+      if (moveEvent.cancelable) {
+        moveEvent.preventDefault();
+      }
+      onDockDragChange({
+        kind,
+        clientX: moveEvent.clientX,
+        clientY: moveEvent.clientY,
+      });
+    };
+
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      const wasActive = active;
+      teardown();
+      if (wasActive) {
+        onDockDragChange(null);
+        onDockDrop(kind, upEvent.clientX, upEvent.clientY);
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const onCancel = () => {
+      const wasActive = active;
+      teardown();
+      if (wasActive) {
+        onDockDragChange(null);
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const onKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key === 'Escape' && active) {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        onCancel();
+      }
+    };
+
+    cleanupDragRef.current = teardown;
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onCancel);
   };
 
   // Hover Card data (hidden while Quick Reference Popover is pinned)
@@ -1012,23 +1148,27 @@ export function BuildDock({
                   const cloudContext = isCustomCloud
                     ? ` (${meta.serviceName})`
                     : '';
+                  const isDraggingThis = dockDrag?.kind === kind;
                   const statusContext = isCapped
                     ? ` — limit reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
                     : optionalHere
-                      ? ' — optional in Lesson 1. Select to place, then open Guide for details.'
-                      : '. Select to place, then open Guide for details.';
+                      ? ' — optional in Lesson 1. Drag onto the grid or click to place.'
+                      : '. Drag onto the grid or click to place.';
 
                   return (
                     <button
                       key={kind}
                       type="button"
-                      aria-pressed={isPlacing}
+                      draggable={false}
+                      aria-pressed={isPlacing || isDraggingThis}
                       aria-label={`Place ${plainLabel}${cloudContext}${statusContext}`}
                       title={
                         optionalHere
-                          ? `${plainLabel}${cloudContext} (Optional in Lesson 1)`
-                          : `${plainLabel}${cloudContext}`
+                          ? `${plainLabel}${cloudContext} (Optional in Lesson 1) — Drag onto grid or click to place`
+                          : `${plainLabel}${cloudContext} — Drag onto grid or click to place`
                       }
+                      onPointerDown={(e) => handleTilePointerDown(kind, e)}
+                      onDragStart={(e) => e.preventDefault()}
                       onClick={() => handlePlaceClick(kind)}
                       onContextMenu={(e) => {
                         e.preventDefault();
@@ -1044,7 +1184,13 @@ export function BuildDock({
                         }
                       }}
                       onBlur={scheduleHoverClose}
-                      className={`group relative flex h-10 2xl:h-11 shrink-0 items-center gap-1 sm:gap-1.5 overflow-hidden rounded-[2px] border px-2 sm:px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${tileClass}`}
+                      className={`group relative flex h-10 2xl:h-11 shrink-0 select-none items-center gap-1 sm:gap-1.5 overflow-hidden rounded-[2px] border px-2 sm:px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+                        isCapped
+                          ? 'cursor-pointer'
+                          : isDraggingThis
+                            ? 'cursor-grabbing opacity-60'
+                            : 'cursor-grab active:cursor-grabbing'
+                      } ${tileClass}`}
                     >
                       {/* Flush 2px top color bar */}
                       <span
@@ -1281,6 +1427,47 @@ export function BuildDock({
           )}
         </div>
       </nav>
+
+      {/* Floating drag badge while dragging a service from the dock */}
+      {dockDrag &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const DragIcon = NODE_ICONS[dockDrag.kind];
+          const dragEntry = NODE_CATALOG[dockDrag.kind];
+          const dragAccent = getAccentDisplay(dragEntry.accentColor);
+          const dragMeta = getNodeDisplayMeta(dockDrag.kind, cloudProvider);
+          const dragLabel = PLAIN_BUILDING_LABELS[dockDrag.kind];
+          return createPortal(
+            <div
+              role="presentation"
+              data-dock-drag-ghost={dockDrag.kind}
+              style={{
+                left: `${dockDrag.clientX}px`,
+                top: `${Math.max(16, dockDrag.clientY - 18)}px`,
+              }}
+              className="pointer-events-none fixed z-[110] flex -translate-x-1/2 -translate-y-full items-center gap-2 rounded-[3px] border border-volt-ink bg-panel px-2.5 py-1.5 shadow-[var(--t-shadow-panel)]"
+            >
+              <DragIcon
+                className={`h-4 w-4 shrink-0 ${dragAccent.textClass ?? 'text-volt-ink'}`}
+                style={
+                  dragAccent.styleColor
+                    ? { color: dragAccent.styleColor }
+                    : undefined
+                }
+                aria-hidden="true"
+              />
+              <span className="text-xs font-semibold whitespace-nowrap text-ink">
+                {dragLabel}
+              </span>
+              {isCustomCloud && (
+                <span className="font-mono-tech text-[10px] uppercase text-ink-secondary">
+                  {dragMeta.shortLabel}
+                </span>
+              )}
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 }
