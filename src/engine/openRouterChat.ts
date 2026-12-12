@@ -1,0 +1,638 @@
+import { CLOUD_PROVIDERS, getNodeDisplayMeta } from '../data/cloudProviders';
+import { COMPONENT_GUIDES, PLAIN_BUILDING_LABELS } from '../data/componentGuides';
+import { getLessonGuide } from '../data/lessonGuides';
+import { NODE_CATALOG } from '../data/nodeCatalog';
+import type {
+  CloudProviderId,
+  LessonGuideContent,
+  MissionDefinition,
+  NodeKind,
+  SimulationState,
+} from '../types/game';
+
+export const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export const OPENROUTER_KEY_COOKIE = 'strata_openrouter_key';
+export const OPENROUTER_MODEL_COOKIE = 'strata_openrouter_model';
+const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+
+export interface CookieStoreLike {
+  cookie: string;
+}
+
+export interface OpenRouterModelOption {
+  id: string;
+  label: string;
+  provider: string;
+  inputPerM: string;
+  outputPerM: string;
+  cacheReadPerM: string;
+  blurb: string;
+}
+
+export const OPENROUTER_MODELS: readonly OpenRouterModelOption[] = [
+  {
+    id: 'google/gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    provider: 'Google',
+    inputPerM: '$1.50',
+    outputPerM: '$7.50',
+    cacheReadPerM: '$0.075',
+    blurb: 'Fast, code-savvy default · 95% prompt cache savings',
+  },
+  {
+    id: 'anthropic/claude-sonnet-5.5',
+    label: 'Claude Sonnet 5.5',
+    provider: 'Anthropic',
+    inputPerM: '$2.00',
+    outputPerM: '$10.00',
+    cacheReadPerM: '$0.10',
+    blurb: 'Deep architecture & code tutor · 95% cache savings',
+  },
+  {
+    id: 'openai/gpt-6.2-sol',
+    label: 'GPT-6.2 Sol',
+    provider: 'OpenAI',
+    inputPerM: '$2.00',
+    outputPerM: '$10.00',
+    cacheReadPerM: '$0.10',
+    blurb: 'Sharp reasoning & engineering Q&A · 95% cache savings',
+  },
+  {
+    id: 'anthropic/claude-haiku-5.5',
+    label: 'Claude Haiku 5.5',
+    provider: 'Anthropic',
+    inputPerM: '$0.10',
+    outputPerM: '$0.50',
+    cacheReadPerM: '$0.01',
+    blurb: 'Ultra-cheap & instant answers · 90% cache savings',
+  },
+  {
+    id: 'deepseek/deepseek-v4.1-flash',
+    label: 'DeepSeek V4.1 Flash',
+    provider: 'DeepSeek',
+    inputPerM: '$0.15',
+    outputPerM: '$0.20',
+    cacheReadPerM: '$0.02',
+    blurb: 'Budget coding specialist · ~87% cache savings',
+  },
+];
+
+export const DEFAULT_OPENROUTER_MODEL_ID = OPENROUTER_MODELS[0].id;
+
+export interface TutorUsageStats {
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  cacheWriteTokens: number;
+  costUsd?: number;
+}
+
+export interface TutorChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  modelId?: string;
+  usage?: TutorUsageStats;
+  error?: boolean;
+}
+
+export interface OpenRouterContentPart {
+  type: 'text';
+  text: string;
+  cache_control?: { type: 'ephemeral' };
+}
+
+export interface OpenRouterWireMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string | OpenRouterContentPart[];
+}
+
+export interface OpenRouterChatRequestPayload {
+  model: string;
+  messages: OpenRouterWireMessage[];
+  stream: boolean;
+  max_tokens: number;
+  usage: { include: true };
+  session_id: string;
+}
+
+function resolveCookieStore(store?: CookieStoreLike | null): CookieStoreLike | null {
+  if (store !== undefined) return store;
+  if (typeof document === 'undefined') return null;
+  return document;
+}
+
+function isSecureOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location?.protocol === 'https:';
+}
+
+function readCookie(name: string, store?: CookieStoreLike | null): string {
+  const target = resolveCookieStore(store);
+  if (!target || typeof target.cookie !== 'string') return '';
+  const pairs = target.cookie.split(';');
+  const prefix = `${name}=`;
+  for (let i = 0; i < pairs.length; i += 1) {
+    const trimmed = pairs[i].trim();
+    if (trimmed.startsWith(prefix)) {
+      const rawValue = trimmed.slice(prefix.length);
+      try {
+        return decodeURIComponent(rawValue);
+      } catch {
+        return rawValue;
+      }
+    }
+  }
+  return '';
+}
+
+function writeCookie(
+  name: string,
+  value: string,
+  maxAgeSec: number,
+  store?: CookieStoreLike | null,
+): void {
+  const target = resolveCookieStore(store);
+  if (!target) return;
+  const secureFlag = isSecureOrigin() ? '; Secure' : '';
+  const expiry =
+    maxAgeSec <= 0
+      ? '; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+      : `; Max-Age=${maxAgeSec}`;
+  target.cookie = `${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${expiry}${secureFlag}`;
+}
+
+/**
+ * OpenRouter API key storage — strictly persisted in browser cookies ONLY.
+ * Clearing browser cookies removes the key completely.
+ */
+export function loadOpenRouterKey(store?: CookieStoreLike | null): string {
+  return readCookie(OPENROUTER_KEY_COOKIE, store).trim();
+}
+
+export function saveOpenRouterKey(key: string, store?: CookieStoreLike | null): void {
+  const trimmed = key.trim();
+  if (!trimmed) {
+    clearOpenRouterKey(store);
+    return;
+  }
+  writeCookie(OPENROUTER_KEY_COOKIE, trimmed, COOKIE_MAX_AGE_SEC, store);
+}
+
+export function clearOpenRouterKey(store?: CookieStoreLike | null): void {
+  writeCookie(OPENROUTER_KEY_COOKIE, '', 0, store);
+}
+
+export function loadOpenRouterModel(store?: CookieStoreLike | null): string {
+  const saved = readCookie(OPENROUTER_MODEL_COOKIE, store).trim();
+  if (OPENROUTER_MODELS.some((m) => m.id === saved)) {
+    return saved;
+  }
+  return DEFAULT_OPENROUTER_MODEL_ID;
+}
+
+export function saveOpenRouterModel(modelId: string, store?: CookieStoreLike | null): void {
+  if (!OPENROUTER_MODELS.some((m) => m.id === modelId)) {
+    return;
+  }
+  writeCookie(OPENROUTER_MODEL_COOKIE, modelId, COOKIE_MAX_AGE_SEC, store);
+}
+
+export function clearOpenRouterModel(store?: CookieStoreLike | null): void {
+  writeCookie(OPENROUTER_MODEL_COOKIE, '', 0, store);
+}
+
+function formatTrafficLines(traffic: MissionDefinition['traffic']): string {
+  const entries: Array<[string, number]> = [
+    ['API Reads', traffic.read],
+    ['DB Writes', traffic.write],
+    ['Static / Media', traffic.static],
+    ['Heavy Video Uploads', traffic.freight_truck],
+    ['Live Chat / WebSocket', traffic.realtime],
+    ['Viral Celebrity Spikes', traffic.celebrity],
+    ['Payments', traffic.payment],
+    ['Bot Attacks', traffic.attack],
+  ];
+  return entries
+    .filter(([, qps]) => qps > 0)
+    .map(([label, qps]) => `- ${label}: ${qps} req/s`)
+    .join('\n');
+}
+
+function formatComponentCatalogBlock(
+  unlockedKinds: readonly NodeKind[],
+  cloudProvider: CloudProviderId,
+): string {
+  const kinds = Array.from(new Set<NodeKind>(['internet', ...unlockedKinds]));
+  return kinds
+    .map((kind) => {
+      const cat = NODE_CATALOG[kind];
+      const guide = COMPONENT_GUIDES[kind];
+      const meta = getNodeDisplayMeta(kind, cloudProvider);
+      const variants =
+        guide.variants && guide.variants.length > 0
+          ? ` | Configurable Modes (${guide.variantGroupLabel ?? 'Mode'}): ${guide.variants
+              .map((v) => `${v.label} [${v.simEffect}]`)
+              .join('; ')}`
+          : '';
+      return `- ${PLAIN_BUILDING_LABELS[kind]} (kind=${kind}, cloud=${meta.serviceName}): cap=${cat.baseCapacityQps} req/s, baseLatency=${cat.baseLatencyMs}ms, cost=$${cat.costPerHour}/hr, maxCount=${guide.maxCount}. ${guide.whatIsIt} Scaling: ${guide.scalingRule}${variants}`;
+    })
+    .join('\n');
+}
+
+/**
+ * Builds the 100% static, deterministic lesson + component reference prompt for a given
+ * mission and cloud provider. Kept byte-identical across turns so OpenRouter / upstream
+ * providers hit prompt caching on every follow-up question in the lesson.
+ */
+export function buildStaticLessonSystemPrompt(
+  mission: MissionDefinition,
+  cloudProvider: CloudProviderId,
+  guide: LessonGuideContent = getLessonGuide(mission.id),
+): string {
+  const cloud = CLOUD_PROVIDERS[cloudProvider];
+  const trafficBlock = formatTrafficLines(mission.traffic);
+  const catalogBlock = formatComponentCatalogBlock(mission.unlockedKinds, cloudProvider);
+
+  const procedureLines = guide.labProcedure
+    .map((step, i) => `${i + 1}. ${step}`)
+    .join('\n');
+  const configLines = guide.configConsiderations
+    .map((c) => `- ${c.setting}: ${c.consideration}`)
+    .join('\n');
+  const guidePointLines = guide.guidePoints
+    .map((p) => `- ${p.lead}: ${(p.details ?? []).join(' ')}`)
+    .join('\n');
+  const solutionPointLines = guide.solutionPoints
+    .map((p) => `- ${p.lead}: ${(p.details ?? []).join(' ')}`)
+    .join('\n');
+  const termLines = [...guide.guideTerms, ...guide.calledOutTerms]
+    .map((t) => `- ${t.term}: ${t.plainMeaning}`)
+    .join('\n');
+  const probeLines = mission.staffProbes
+    .map((p, i) => `${i + 1}. Q: ${p.question}\n   A: ${p.staffAnswer} (${p.ddiaTag})`)
+    .join('\n');
+  const blueprintNodeLines = mission.referenceBlueprint.nodes
+    .map(
+      (n) =>
+        `- ${n.id}: ${PLAIN_BUILDING_LABELS[n.kind]} (${n.kind}) at (${n.gridX},${n.gridY}) Lv ${n.tier ?? 1}${
+          n.config && Object.keys(n.config).length > 0 ? ` config=${JSON.stringify(n.config)}` : ''
+        }`,
+    )
+    .join('\n');
+  const blueprintEdgeLines = mission.referenceBlueprint.edges
+    .map((e) => `- ${e.from} -> ${e.to}`)
+    .join('\n');
+
+  return [
+    'You are the built-in System Design & Engineering Tutor inside the interactive System Design lab.',
+    'Teaching style rules:',
+    '- Be concise, plain-English, practical, and technically accurate.',
+    '- Ground answers in the learner’s CURRENT live board snapshot (their exact placed nodes, wires, configs, load %, p99 latency, and cost) whenever relevant.',
+    '- Explain real-world production trade-offs clearly (e.g., DNS returns an IP to the Client which then connects directly; Control Plane vs. Data Plane; B-Tree vs. LSM-Tree; L4 vs. L7; async replication lag; caching trade-offs) and distinguish simulator approximations from production systems when helpful.',
+    '- Guide the learner without spoiling the full solution upfront unless they explicitly ask for the exact wiring or solution.',
+    '- Use short scannable bullets and bold key terms instead of long walls of text.',
+    '',
+    '=== LESSON SPECIFICATION (STATIC CACHED CONTEXT) ===',
+    `Lesson: ${mission.code} — ${mission.title} (${mission.subtitle})`,
+    `Track / Tier: ${mission.act} · ${mission.tier} · Reference: ${mission.ddiaReference}`,
+    `Active Cloud Platform: ${cloud.name} (${cloud.philosophy})`,
+    `Hourly Budget Limit: ${mission.budgetPerHour < 9000 ? `$${mission.budgetPerHour}/hr` : 'Open Sandbox'}`,
+    `Concept Brief: ${mission.conceptTitle} — ${mission.conceptBrief}`,
+    `Interview Rule: ${mission.interviewRule}`,
+    `Objective Summary: ${guide.challengeSummary}`,
+    '',
+    'Incoming Traffic Profile:',
+    trafficBlock || '- Custom Sandbox Mix',
+    '',
+    'Lab Procedure:',
+    procedureLines,
+    '',
+    'Config Settings to Think About:',
+    configLines,
+    '',
+    'How It Works (Lesson Guide):',
+    `${guide.guideHeadline} — ${guide.guideIntro}`,
+    guidePointLines,
+    '',
+    'Worked Solution Explanation (use for tutoring; do not dump verbatim unless asked):',
+    `${guide.solutionHeadline} — ${guide.solutionIntro}`,
+    solutionPointLines,
+    '',
+    'Reference Blueprint Topology (for tutor verification):',
+    'Nodes:',
+    blueprintNodeLines,
+    'Wires:',
+    blueprintEdgeLines,
+    '',
+    'Hints:',
+    mission.hints.map((h, i) => `${i + 1}. ${h}`).join('\n'),
+    '',
+    'Key Terms:',
+    termLines,
+    '',
+    'Interview Q&A Probes:',
+    probeLines,
+    '',
+    'Unlocked Component Reference (Simulation Specs & Modes):',
+    catalogBlock,
+  ].join('\n');
+}
+
+/**
+ * Builds the lightweight dynamic snapshot of the user's current board, wires, live metrics,
+ * and objective status. Placed AFTER the cached prefix so ticking QPS/load numbers never
+ * invalidate the cached lesson system prompt!
+ */
+export function buildLiveBoardSnapshot(
+  mission: MissionDefinition,
+  state: SimulationState,
+  inSolution: boolean,
+): string {
+  const nodeById = new Map(state.nodes.map((n) => [n.id, n]));
+  const tel = state.telemetry;
+  const objectiveLines = mission.objectives.map((goal) => {
+    const res = goal.evaluate(state);
+    return `- [${res.passed ? 'PASS' : 'FAIL'}] ${goal.label}: ${res.currentText} (target: ${res.targetText})`;
+  });
+
+  const nodeLines = state.nodes.map((node) => {
+    const meta = getNodeDisplayMeta(node.kind, state.cloudProvider);
+    const label = node.label ?? PLAIN_BUILDING_LABELS[node.kind];
+    const cfgKeys = Object.entries(node.config).filter(([, v]) => v !== undefined);
+    const cfgStr =
+      cfgKeys.length > 0
+        ? ` config={${cfgKeys.map(([k, v]) => `${k}:${String(v)}`).join(', ')}}`
+        : '';
+    return `- ${node.id} | ${PLAIN_BUILDING_LABELS[node.kind]} (${meta.serviceName}) "${label}" @ (${node.gridX},${node.gridY}) Lv${node.tier} | status=${node.status} load=${Math.round(node.loadRatio * 100)}% queue=${node.queueDepth} dropped=${node.droppedCount} blocked=${node.blockedCount}${cfgStr}`;
+  });
+
+  const edgeLines = state.edges.map((edge) => {
+    const src = nodeById.get(edge.from);
+    const dst = nodeById.get(edge.to);
+    const srcName = src ? `${src.label ?? PLAIN_BUILDING_LABELS[src.kind]} (${src.id})` : edge.from;
+    const dstName = dst ? `${dst.label ?? PLAIN_BUILDING_LABELS[dst.kind]} (${dst.id})` : edge.to;
+    return `- ${srcName} -> ${dstName} | util=${Math.round(edge.utilization * 100)}%${edge.severed ? ' [SEVERED]' : ''}`;
+  });
+
+  const chaosLines =
+    state.activeChaos.length > 0
+      ? state.activeChaos.map((c) => `- ${c.title} (${c.type}, ${Math.ceil(c.remainingSeconds)}s left)`).join('\n')
+      : '- None active';
+
+  return [
+    '=== LIVE BOARD SNAPSHOT (CURRENT MOMENT) ===',
+    `Mode: ${inSolution ? 'Viewing Worked Solution Example' : 'Learner Practice Build'} | Sim: ${state.running ? `Running ${state.speed}x` : 'Paused'} | Grid: ${mission.gridCols}x${mission.gridRows} | Cloud: ${CLOUD_PROVIDERS[state.cloudProvider].name}`,
+    `Telemetry: Traffic ${Math.round(tel.deliveredQps)}/${Math.round(tel.incomingQps)} req/s | Availability ${tel.availabilityPct.toFixed(1)}% | p99 Speed ${Math.round(tel.p99LatencyMs)}ms | Cost $${tel.costPerHour.toFixed(1)}/hr (budget $${mission.budgetPerHour}/hr) | Cache Hit ${Math.round(tel.cacheHitRatePct)}% | CDN Offload ${Math.round(tel.cdnOffloadPct)}% | Bottleneck: ${tel.bottleneckNodeId ?? 'none'} | Complete: ${state.missionComplete ? 'YES' : 'NO'}`,
+    `DDIA Scores: Reliability ${Math.round(tel.reliabilityScore)}/100, Scalability ${Math.round(tel.scalabilityScore)}/100, Maintainability ${Math.round(tel.maintainabilityScore)}/100`,
+    '',
+    `Placed Nodes (${state.nodes.length}):`,
+    nodeLines.join('\n') || '- None',
+    '',
+    `Wires (${state.edges.length}):`,
+    edgeLines.join('\n') || '- None',
+    '',
+    'Objective Checks:',
+    objectiveLines.join('\n') || '- Open sandbox (no fixed pass checks)',
+    '',
+    'Active Stress Tests / Chaos:',
+    chaosLines,
+  ].join('\n');
+}
+
+/**
+ * Assembles the OpenRouter Chat Completions payload with explicit prompt caching breakpoints:
+ * 1. Breakpoint #1 on the static lesson + component catalog system prompt (constant per lesson).
+ * 2. Breakpoint #2 on the last historical turn (when >= 2 prior turns exist) so multi-turn
+ *    conversation prefixes also stay warm in cache.
+ * 3. Fresh live board snapshot appended right beside the latest user question so ticking
+ *    metrics never bust the cached prefix.
+ */
+export function buildOpenRouterRequestPayload(options: {
+  modelId: string;
+  mission: MissionDefinition;
+  state: SimulationState;
+  inSolution: boolean;
+  history: readonly Pick<TutorChatMessage, 'role' | 'content' | 'error'>[];
+  userQuestion: string;
+  sessionId: string;
+  stream?: boolean;
+}): OpenRouterChatRequestPayload {
+  const staticSystemPrompt = buildStaticLessonSystemPrompt(
+    options.mission,
+    options.state.cloudProvider,
+  );
+  const liveSnapshot = buildLiveBoardSnapshot(
+    options.mission,
+    options.state,
+    options.inSolution,
+  );
+
+  const messages: OpenRouterWireMessage[] = [
+    {
+      role: 'system',
+      content: [
+        {
+          type: 'text',
+          text: staticSystemPrompt,
+          cache_control: { type: 'ephemeral' },
+        },
+      ],
+    },
+  ];
+
+  // Keep up to the last 10 clean turns so context stays bounded & cheap
+  const cleanHistory = options.history
+    .filter((m) => !m.error && m.content.trim().length > 0)
+    .slice(-10);
+
+  for (let i = 0; i < cleanHistory.length; i += 1) {
+    const turn = cleanHistory[i];
+    const isLastHistoryTurn = i === cleanHistory.length - 1 && cleanHistory.length >= 2;
+    if (isLastHistoryTurn) {
+      messages.push({
+        role: turn.role,
+        content: [
+          {
+            type: 'text',
+            text: turn.content,
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+      });
+    } else {
+      messages.push({
+        role: turn.role,
+        content: turn.content,
+      });
+    }
+  }
+
+  messages.push({
+    role: 'user',
+    content: `${liveSnapshot}\n\n=== USER QUESTION ===\n${options.userQuestion.trim()}`,
+  });
+
+  return {
+    model: options.modelId,
+    messages,
+    stream: options.stream ?? true,
+    max_tokens: 900,
+    usage: { include: true },
+    session_id: options.sessionId,
+  };
+}
+
+export function parseUsageStats(raw: unknown): TutorUsageStats | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const u = raw as Record<string, unknown>;
+  const promptTokens = typeof u.prompt_tokens === 'number' ? u.prompt_tokens : 0;
+  const completionTokens = typeof u.completion_tokens === 'number' ? u.completion_tokens : 0;
+  const details =
+    u.prompt_tokens_details && typeof u.prompt_tokens_details === 'object'
+      ? (u.prompt_tokens_details as Record<string, unknown>)
+      : null;
+
+  const cachedTokens =
+    typeof details?.cached_tokens === 'number'
+      ? details.cached_tokens
+      : typeof u.cached_tokens === 'number'
+        ? u.cached_tokens
+        : typeof u.cache_read_input_tokens === 'number'
+          ? u.cache_read_input_tokens
+          : 0;
+
+  const cacheWriteTokens =
+    typeof details?.cache_write_tokens === 'number'
+      ? details.cache_write_tokens
+      : typeof u.cache_creation_input_tokens === 'number'
+        ? u.cache_creation_input_tokens
+        : 0;
+
+  const costUsd = typeof u.cost === 'number' ? u.cost : undefined;
+
+  if (promptTokens === 0 && completionTokens === 0 && cachedTokens === 0) {
+    return undefined;
+  }
+  return {
+    promptTokens,
+    completionTokens,
+    cachedTokens,
+    cacheWriteTokens,
+    costUsd,
+  };
+}
+
+export async function sendOpenRouterTutorRequest(options: {
+  apiKey: string;
+  payload: OpenRouterChatRequestPayload;
+  signal?: AbortSignal;
+  onToken?: (deltaText: string) => void;
+  fetchImpl?: typeof fetch;
+}): Promise<{ content: string; usage?: TutorUsageStats }> {
+  const fetcher = options.fetchImpl ?? fetch;
+  const referer =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://flowysystemdesigngame.vercel.app';
+
+  const response = await fetcher(OPENROUTER_API_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${options.apiKey.trim()}`,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': referer,
+      'X-Title': 'System Design',
+    },
+    body: JSON.stringify(options.payload),
+    signal: options.signal,
+  });
+
+  if (!response.ok) {
+    let errDetail = `OpenRouter error (${response.status})`;
+    try {
+      const errJson = (await response.json()) as { error?: { message?: string } };
+      if (errJson?.error?.message) {
+        errDetail = errJson.error.message;
+      }
+    } catch {
+      // Fall back to HTTP status text
+      if (response.statusText) {
+        errDetail = `OpenRouter error (${response.status}): ${response.statusText}`;
+      }
+    }
+    throw new Error(errDetail);
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!options.payload.stream || !contentType.includes('text/event-stream') || !response.body) {
+    const json = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      usage?: unknown;
+    };
+    const content = json.choices?.[0]?.message?.content ?? '';
+    if (content && options.onToken) {
+      options.onToken(content);
+    }
+    return {
+      content,
+      usage: parseUsageStats(json.usage),
+    };
+  }
+
+  // SSE streaming parser
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullText = '';
+  let usage: TutorUsageStats | undefined;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i].trim();
+        if (!line || line.startsWith(':') || !line.startsWith('data:')) {
+          continue;
+        }
+        const dataStr = line.slice(5).trim();
+        if (dataStr === '[DONE]') {
+          continue;
+        }
+        try {
+          const parsed = JSON.parse(dataStr) as {
+            choices?: Array<{ delta?: { content?: string } }>;
+            usage?: unknown;
+            error?: { message?: string };
+          };
+          if (parsed.error?.message) {
+            throw new Error(parsed.error.message);
+          }
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string' && delta.length > 0) {
+            fullText += delta;
+            options.onToken?.(delta);
+          }
+          const parsedUsage = parseUsageStats(parsed.usage);
+          if (parsedUsage) {
+            usage = parsedUsage;
+          }
+        } catch (parseErr) {
+          if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
+            throw parseErr;
+          }
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { content: fullText, usage };
+}

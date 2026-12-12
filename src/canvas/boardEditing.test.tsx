@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BuildDock, computeHorizontalWheelDelta } from '../components/BuildDock';
 import { CampaignModal } from '../components/CampaignModal';
 import { LearningRail } from '../components/LearningRail';
+import { LessonTutorChat } from '../components/LessonTutorChat';
 import { NodeInspector } from '../components/NodeInspector';
 import { TelemetryBar } from '../components/TelemetryBar';
 import { ALL_MISSIONS, getMissionById } from '../data/missions';
@@ -302,8 +303,29 @@ describe('Board editing', () => {
     );
     expect(railHtml).toContain('Lab procedure');
     expect(railHtml).toContain('Config settings to think about');
+    expect(railHtml).toContain('Ask AI tutor about this lesson');
     expect(railHtml).not.toContain('Step 1 of');
     expect(railHtml).not.toContain('Place App Server');
+
+    const tutorHtml = renderToStaticMarkup(
+      <LessonTutorChat
+        mission={mission}
+        state={state}
+        inSolution={false}
+        messages={[]}
+        sessionId="test-session"
+        onMessagesChange={vi.fn()}
+      />
+    );
+    expect(tutorHtml).toContain('OpenRouter Key Slot');
+    expect(tutorHtml).toContain('cookies only');
+    expect(tutorHtml).toContain('Prompt Cache');
+    expect(tutorHtml).toContain('Gemini 4 Hydrogen');
+    expect(tutorHtml).toContain('Claude Sonnet 5.5');
+    expect(tutorHtml).toContain('GPT-6.2 Sol');
+    expect(tutorHtml).toContain('Claude Haiku 5.5');
+    expect(tutorHtml).toContain('DeepSeek V4.1 Flash');
+    expect(tutorHtml).toContain('2 nodes · 1 wires synced');
   });
 
   it('resolves dock drag-and-drop coordinates to valid grid tiles and distinguishes touch scroll vs drag', () => {

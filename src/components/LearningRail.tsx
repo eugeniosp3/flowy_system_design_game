@@ -1,18 +1,22 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  MessageSquare,
   PanelLeftClose,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
 import type { MissionGuidedStep } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
+import type { TutorChatMessage } from '../engine/openRouterChat';
 import type { LessonGuideBullet, MissionDefinition, NodeKind, SimulationState } from '../types/game';
 import { PredictionCheck } from './PredictionCheck';
 import { LessonTerms, rich } from './LessonTerms';
+import { LessonTutorChat } from './LessonTutorChat';
 
 export interface LearningRailProps {
   inSolution: boolean;
@@ -66,23 +70,60 @@ export function LearningRail(props: LearningRailProps) {
   }));
   const passedObjectives = objectiveResults.filter(item => item.result.passed).length;
   const hasBudgetLimit = !lab && mission.budgetPerHour > 0 && mission.budgetPerHour < 9000;
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<TutorChatMessage[]>([]);
+  const [chatSessionId, setChatSessionId] = useState(
+    () => `strata-${mission.id}-${Math.random().toString(36).slice(2, 8)}`,
+  );
   const heading = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
-    if (!collapsed) heading.current?.focus({ preventScroll: true });
-  }, [collapsed, inSolution]);
+    setChatMessages([]);
+    setChatSessionId(`strata-${mission.id}-${Math.random().toString(36).slice(2, 8)}`);
+  }, [mission.id]);
+
+  useEffect(() => {
+    if (!collapsed && !chatOpen) heading.current?.focus({ preventScroll: true });
+  }, [collapsed, inSolution, chatOpen]);
 
   if (collapsed) return null;
   return (
-    <aside aria-label={inSolution ? 'Worked solution' : 'Lesson'} className="lesson absolute inset-0 z-50 flex min-h-0 flex-col border-r border-line bg-panel text-[15px] leading-relaxed text-ink-body lg:static lg:w-[clamp(350px,29vw,440px)] lg:shrink-0">
+    <aside aria-label={chatOpen ? 'Lesson AI chat' : inSolution ? 'Worked solution' : 'Lesson'} className="lesson absolute inset-0 z-50 flex min-h-0 flex-col border-r border-line bg-panel text-[15px] leading-relaxed text-ink-body lg:static lg:w-[clamp(350px,29vw,440px)] lg:shrink-0">
       <div className="flex items-center justify-between gap-2 px-5 pt-3 text-sm font-medium text-ink-secondary">
-        <button className="hover:text-volt-ink" onClick={props.onOpenCampaignModal}>
+        <button className="hover:text-volt-ink cursor-pointer" onClick={props.onOpenCampaignModal}>
           {inSolution ? `Solution · ${mission.title}` : `${lab ? 'Final lab' : `Lesson ${props.lessonNumber} of ${props.totalLessons}`} · ~${minutes} min`}
           {!inSolution && props.completedMissionIds.includes(mission.id) && !lab && ' · Done'}
         </button>
-        <button className="grid size-9 place-items-center rounded-lg hover:bg-hover" aria-label={isOverlayMode ? 'View diagram' : 'Hide lesson'} onClick={onToggleCollapse}>
-          {isOverlayMode ? <X size={19} /> : <PanelLeftClose size={18} />}
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className={`grid size-9 place-items-center rounded-lg transition-colors cursor-pointer ${
+              chatOpen
+                ? 'bg-volt text-volt-on hover:bg-volt-hover'
+                : 'text-ink-secondary hover:bg-hover hover:text-volt-ink'
+            }`}
+            aria-label={chatOpen ? 'Back to lesson guide' : 'Ask AI tutor about this lesson'}
+            aria-pressed={chatOpen}
+            title={chatOpen ? 'Back to lesson guide' : 'Ask AI tutor about this lesson'}
+            onClick={() => setChatOpen((open) => !open)}
+          >
+            {chatOpen ? <BookOpen size={18} /> : <MessageSquare size={18} />}
+          </button>
+          <button className="grid size-9 place-items-center rounded-lg hover:bg-hover cursor-pointer" aria-label={isOverlayMode ? 'View diagram' : 'Hide lesson'} onClick={onToggleCollapse}>
+            {isOverlayMode ? <X size={19} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
       </div>
+      {chatOpen ? (
+        <LessonTutorChat
+          mission={mission}
+          state={state}
+          inSolution={inSolution}
+          messages={chatMessages}
+          sessionId={chatSessionId}
+          onMessagesChange={setChatMessages}
+        />
+      ) : (
       <LessonTerms key={`${mission.id}-${inSolution}`}>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [overflow-wrap:anywhere]">
         <h1 ref={heading} tabIndex={-1} className="mb-2 font-display text-[25px] font-bold leading-tight tracking-tight text-ink outline-none">
@@ -209,6 +250,7 @@ export function LearningRail(props: LearningRailProps) {
         <button className="py-2 text-sm text-ink-secondary hover:text-ink" onClick={props.onResetMission}>{inSolution ? 'Reset example' : 'Restart this build'}</button>
       </div>
       </LessonTerms>
+      )}
       <nav aria-label="Lesson navigation" className="flex items-center justify-between gap-2 border-t border-line px-4 py-2 text-sm font-semibold">
         <button className="flex min-h-10 items-center disabled:opacity-40" disabled={!props.hasPrevMission} onClick={props.onPrevMission}><ChevronLeft size={16}/> Previous</button>
         {isOverlayMode && <button className="text-volt-ink" onClick={onToggleCollapse}>View diagram</button>}
