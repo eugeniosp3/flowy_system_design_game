@@ -409,6 +409,13 @@ export interface LessonGuideBullet {
   details?: string[];
 }
 
+export interface LessonConfigNote {
+  /** Component and setting name to inspect (e.g., "SQL Database · Storage Engine") */
+  setting: string;
+  /** Plain-English trade-off or experiment prompt */
+  consideration: string;
+}
+
 export interface LessonGuideContent {
   /** Part 1: Short scannable plain-English summary of everything you need to know */
   guideHeadline: string;
@@ -420,6 +427,10 @@ export interface LessonGuideContent {
   guideTerms: LessonTermCallout[];
   /** Part 2: The challenge clearly written in plain English */
   challengeSummary: string;
+  /** Numbered recipe / lab procedure telling the learner what to build and test */
+  labProcedure: string[];
+  /** Inspector settings and trade-offs worth thinking about and testing */
+  configConsiderations: LessonConfigNote[];
   /** Part 3: Crisp scannable explanation of the solution with important terms called out */
   solutionHeadline: string;
   solutionIntro: string;

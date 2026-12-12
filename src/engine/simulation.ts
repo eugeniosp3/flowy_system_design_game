@@ -3442,12 +3442,12 @@ function stepNodeHealthAndCounters(
       return node;
     }
 
-    // 1. Currently repairing (either manual click or monitor auto-heal)
+    // 1. Currently recovering (auto-reboot after crash or monitor auto-heal)
     if (node.status === 'repairing') {
-      // Manual repair (no monitor): ~0.55/sec; Monitor auto-repair: ~0.28/sec (+0.05 for extra monitor)
+      // Monitor auto-heal: ~0.28/sec (+0.06 per extra monitor); unmonitored auto-reboot: ~0.15/sec
       const rate = hasHealthyMonitor
         ? 0.28 + Math.min(0.12, (healthyMonitorCount - 1) * 0.06)
-        : 0.55;
+        : 0.15;
       node.repairProgress = Math.min(1, node.repairProgress + rate * dt);
       node.health = Math.max(node.health, Math.round(node.repairProgress * 100));
 
@@ -3462,49 +3462,41 @@ function stepNodeHealthAndCounters(
       return node;
     }
 
-    // 2. Currently down
+    // 2. Currently down (e.g. from a live node_crash stress test) -> begin automatic recovery
     if (node.status === 'down' || node.health <= 0) {
       node.health = 0;
-      node.status = 'down';
       node.loadRatio = 0;
+      node.status = 'repairing';
       if (hasHealthyMonitor && node.kind !== 'monitor') {
-        node.status = 'repairing';
         node.repairProgress = 0.05;
         node.pulseIntensity = 0.85;
         pushBurst(bursts, node.gridX, node.gridY, 'repair', 'AUTO-HEAL', 1.15);
+      } else {
+        node.repairProgress = 0.02;
+        node.pulseIntensity = 0.65;
+        pushBurst(bursts, node.gridX, node.gridY, 'repair', 'REBOOTING', 1.15);
       }
       return node;
     }
 
-    // 3. Active node: check overload heat or passive recovery
+    // 3. Active node: overload degrades health down to a stressed floor (never bricks permanently)
+    //    and recovers automatically as soon as load drops below capacity.
     const load = node.loadRatio;
     if (load > 1.15) {
       const excess = Math.min(1.5, load - 1.15);
       const heatShield = hasHealthyMonitor ? 0.58 : 1.0;
       const damagePerSec = (4.2 + excess * 10.5) * heatShield;
-      node.health = Math.max(0, node.health - damagePerSec * dt);
-    } else if (load <= 0.95 && node.health < 100) {
-      const coolRate = hasHealthyMonitor ? 8.0 : 3.2;
+      node.health = Math.max(40, node.health - damagePerSec * dt);
+    } else if (load <= 1.0 && node.health < 100) {
+      const coolRate = hasHealthyMonitor ? 14.0 : 8.5;
       node.health = Math.min(100, node.health + coolRate * dt);
     }
 
     // Transition status from health & load
-    if (node.health <= 0) {
-      node.health = 0;
-      node.status = 'down';
-      node.repairProgress = 0;
-      node.pulseIntensity = 1;
-      pushBurst(bursts, node.gridX, node.gridY, 'fault', 'OVERLOAD', 1.5);
-    } else if (node.health < 35) {
-      if (hasHealthyMonitor && node.kind !== 'monitor' && load <= 1.25) {
-        node.status = 'repairing';
-        node.repairProgress = Math.max(node.repairProgress, 0.12);
-        pushBurst(bursts, node.gridX, node.gridY, 'repair', 'AUTO-HEAL', 1.1);
-      } else {
-        node.status = 'degraded';
-      }
-    } else if (load > 1.15) {
+    if (load > 1.15) {
       node.status = 'stressed';
+    } else if (node.health < 35) {
+      node.status = 'degraded';
     } else {
       node.status = 'healthy';
     }

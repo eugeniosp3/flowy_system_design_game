@@ -25,15 +25,11 @@ import {
   Share2,
   ShieldCheck,
   Trash2,
-  Wrench,
   X,
   Zap,
 } from 'lucide-react';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from '../data/cloudProviders';
-import {
-  COMPONENT_GUIDES,
-  getMissionFleetPlan,
-} from '../data/componentGuides';
+import { COMPONENT_GUIDES } from '../data/componentGuides';
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import {
   getNodeEffectiveLatency,
@@ -58,7 +54,7 @@ export interface NodeInspectorProps {
   preferOverviewDefault?: boolean;
   onClose: () => void;
   onUpgradeNode: (nodeId: string) => void;
-  onRepairNode: (nodeId: string) => void;
+  onRepairNode?: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
   onStartConnect: (nodeId: string) => void;
   onUpdateConfig: (nodeId: string, config: Partial<NodeConfig>) => void;
@@ -118,7 +114,7 @@ const STATUS_SPECS: Record<NodeHealthStatus, StatusSpec> = {
     pulse: true,
   },
   repairing: {
-    label: 'Fixing',
+    label: 'Rebooting',
     textClass: 'text-cyan',
     dotClass: 'bg-cyan',
     pulse: true,
@@ -259,7 +255,6 @@ function buildVariantConfigPatch(
 
 interface FleetSummary {
   currentCount: number;
-  expectedCount: number | null;
   maxCount: number;
   atMax: boolean;
   inlineText: string;
@@ -269,8 +264,7 @@ interface FleetSummary {
 function computeFleetSummary(
   kind: NodeKind,
   maxCount: number,
-  allNodes?: CityNode[],
-  mission?: MissionDefinition
+  allNodes?: CityNode[]
 ): FleetSummary | null {
   if (!allNodes) return null;
 
@@ -281,29 +275,12 @@ function computeFleetSummary(
     }
   }
 
-  let expectedCount: number | null = null;
-  if (mission && mission.act !== 'sandbox') {
-    const plan = getMissionFleetPlan(mission, allNodes);
-    const entry = plan.find((item) => item.kind === kind);
-    expectedCount = entry ? entry.expectedCount : 0;
-  }
-
   const atMax = maxCount > 0 && currentCount >= maxCount;
-  const hasRec = expectedCount !== null && expectedCount > 0;
-
-  const inlineText =
-    hasRec && expectedCount !== null
-      ? `${currentCount}/${expectedCount} · max ${maxCount}`
-      : `${currentCount} · max ${maxCount}`;
-
-  const guideText =
-    hasRec && expectedCount !== null
-      ? `${currentCount}/${expectedCount} goal · max ${maxCount}`
-      : `${currentCount} placed · max ${maxCount}`;
+  const inlineText = `${currentCount} · max ${maxCount}`;
+  const guideText = `${currentCount} placed · max ${maxCount}`;
 
   return {
     currentCount,
-    expectedCount,
     maxCount,
     atMax,
     inlineText,
@@ -353,12 +330,10 @@ function resolveDefaultTab(
 export function NodeInspector({
   node,
   cloudProvider,
-  mission,
   allNodes,
   preferOverviewDefault = false,
   onClose,
   onUpgradeNode,
-  onRepairNode,
   onDeleteNode,
   onStartConnect,
   onUpdateConfig,
@@ -371,8 +346,6 @@ export function NodeInspector({
   const statusSpec = STATUS_SPECS[node.status];
 
   const isSource = Boolean(catalog.isSource);
-  const needsRepair =
-    node.status === 'down' || node.status === 'degraded' || node.health < 85;
   const isRepairing = node.status === 'repairing';
 
   const configField = guide.configField;
@@ -414,9 +387,9 @@ export function NodeInspector({
   const fleetInfo = useMemo(
     () =>
       !isSource
-        ? computeFleetSummary(node.kind, guide.maxCount, allNodes, mission)
+        ? computeFleetSummary(node.kind, guide.maxCount, allNodes)
         : null,
-    [allNodes, guide.maxCount, isSource, mission, node.kind]
+    [allNodes, guide.maxCount, isSource, node.kind]
   );
 
   const nominalCurrentNode: CityNode = {
@@ -612,7 +585,7 @@ export function NodeInspector({
               />
               <span>
                 {isRepairing
-                  ? `Fixing ${Math.round(node.repairProgress * 100)}%`
+                  ? `Rebooting ${Math.round(node.repairProgress * 100)}%`
                   : statusSpec.label}
               </span>
             </span>
@@ -1253,25 +1226,6 @@ export function NodeInspector({
 
       {/* PINNED MINIMAL ACTION FOOTER */}
       <footer className="shrink-0 space-y-2 border-t border-line bg-bar px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3">
-        {(needsRepair || isRepairing) && (
-          <button
-            type="button"
-            onClick={() => onRepairNode(node.id)}
-            className={`flex min-h-[40px] lg:min-h-[36px] w-full items-center justify-center gap-2 rounded-[2px] px-3 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
-              isRepairing
-                ? 'border border-line-strong/30 bg-volt text-volt-on hover:bg-volt-hover'
-                : 'bg-ok text-panel hover:bg-ok/90'
-            }`}
-          >
-            <Wrench
-              className={`h-3.5 w-3.5 ${isRepairing ? 'animate-spin' : ''}`}
-            />
-            {isRepairing
-              ? `Fixing ${Math.round(node.repairProgress * 100)}% · Speed Up +30%`
-              : 'Fix Now'}
-          </button>
-        )}
-
         {!isSource && (
           <button
             type="button"

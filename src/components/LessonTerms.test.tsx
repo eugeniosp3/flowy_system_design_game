@@ -32,6 +32,14 @@ describe('Lesson definitions', () => {
 
   it.each(ALL_MISSIONS)('includes help in the lesson and solution for $id', mission => {
     const guide = getLessonGuide(mission.id);
+    expect(guide.labProcedure.length).toBeGreaterThanOrEqual(3);
+    expect(guide.configConsiderations.length).toBeGreaterThanOrEqual(2);
+    const procedureText = [
+      ...guide.labProcedure,
+      ...guide.configConsiderations.map(item => `${item.setting} ${item.consideration}`),
+    ].join(' ');
+    expect(render(procedureText)).toContain('data-term');
+    expect(procedureText).not.toMatch(/\b(city|cities|buildings)\b/i);
     for (const points of [guide.guidePoints, guide.solutionPoints]) {
       const text = points.flatMap(point => [point.lead, ...(point.details ?? [])]).join(' ');
       expect(render(text)).toContain('data-term');

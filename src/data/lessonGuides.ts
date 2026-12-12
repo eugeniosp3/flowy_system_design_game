@@ -66,7 +66,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'People open 55 posts and save 20 new ones every second. Connect **Public Internet → App Server → SQL Database** to handle all **75 requests**. Check the live goals below.',
+      'People open 55 posts and save 20 new ones every second. Connect **Public Internet → App Server → SQL Database** to handle all **75 requests** within the **$60/hr** budget.',
+    labProcedure: [
+      'Place one **App Server** and one **SQL Database** from the bottom dock onto open squares (optionally place **DNS Lookup** first).',
+      'Wire **Public Internet → App Server → SQL Database** left-to-right so reads and writes reach storage.',
+      'Watch the live top bar confirm **75/75** traffic handled, **98%+** uptime, and fast response speed.',
+      'Click your **SQL Database** and **App Server** to inspect their live capacity, speed, and hourly cost.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'SQL Database · Storage Engine (B-Tree vs. LSM-Tree)',
+        consideration:
+          'Traffic here is read-heavy (55 reads vs. 20 writes/s). Compare **B-Tree** (faster lookups) against **LSM-Tree** (higher write capacity, slightly slower reads) and watch live Speed change.',
+      },
+      {
+        setting: 'App Server · Compute Runtime (Containers vs. Serverless)',
+        consideration:
+          'Compare **Always-On Containers** (predictable speed) against **Serverless** (cheaper per hour, adds cold-start tail latency).',
+      },
+      {
+        setting: 'Component Upgrades (Level 1 → 3)',
+        consideration:
+          'Check whether Level 1 already has headroom before paying extra per hour to upgrade.',
+      },
+    ],
     solutionHeadline: 'Why separate the app server and the database?',
     solutionIntro:
       'The **App Server** answers questions. The **Database** keeps the posts, even when you restart the app.',
@@ -173,7 +196,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Share the work between at least **two App Servers**. Keep the Database connected and see whether both servers get traffic.',
+      'Traffic jumped to **220 req/s** (170 reads, 50 writes), overwhelming your single Level 1 **App Server**. Spread traffic across at least **two App Servers** behind a **Load Balancer** within **$135/hr**.',
+    labProcedure: [
+      'Observe the red congestion hitting the starter **App Server** while your upgraded Level 3 **SQL Database** stays green.',
+      'Right-click (or use Delete) to remove the direct wire from **DNS Lookup → App Server**.',
+      'Place a **Load Balancer** between **DNS Lookup** and your compute tier, plus **1–2 additional App Servers**.',
+      'Wire **DNS Lookup → Load Balancer → each App Server → SQL Database** and watch load split evenly across the pool.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Load Balancer · Routing Layer (L7 Application vs. L4 Network)',
+        consideration:
+          'Compare **L7 Application** (smarter HTTP/path routing, small latency cost) against **L4 Network** (raw TCP speed and higher throughput).',
+      },
+      {
+        setting: 'Horizontal Scale-Out vs. Vertical Upgrade',
+        consideration:
+          'Notice how adding sibling **App Servers** removes the single-server bottleneck and adds redundancy, whereas upgrading one box alone still leaves a **Single Point of Failure**.',
+      },
+    ],
     solutionHeadline: 'How can three servers share the work?',
     solutionIntro:
       'The **Load Balancer** divides 220 requests a second among three app servers. Each handles about 73, with room for a rush.',
@@ -273,7 +314,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Keep a fast copy of popular posts. Serve at least **55% of reads** from the cache while still saving changes to the database.',
+      'Serve **320 reads/s** and **40 writes/s** when a single **SQL Database** is drowning. Put a **Memory Cache** in front of the database to absorb at least **55% of reads** within **$120/hr**.',
+    labProcedure: [
+      'Watch the starter **SQL Database** overload under 320 reads/s even though all four **App Servers** have room.',
+      'Place a **Memory Cache** between your **App Servers** and the **SQL Database**.',
+      'Wire every **App Server → Memory Cache**, and wire **Memory Cache → SQL Database** to handle cache misses (keep direct App → Database writes intact).',
+      'Watch the road into the **SQL Database** cool from red to green as popular reads return directly from RAM.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Memory Cache · Loading Strategy (Cache-Aside vs. Write-Through vs. Read-Through)',
+        consideration:
+          'Test all three modes in the Inspector: **Cache-Aside** loads on demand, **Write-Through** raises hit rate and freshness at a write-latency cost, and **Read-Through** lets the cache manage fetches.',
+      },
+      {
+        setting: 'Cache Sizing · Upgrade Level vs. Extra Nodes',
+        consideration:
+          'Check cache utilization — upgrading one **Memory Cache** raises capacity and hit rate without splitting hot keys across multiple caches.',
+      },
+    ],
     solutionHeadline: 'Why save a copy in memory?',
     solutionIntro:
       'The **Memory Cache** remembers popular posts. When someone asks for the same post again, the database can skip that lookup.',
@@ -380,7 +439,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Give photos their own route. Have the **CDN** serve at least 65% of file requests while the app handles everything else.',
+      '**260 static image/file requests/s** are clogging your **App Servers**. Build a dedicated **Edge CDN → Object Storage** lane that serves at least **65% of static files** at the edge within **$115/hr**.',
+    labProcedure: [
+      'Notice how the **260 static req/s** flood your API path alongside regular reads and writes.',
+      'Place an **Edge CDN** and an **Object Storage** vault along a clean top lane.',
+      'Wire **DNS Lookup → Edge CDN → Object Storage** so static file requests split off at the front door while API reads and writes stay on the **Load Balancer** lane.',
+      'Watch the CDN serve ~86%+ of file fetches at the edge and check that global **Speed** drops sharply.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Edge CDN · Upgrade Level (Edge Cache Hit Ratio)',
+        consideration:
+          'Inspect how upgrading the **Edge CDN** increases edge offload (86% → 92%) and reduces origin traffic hitting **Object Storage**.',
+      },
+      {
+        setting: 'Load Balancer · L7 vs. L4 Routing',
+        consideration:
+          'Now that static files take a separate **Edge CDN** path, check whether your **Load Balancer** has plenty of breathing room at Level 1.',
+      },
+    ],
     solutionHeadline: 'Why keep images closer to people?',
     solutionIntro:
       'The **Edge CDN** serves 260 file requests a second from nearby copies. Your two app servers can focus on the rest.',
@@ -480,7 +557,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Add **two read replicas** to help with requests the cache cannot answer. Keep new posts going to the main database.',
+      'Reads surged to **420/s** plus **65 writes/s** — even after caching, cache-miss reads swamp the primary **SQL Database**. Add at least **two Read Replicas** within **$170/hr**.',
+    labProcedure: [
+      'Observe the primary **SQL Database** struggling under combined cache-miss reads and 65 writes/s.',
+      'Place **2 Read Replicas** beside the primary **SQL Database**.',
+      'Wire **Memory Cache → both Read Replicas** (or **App Servers → Read Replicas**) so overflow reads fan out to followers, and wire **SQL Database → both Read Replicas** for replication updates.',
+      'Verify that writes still terminate at the primary **SQL Database** while read load spreads evenly across the replicas.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'SQL Database · Replication Mode (Async vs. Sync)',
+        consideration:
+          'Click the primary **SQL Database** and toggle **Async** (faster writes, slight **replication lag**) vs. **Sync** (zero lag and higher durability, noticeably slower writes).',
+      },
+      {
+        setting: 'SQL Database · Storage Engine (B-Tree vs. LSM-Tree)',
+        consideration:
+          'Now that **Read Replicas** absorb most reads, the primary focuses on writes — test whether **LSM-Tree** improves write headroom here.',
+      },
+      {
+        setting: 'Replica Fleet Sizing (2 vs. 8)',
+        consideration:
+          'More replicas add read capacity but increase cost and sync coordination overhead; watch your hourly budget.',
+      },
+    ],
     solutionHeadline: 'What if a copy falls behind?',
     solutionIntro:
       'Two **Read Replicas** answer questions about saved data. The main database handles 65 changes a second, but a copy may briefly show an older answer.',
@@ -580,7 +680,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Give uploads a separate route. Split at least **80% of large files** into pieces and let background workers prepare the videos.',
+      '**45 large video uploads/s** are jamming your **App Servers** and slowing regular browsing. Build an asynchronous **File Splitter → Message Queue → Video Encoder → Object Storage** pipeline within **$175/hr**.',
+    labProcedure: [
+      'Place a **File Splitter**, **Message Queue**, **Video Encoder**, and **Object Storage** (or reuse existing storage) along a dedicated upload lane.',
+      'Wire **Load Balancer → File Splitter → Message Queue → Video Encoder → Object Storage** so heavy uploads bypass your **App Servers**.',
+      'Keep your normal **App Server → Memory Cache → SQL Database** lane clear for regular reads.',
+      'Confirm at least **80% of heavy uploads** are chunked cleanly and watch browsing **Speed** recover.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'File Splitter · Splitting Mode (Multipart/TUS vs. GOP Video Segments)',
+        consideration:
+          'Switch from general **Multipart/TUS** to **GOP Video Segments** to align chunks on video keyframes and boost encoding efficiency.',
+      },
+      {
+        setting: 'Message Queue · Broker Style (Job Queue vs. Event Log)',
+        consideration:
+          'Compare **Job Queue** (work items deleted after processing) against **Replayable Event Log** (better spike absorption and multi-consumer replay).',
+      },
+    ],
     solutionHeadline: 'Why not make everyone wait for uploads?',
     solutionIntro:
       'The **File Splitter** breaks a video into pieces. A **Queue** holds work for the **Video Encoder** so people can still browse while it runs.',
@@ -680,7 +798,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Put a **gateway** in front of the app. Close any route around it and stop at least **85% of attacks**.',
+      'A **160 req/s bot flood** is slamming your exposed **Load Balancer**. Place an **API Gateway** at the front door, block at least **85% of attacks**, and close every bypass wire within **$155/hr**.',
+    labProcedure: [
+      'Delete the unprotected direct wire from **DNS Lookup → Load Balancer** so bot traffic cannot bypass your firewall.',
+      'Place an **API Gateway** between **DNS Lookup** and your **Load Balancer**.',
+      'Wire **DNS Lookup → API Gateway → Load Balancer** so every API request passes through edge rate limiting and WAF checks.',
+      'Verify the gateway blocks **85%+ of attacks** while real users stay fast and online.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'API Gateway · Rate Limiter Mode (Token Bucket vs. Sliding Window)',
+        consideration:
+          'Compare **Token Bucket** (burst-friendly, zero extra latency) against **Sliding Window** (stricter flood cutoff at a tiny latency cost).',
+      },
+      {
+        setting: 'API Gateway · Upgrade Level',
+        consideration:
+          'Check gateway utilization under 220 reads + 60 writes + 160 attacks/s — upgrading raises capacity without chaining extra gateway hops.',
+      },
+    ],
     solutionHeadline: 'How do you stop a flood of requests?',
     solutionIntro:
       'The **API Gateway & Firewall** checks traffic before it reaches the app. If it blocks too much, real people get turned away too.',
@@ -780,7 +916,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Spread new records across **shards**. Keep the cache working for popular reads. What decides where a new record goes?',
+      'Writes spiked to **260/s** — far beyond a single **SQL Database**. Replace the single primary database with **Sharded Databases** while keeping your **Memory Cache** active within **$195/hr**.',
+    labProcedure: [
+      'Observe the single **SQL Database** saturating under 260 writes/s (adding more **Read Replicas** cannot scale writes).',
+      'Place **2 Sharded Databases** on the data tier.',
+      'Wire your **App Servers** and **Memory Cache** into both **Sharded Databases** so reads and writes spread across independent partitions.',
+      'Remove the overloaded single **SQL Database** (and any obsolete replica wires) so writes stop bottlenecking on it.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Sharded Database · Partitioning Strategy (Consistent Hashing vs. Key-Range)',
+        consideration:
+          'Compare **Consistent Hashing** (spreads write keys evenly, avoids hot shards) against **Key-Range** (great for ordered scans, risks hot-spot writes on recent timestamps).',
+      },
+      {
+        setting: 'Sharded Database · Storage Engine (B-Tree vs. LSM-Tree)',
+        consideration:
+          'With 260 writes/s, test **LSM-Tree** for higher write throughput and lower write latency versus **B-Tree** for snappier point reads.',
+      },
+    ],
     solutionHeadline: 'What if one database cannot keep up?',
     solutionIntro:
       '**Sharding** splits the records across machines. They can share 260 changes a second, but finding data across several machines gets harder.',
@@ -880,7 +1034,25 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Remove places where one failure stops the whole app. Add a **Health Monitor** and survive a failure while keeping at least **98.5%** of requests working.',
+      'Eliminate every **Single Point of Failure (SPOF)**, add a **Health Monitor** for fast auto-healing, and survive a live server crash with **98.5%+ uptime** within **$255/hr**.',
+    labProcedure: [
+      'Inspect every tier from left to right and spot any single component whose crash would sever traffic (**DNS**, **API Gateway**, **Load Balancer**, **Memory Cache**, **SQL/Replicas**, **CDN**).',
+      'Add a redundant second copy for each critical single-node tier and wire both copies into upstream and downstream neighbors so traffic fails over automatically.',
+      'Place a **Health Monitor** anywhere on the grid (no wires needed) to speed up automatic crash recovery and shield overload heat.',
+      'Open **Tools → Stress tests** (or wait for the live crash drill) and confirm uptime stays above **98.5%** while the crashed node automatically reboots.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'SQL Database · Replication Mode (Async vs. Sync)',
+        consideration:
+          'Weigh **Sync** (zero data loss during failover) against **Async** (faster write speed during normal operation).',
+      },
+      {
+        setting: 'Redundancy vs. Budget ($255/hr)',
+        consideration:
+          'Decide which tiers need two Level 1 nodes for failover instead of one expensive Level 3 node that stays a single point of failure.',
+      },
+    ],
     solutionHeadline: 'What happens when a server fails?',
     solutionIntro:
       'Extra servers give traffic another route. The **Health Monitor** helps the system detect failures and recover faster.',
@@ -987,7 +1159,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Handle **880 requests a second**. Keep streams playing during uploads and let people browse titles while videos are processed.',
+      'Design **YouTube** from a blank board for **880 req/s** (420 static video streams, 260 metadata reads, 60 writes, 80 heavy uploads, 60 attacks) within **$260/hr**.',
+    labProcedure: [
+      'Build the **Edge & Defense** entry: **Public Internet → DNS Lookup → API Gateway** (for API/uploads) plus a parallel **Edge CDN → Object Storage** lane for the 420 video stream reads/s.',
+      'Build the **Metadata API** lane: **API Gateway → Load Balancer → App Servers → Memory Cache → Sharded Database** for fast video titles, view counts, and comments.',
+      'Build the **Async Video Upload** lane: **Load Balancer (or Gateway) → File Splitter → Message Queue → Video Encoder → Object Storage** so 80 heavy uploads/s never block viewers.',
+      'Add a **Health Monitor** and verify playback, uploads, metadata speed, and budget all stay green.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'File Splitter · GOP Video Segments vs. Multipart/TUS',
+        consideration:
+          'Switch the **File Splitter** to **GOP Video Segments** so raw videos split cleanly on keyframes for parallel **Video Encoder** throughput.',
+      },
+      {
+        setting: 'Message Queue · Event Log vs. Job Queue',
+        consideration:
+          'Compare **Event Log** (absorbs upload bursts and lets thumbnails, captions, and transcoding consume the same stream) vs. **Job Queue**.',
+      },
+      {
+        setting: 'Sharded Database · Storage Engine & Partitioning',
+        consideration:
+          'Choose **Consistent Hashing** to avoid hot video-ID shards and weigh **B-Tree** (fast metadata reads) vs. **LSM-Tree** (heavy view-count/comment writes).',
+      },
+    ],
     solutionHeadline: 'Why can you watch while others upload?',
     solutionIntro:
       'Playing a video, preparing a new upload and looking up titles use separate routes. A big upload does not have to hold up playback.',
@@ -1094,7 +1289,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Handle **1,000 requests a second**. Keep feeds fast during a viral post and explain which updates you can postpone.',
+      'Design **Meta News Feed** for **1,000 req/s** (340 reads, 140 writes, 260 photos, 180 celebrity viral spikes, 80 attacks) within **$280/hr**.',
+    labProcedure: [
+      'Route static media off the main path with **DNS Lookup → Edge CDN → Object Storage** so 260 photo requests/s stay at the edge.',
+      'Front the API and viral traffic with **API Gateway → Load Balancer → App Servers** (wire both **Public Internet** and **Viral Source** into your front door).',
+      'Build the **Hybrid Fan-Out** lane: wire **App Servers → Message Queue → Feed Workers → Memory Cache** so viral posts absorb smoothly instead of hammering databases.',
+      'Back your **App Servers** and **Memory Cache** with **Sharded Databases** for 140 writes/s + feed storage, and place a **Health Monitor**.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Memory Cache · Cache-Aside vs. Write-Through',
+        consideration:
+          'Feed reads dominate — test **Write-Through** (pre-warmed hot feeds, higher hit rate) against **Cache-Aside** (faster post writes).',
+      },
+      {
+        setting: 'Message Queue · Replayable Event Log vs. Job Queue',
+        consideration:
+          'Test **Replayable Event Log** for better spike buffering when a celebrity posts to millions of followers.',
+      },
+      {
+        setting: 'Sharded Database · Consistent Hashing vs. Key-Range',
+        consideration:
+          'Use **Consistent Hashing** so a viral post or hot user ID does not overload a single shard.',
+      },
+    ],
     solutionHeadline: 'What happens when a post goes viral?',
     solutionIntro:
       'A background worker adds ordinary posts to feeds. A **Cache** keeps popular posts ready so millions of readers need not ask the database for the same thing.',
@@ -1201,7 +1419,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Keep messages flowing while people send attachments. Use **two or more chat servers** and give files their own route.',
+      'Design **WhatsApp** for **950 req/s** (**460 live chat**, 160 reads, 120 writes, 120 media, 20 uploads, 70 attacks) with sub-150ms delivery within **$260/hr**.',
+    labProcedure: [
+      'Front all public traffic with **DNS Lookup → API Gateway** (blocking 70 attacks/s) and branch static media to **Edge CDN → Object Storage**.',
+      'Build a redundant **Real-Time Chat** lane: **Load Balancer → 2+ WebSocket servers → Message Queue** (offline delivery buffer) and **Sharded Databases** (message history).',
+      'Keep **App Servers** + **Memory Cache** wired for presence, profiles, and chat lookups.',
+      'Isolate photo/video attachments on a separate **File Splitter → Object Storage** lane so attachments never delay live text messages.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Load Balancer · L4 Network vs. L7 Application',
+        consideration:
+          'Persistent **WebSocket** connections benefit from **L4 Network** routing (lower latency and higher concurrent throughput).',
+      },
+      {
+        setting: 'Sharded Database · LSM-Tree vs. B-Tree',
+        consideration:
+          'Chat is append-heavy (120 writes/s + chat logs) — test **LSM-Tree** for higher write throughput and lower write latency.',
+      },
+      {
+        setting: 'Message Queue · Job Queue vs. Event Log',
+        consideration:
+          'Compare **Event Log** (ordered message replay for reconnecting phones) against **Job Queue** (simple offline push delivery).',
+      },
+    ],
     solutionHeadline: 'Why send photos separately from messages?',
     solutionIntro:
       'The **WebSocket Servers** carry short messages. Photos take a different route so a large upload does not delay the next reply.',
@@ -1308,7 +1549,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Protect **160 payments a second** during failures and attacks. Check the data safety score, then explain what the simulator cannot prove about duplicate charges.',
+      'Design **Stripe** to protect **160 payments/s** (plus 180 reads, 90 writes, 120 attacks) through live crashes and attacks with **>= 99.5% payment safety** within **$250/hr**.',
+    labProcedure: [
+      'Put **DNS Lookup → API Gateway** at the front door to block the 120 attacks/s before they reach payment compute.',
+      'Build a redundant stateless core: **Load Balancer(s) → 2+ App Servers**, backed by a **Memory Cache** for non-payment reads and a **Message Queue** for async webhooks/receipts.',
+      'Wire **App Servers → SQL Database** with at least one **Read Replica** for high durability and failover safety.',
+      'Add a **Health Monitor** and eliminate single points of failure so live stress tests never drop payments.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'API Gateway · Sliding Window vs. Token Bucket',
+        consideration:
+          'Test **Sliding Window** for stricter rate-limit enforcement against credential stuffing and payment floods.',
+      },
+      {
+        setting: 'SQL Database · Sync vs. Async Replication',
+        consideration:
+          'Financial ledgers cannot lose committed transactions on failover — switch your **SQL Database** to **Sync** replication and watch durability vs. write latency.',
+      },
+      {
+        setting: 'SQL Database · B-Tree vs. LSM-Tree',
+        consideration:
+          'Compare **B-Tree** (predictable transactional point lookups) against **LSM-Tree** (higher write headroom) under 160 payments/s + 90 writes/s.',
+      },
+    ],
     solutionHeadline: 'What if a payment gets interrupted?',
     solutionIntro:
       'The database saves the payment and a reminder to send the next update together. A worker can retry that update without starting a new charge.',
@@ -1415,7 +1679,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Handle **1,530 requests a second** across eight types of work. Survive a failure and explain how you would keep billing problems from stopping playback.',
+      'Design **Netflix** for **1,530 req/s** across all 8 traffic types (520 streams, 380 reads, 140 premiere spikes, 130 attacks, 120 sync events, 110 writes, 70 uploads, 60 billing) while surviving live Chaos Monkey faults within **$420/hr**.',
+    labProcedure: [
+      'Build redundant edge ingress: **DNS Lookup → Edge CDN → Object Storage** for the 520 global video streams/s, plus **API Gateway → Load Balancer(s)** to block 130 attacks/s.',
+      'Scale the **Catalog & Premiere** lane: **App Servers + Feed Workers + Memory Cache → Sharded Databases** (plus **WebSocket** for live watch-party/playback sync).',
+      'Isolate **Studio Uploads** on **File Splitter → Message Queue → Video Encoder → Object Storage** so heavy master uploads never touch viewers.',
+      'Isolate **Billing & Subscriptions** on a durable **SQL Database + Read Replica** path, place a **Health Monitor**, and survive live Chaos Monkey crashes.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'File Splitter · GOP Video Segments & Queue · Event Log',
+        consideration:
+          'Use **GOP Video Segments** for studio encoding efficiency and **Replayable Event Log** so premiere spikes buffer without dropping jobs.',
+      },
+      {
+        setting: 'SQL Database (Billing) · Sync Replication vs. Sharded DB (Catalog) · LSM-Tree',
+        consideration:
+          'Use **Sync** replication on billing SQL for payment durability while tuning **Sharded Databases** with **Consistent Hashing** + **LSM-Tree** for high write/event scale.',
+      },
+      {
+        setting: 'API Gateway · Sliding Window & Load Balancer · L7 vs. L4',
+        consideration:
+          'Balance strict edge protection against global p99 latency and stay under the **$420/hr** budget.',
+      },
+    ],
     solutionHeadline: 'Can videos keep playing during a failure?',
     solutionIntro:
       'Video delivery runs separately from browsing and other work. If one part fails, the rest has a better chance of staying available.',
@@ -1516,7 +1803,30 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Try **average** and **peak** traffic. Record your result, lose one server and fix the weakest part. Test twice the demand and explain the extra cost.',
+      'Size a **1M daily-user photo feed** from scratch: test average vs. 5× peak load, survive a server failure, and weigh cost against simplicity.',
+    labProcedure: [
+      'Open the **Scale Lab** to convert **1M daily users × 20 req/day** into average (**232 req/s**) and 5× peak (**1,158 req/s**) traffic, then apply peak traffic to the board.',
+      'Observe which starter components saturate first — notice whether static photo fetches, uploads, or database queries are the real bottleneck.',
+      'Add dedicated lanes (**Edge CDN → Object Storage** for photos, **File Splitter → Object Storage** for uploads, **Cache / Replicas / Shards** for feed queries) only where metrics prove you need them.',
+      'Trigger a live **Server Crash** in Stress Tests, compare hourly costs across cloud stacks in **Tools**, and aim for **Grade A or S**.',
+    ],
+    configConsiderations: [
+      {
+        setting: 'Simplicity vs. Over-Engineering',
+        consideration:
+          'Start minimal — test whether upgrading an existing tier or adding a **Memory Cache** solves the bottleneck before introducing **Sharded Databases**.',
+      },
+      {
+        setting: 'Cloud Stack Comparison (Tools → Cloud)',
+        consideration:
+          'Switch between **Standard**, **AWS**, **GCP**, **Azure**, and **Vercel + Supabase** to compare service mappings, latency profiles, and hourly cost.',
+      },
+      {
+        setting: 'All Component Inspector Knobs',
+        consideration:
+          'Click any component to experiment with **B-Tree vs. LSM-Tree**, **L7 vs. L4**, **Cache-Aside vs. Write-Through**, **Async vs. Sync**, and **Containers vs. Serverless** under your custom traffic mix.',
+      },
+    ],
     solutionHeadline: 'Give photos their own route',
     solutionIntro:
       'This system is running at **1,158 requests per second**. Two extra components keep large photo files away from the servers that handle posts and likes.',

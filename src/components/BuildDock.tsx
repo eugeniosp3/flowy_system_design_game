@@ -38,8 +38,6 @@ import {
   COMPONENT_GUIDES,
   PLAIN_BUILDING_LABELS,
   checkPlacementCap,
-  getMissionFleetPlan,
-  type FleetRecommendation,
 } from '../data/componentGuides';
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import type {
@@ -185,7 +183,6 @@ function isOptionalInMission(missionId: string, kind: NodeKind): boolean {
 }
 
 function buildInlineCount(
-  expectedCount: number,
   currentCount: number,
   maxCount: number,
   isPlacing: boolean
@@ -197,36 +194,11 @@ function buildInlineCount(
     };
   }
 
-  if (expectedCount > 0) {
-    if (currentCount === expectedCount) {
-      return {
-        text: `${currentCount}/${expectedCount}`,
-        className: isPlacing
-          ? 'font-bold text-volt-on'
-          : 'font-semibold text-ok',
-      };
-    }
-    if (currentCount > expectedCount) {
-      return {
-        text: `${currentCount}/${expectedCount}`,
-        className: isPlacing
-          ? 'font-bold text-volt-on'
-          : 'font-semibold text-warn',
-      };
-    }
-    return {
-      text: `${currentCount}/${expectedCount}`,
-      className: isPlacing
-        ? 'font-semibold text-volt-on/80'
-        : 'font-medium text-ink-secondary',
-    };
-  }
-
   if (currentCount > 0) {
     return {
-      text: `${currentCount}`,
+      text: `×${currentCount}`,
       className: isPlacing
-        ? 'font-semibold text-volt-on/80'
+        ? 'font-semibold text-volt-on/85'
         : 'font-medium text-ink-secondary',
     };
   }
@@ -297,15 +269,6 @@ export function BuildDock({
       })).filter((group) => group.kinds.length > 0),
     [uniqueUnlocked]
   );
-
-  const fleetPlanByKind = useMemo(() => {
-    const plan = getMissionFleetPlan(mission, safeNodes);
-    const map = new Map<NodeKind, FleetRecommendation>();
-    for (const item of plan) {
-      map.set(item.kind, item);
-    }
-    return map;
-  }, [mission, safeNodes]);
 
   // Reset hover & pinned quick-reference when switching missions
   useEffect(() => {
@@ -407,14 +370,7 @@ export function BuildDock({
     : null;
   const pinnedGuide = pinnedKind ? COMPONENT_GUIDES[pinnedKind] : null;
   const pinnedCap = pinnedKind ? checkPlacementCap(pinnedKind, safeNodes) : null;
-  const pinnedRec = pinnedKind
-    ? (fleetPlanByKind.get(pinnedKind) ?? null)
-    : null;
   const pinnedPlainLabel = pinnedKind ? PLAIN_BUILDING_LABELS[pinnedKind] : null;
-  const pinnedSuggestedCount =
-    pinnedKind && isOptionalInMission(mission.id, pinnedKind)
-      ? 0
-      : (pinnedRec?.expectedCount ?? 0);
   const PinnedIcon = pinnedKind ? NODE_ICONS[pinnedKind] : null;
 
   const placingPlainLabel =
@@ -687,9 +643,9 @@ export function BuildDock({
                 </p>
               </div>
 
-              {/* Fleet Plan & Simulation Cap Note */}
+              {/* Placed Count & Engineering Limit Note */}
               <div className="space-y-2 rounded-[2px] border border-line bg-card p-2.5">
-                <div className="grid grid-cols-3 divide-x divide-line rounded-[2px] border border-line bg-panel font-mono-tech tabular-nums">
+                <div className="grid grid-cols-2 divide-x divide-line rounded-[2px] border border-line bg-panel font-mono-tech tabular-nums">
                   <div className="px-2 py-1.5">
                     <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-secondary">
                       Placed
@@ -700,24 +656,6 @@ export function BuildDock({
                       }`}
                     >
                       {pinnedCap.currentCount}
-                    </div>
-                  </div>
-                  <div className="px-2 py-1.5">
-                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-secondary">
-                      Suggested
-                    </div>
-                    <div
-                      className={`mt-0.5 text-xs font-bold ${
-                        pinnedSuggestedCount > 0
-                          ? pinnedCap.currentCount === pinnedSuggestedCount
-                            ? 'text-ok'
-                            : 'text-warn'
-                          : 'text-ink-secondary'
-                      }`}
-                    >
-                      {pinnedSuggestedCount > 0
-                        ? pinnedSuggestedCount
-                        : 'Optional'}
                     </div>
                   </div>
                   <div className="px-2 py-1.5">
@@ -1043,11 +981,7 @@ export function BuildDock({
                   const meta = getNodeDisplayMeta(kind, cloudProvider);
                   const plainLabel = PLAIN_BUILDING_LABELS[kind];
                   const cap = checkPlacementCap(kind, safeNodes);
-                  const rec = fleetPlanByKind.get(kind);
                   const optionalHere = isOptionalInMission(mission.id, kind);
-                  const expectedCount = optionalHere
-                    ? 0
-                    : (rec?.expectedCount ?? 0);
                   const isCapped = !cap.allowed;
                   const isPlacing =
                     !isCapped &&
@@ -1059,7 +993,6 @@ export function BuildDock({
                     Boolean(highlightKinds && highlightKinds.includes(kind));
                   const isPinned = pinnedKind === kind;
                   const inlineCount = buildInlineCount(
-                    expectedCount,
                     cap.currentCount,
                     cap.maxCount,
                     isPlacing
@@ -1083,9 +1016,7 @@ export function BuildDock({
                     ? ` — limit reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
                     : optionalHere
                       ? ' — optional in Lesson 1. Select to place, then open Guide for details.'
-                      : expectedCount > 0
-                        ? ` (${cap.currentCount} of ${expectedCount} suggested). Select to place, then open Guide for details.`
-                        : '. Select to place, then open Guide for details.';
+                      : '. Select to place, then open Guide for details.';
 
                   return (
                     <button

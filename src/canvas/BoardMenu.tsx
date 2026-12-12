@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { ArrowUpCircle, Cable, SlidersHorizontal, Trash2, Wrench } from 'lucide-react';
+import { ArrowUpCircle, Cable, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import type { IsoCityCanvasProps } from './IsoCityCanvas';
@@ -12,7 +12,7 @@ export interface BoardTarget {
 }
 
 type MenuProps = Pick<IsoCityCanvasProps, 'state' | 'onSelectNode' | 'onStartConnect' |
-  'onUpgradeNode' | 'onRepairNode' | 'onDeleteNode' | 'onDeleteEdge'> & {
+  'onUpgradeNode' | 'onDeleteNode' | 'onDeleteEdge'> & {
   target: BoardTarget;
   onClose: () => void;
 };
@@ -72,8 +72,6 @@ export function BoardMenu({ target, state, onClose, ...actions }: MenuProps) {
         {node.kind !== 'monitor' && item('Wire from here', Cable, () => actions.onStartConnect(node.id))}
         {!NODE_CATALOG[node.kind].isSource && node.tier < 3 &&
           item(`Upgrade to level ${node.tier + 1}`, ArrowUpCircle, () => actions.onUpgradeNode(node.id))}
-        {(node.status === 'down' || node.status === 'degraded' || node.health < 85) &&
-          item('Repair', Wrench, () => actions.onRepairNode(node.id))}
         {!node.locked && item('Delete component', Trash2, () => actions.onDeleteNode(node.id), true)}
       </>}
       {edge && item('Delete wire', Trash2, () => actions.onDeleteEdge(edge.id), true)}

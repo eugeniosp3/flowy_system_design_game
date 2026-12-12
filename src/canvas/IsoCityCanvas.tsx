@@ -45,7 +45,7 @@ export interface IsoCityCanvasProps {
   onConnectNodes: (fromId: string, toId: string) => void;
   onDeleteNode: (nodeId: string) => void;
   onDeleteEdge: (edgeId: string) => void;
-  onRepairNode: (nodeId: string) => void;
+  onRepairNode?: (nodeId: string) => void;
   onCancelTool: () => void;
 }
 
@@ -1689,11 +1689,19 @@ function getPointerArrowSpec(
   const pct = Math.round(node.loadRatio * 100);
   const queueRatio = catalog.maxQueue > 0 ? Math.min(1, node.queueDepth / catalog.maxQueue) : 0;
 
-  if (node.status === 'down' || node.status === 'degraded') {
+  if (node.status === 'down') {
     return {
       level: 'red',
-      label: 'FIX',
-      isRepairButton: true,
+      label: 'DOWN',
+      isRepairButton: false,
+    };
+  }
+
+  if (node.status === 'degraded') {
+    return {
+      level: 'red',
+      label: 'SLOW',
+      isRepairButton: false,
     };
   }
 
@@ -2858,7 +2866,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         onConnectNodes: connectNodes,
         onDeleteNode: deleteNode,
         onDeleteEdge: deleteEdge,
-        onRepairNode: repairNode,
         onCancelTool: cancelTool,
       } = propsRef.current;
       const hover = hoverRef.current;
@@ -3002,12 +3009,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         }
 
         // Select mode
-        if (hover.repairPillNodeId) {
-          selectNode(hover.repairPillNodeId);
-          repairNode(hover.repairPillNodeId);
-          return;
-        }
-
         if (hover.nodeId) {
           // Shift+click from an already selected node wires them immediately
           if (event.shiftKey && curSelectedId && curSelectedId !== hover.nodeId) {
@@ -3983,7 +3984,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             : node.status === 'degraded'
               ? 'STRUGGLING'
               : node.status === 'repairing'
-                ? `Fixing ${Math.round(node.repairProgress * 100)}%`
+                ? `Rebooting ${Math.round(node.repairProgress * 100)}%`
                 : `${loadPct}%`;
         const tierSuffix = node.tier > 1 ? ` · Lv ${node.tier}` : '';
         const fullText = `${displayTitle}${tierSuffix} · ${statusSuffix}`;
@@ -4106,7 +4107,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       {menu && (
         <BoardMenu target={menu} state={state} onClose={() => setMenu(null)}
           onSelectNode={onSelectNode} onStartConnect={onStartConnect} onUpgradeNode={onUpgradeNode}
-          onRepairNode={onRepairNode} onDeleteNode={onDeleteNode} onDeleteEdge={onDeleteEdge} />
+          onDeleteNode={onDeleteNode} onDeleteEdge={onDeleteEdge} />
       )}
 
       {/* Top-Center Contextual Status Pill (container-query adaptive) */}

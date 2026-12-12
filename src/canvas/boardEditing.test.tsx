@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { CampaignModal } from '../components/CampaignModal';
+import { LearningRail } from '../components/LearningRail';
 import { NodeInspector } from '../components/NodeInspector';
 import { TelemetryBar } from '../components/TelemetryBar';
 import { ALL_MISSIONS, getMissionById } from '../data/missions';
@@ -219,5 +220,82 @@ describe('Board editing', () => {
     expect(lightHtml).toContain('lucide-lightbulb');
     expect(lightHtml).not.toContain('lucide-lightbulb-off');
     expect(lightHtml).toContain('>On<');
+  });
+
+  it('never renders manual Fix Now or Repair buttons and places IaC next to Lessons', () => {
+    const downApp = { ...app, status: 'down' as const, health: 0 };
+    const inspectorHtml = renderToStaticMarkup(
+      <NodeInspector
+        {...actions}
+        node={downApp}
+        cloudProvider="generic"
+        onUpdateConfig={vi.fn()}
+      />
+    );
+    expect(inspectorHtml).not.toContain('Fix Now');
+    expect(inspectorHtml).not.toContain('Speed Up');
+
+    const menuHtml = renderToStaticMarkup(
+      <BoardMenu
+        {...actions}
+        state={{ ...state, nodes: [source, downApp] }}
+        target={{ nodeId: downApp.id, edgeId: null, x: 0, y: 0 }}
+      />
+    );
+    expect(menuHtml).not.toContain('Repair');
+
+    const barHtml = renderToStaticMarkup(
+      <TelemetryBar
+        mission={mission}
+        state={state}
+        soundEnabled={true}
+        theme="dark"
+        showTriangleOverlay={false}
+        onToggleTriangleOverlay={vi.fn()}
+        onChangeCloud={vi.fn()}
+        onToggleRunning={vi.fn()}
+        onChangeSpeed={vi.fn()}
+        onToggleSound={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenCampaign={vi.fn()}
+        onOpenIac={vi.fn()}
+        inSolution={false}
+        onToggleSolution={vi.fn()}
+        canUndo={false}
+        onUndo={vi.fn()}
+      />
+    );
+    const lessonsIdx = barHtml.indexOf('Lessons</button>');
+    const iacIdx = barHtml.indexOf('IaC</button>');
+    expect(lessonsIdx).toBeGreaterThan(-1);
+    expect(iacIdx).toBeGreaterThan(lessonsIdx);
+
+    const railHtml = renderToStaticMarkup(
+      <LearningRail
+        inSolution={false}
+        mission={mission}
+        state={initial}
+        lessonNumber={1}
+        totalLessons={14}
+        completedMissionIds={[]}
+        showGhostBlueprint={false}
+        collapsed={false}
+        onToggleCollapse={vi.fn()}
+        onToggleGhostBlueprint={vi.fn()}
+        onToggleSolution={vi.fn()}
+        onToggleRunning={vi.fn()}
+        onOpenScaleLab={vi.fn()}
+        onResetMission={vi.fn()}
+        onPrevMission={vi.fn()}
+        hasPrevMission={false}
+        onNextMission={vi.fn()}
+        hasNextMission={true}
+        onOpenCampaignModal={vi.fn()}
+      />
+    );
+    expect(railHtml).toContain('Lab procedure');
+    expect(railHtml).toContain('Config settings to think about');
+    expect(railHtml).not.toContain('Step 1 of');
+    expect(railHtml).not.toContain('Place App Server');
   });
 });

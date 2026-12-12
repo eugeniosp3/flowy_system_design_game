@@ -1,5 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, PanelLeftClose, X } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  PanelLeftClose,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import type { MissionGuidedStep } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
 import type { LessonGuideBullet, MissionDefinition, NodeKind, SimulationState } from '../types/game';
@@ -8,7 +16,7 @@ import { LessonTerms, rich } from './LessonTerms';
 
 export interface LearningRailProps {
   inSolution: boolean;
-  steps: MissionGuidedStep[];
+  steps?: MissionGuidedStep[];
   onToggleSolution: () => void;
   onToggleRunning: () => void;
   mission: MissionDefinition;
@@ -47,27 +55,21 @@ function Points({ points }: { points: LessonGuideBullet[] }) {
 }
 
 export function LearningRail(props: LearningRailProps) {
-  const { mission, state, steps, inSolution, isOverlayMode, collapsed, onToggleCollapse } = props;
+  const { mission, state, inSolution, isOverlayMode, collapsed, onToggleCollapse } = props;
   const guide = getLessonGuide(mission.id);
   const lab = mission.act === 'sandbox';
   const minutes = mission.act === 'staff-boss' || lab ? 15 : mission.order <= 3 ? 5 : 10;
-  const active = steps.findIndex(step => !step.passed);
-  const step = steps[active];
-  const cta = step?.cta;
   const terms = inSolution ? guide.calledOutTerms : guide.guideTerms;
+  const objectiveResults = mission.objectives.map(goal => ({
+    goal,
+    result: goal.evaluate(state),
+  }));
+  const passedObjectives = objectiveResults.filter(item => item.result.passed).length;
+  const hasBudgetLimit = !lab && mission.budgetPerHour > 0 && mission.budgetPerHour < 9000;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!collapsed) heading.current?.focus({ preventScroll: true });
   }, [collapsed, inSolution]);
-
-  function startStep() {
-    if (cta?.action === 'place' && cta.kind) props.onPickNodeKind?.(cta.kind);
-    if (cta?.action === 'wire') props.onSelectToolMode?.('connect');
-    if (cta?.action === 'delete') props.onSelectToolMode?.('delete');
-    if (cta?.action === 'ghost') props.onToggleGhostBlueprint();
-    if (cta?.action === 'chaos') props.onTriggerQuickChaos?.();
-    if (isOverlayMode) onToggleCollapse();
-  }
 
   if (collapsed) return null;
   return (
@@ -98,48 +100,106 @@ export function LearningRail(props: LearningRailProps) {
           {guide.solutionParagraphs.map(text => <p key={text}>{rich(text)}</p>)}
           <button className="lesson-action mb-4" onClick={props.onToggleSolution}>Try it yourself <ArrowRight size={16} /></button>
         </> : <>
-          <div className="my-4 rounded-xl border border-line bg-card p-4">
-            {lab ? <>
-              <h2 className="font-semibold text-ink">Can you serve a million daily users?</h2>
-              <p className="my-2">Estimate peak traffic, apply it to your system, then take a server offline.</p>
-              <button className="lesson-action" onClick={props.onOpenScaleLab}>Open scale lab</button>
-            </> : state.missionComplete ? <>
-              <h2 className="font-semibold text-ok">Lesson complete</h2>
+          {state.missionComplete && !lab && (
+            <div className="my-4 rounded-xl border border-ok/50 bg-ok-surface p-4">
+              <h2 className="font-semibold text-ok">Lab complete</h2>
               <p className="my-2">{rich(guide.whatsNextTeaser)}</p>
-              <button className="lesson-action" onClick={props.onNextMission}>Next: {props.nextMissionTitle} <ArrowRight size={16}/></button>
-            </> : <>
-              <div className="mb-2 flex gap-1" aria-hidden="true">{steps.map(item => <span key={item.id} className={`h-1 flex-1 rounded-full ${item.passed ? 'bg-ok' : item === step ? 'bg-volt-ink' : 'bg-line-strong'}`} />)}</div>
-              <div aria-live="polite">
-                <span className="text-sm font-semibold text-volt-ink">{step ? `Step ${active + 1} of ${steps.length}` : 'Checking your design'}</span>
-                <h2 className="mb-1 text-lg font-semibold leading-snug text-ink">{step?.title ?? `Meet all goals for ${mission.sustainSeconds} seconds`}</h2>
-              </div>
-              {step && <p>{rich(step.instruction)}</p>}
-              {!state.running ? <button className="lesson-action mt-3" onClick={props.onToggleRunning}>Resume traffic</button> :
-                (cta || isOverlayMode) && <button className="lesson-action mt-3" onClick={startStep}>{cta?.label.replace(/^\+ /, 'Place ') ?? 'View diagram'} <ArrowRight size={16}/></button>}
-            </>}
-          </div>
-          <h2 className="mb-1 font-semibold text-ink">Your challenge</h2>
-          <p className="mb-4">{rich(guide.challengeSummary)}</p>
+              {props.hasNextMission && (
+                <button className="lesson-action" onClick={props.onNextMission}>
+                  Next: {props.nextMissionTitle} <ArrowRight size={16} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {!state.running && (
+            <div className="my-4 rounded-xl border border-warn/50 bg-warn-surface p-3.5 text-sm">
+              <strong className="block text-ink">Traffic is paused</strong>
+              <p className="mt-1 text-ink-secondary">Resume the simulation to observe live traffic and check your architecture.</p>
+              <button className="lesson-action mt-2.5" onClick={props.onToggleRunning}>Resume traffic</button>
+            </div>
+          )}
+
+          {lab && (
+            <div className="my-4 rounded-xl border border-cyan/40 bg-cyan-surface p-4">
+              <h2 className="font-semibold text-ink">1M-User Scale Lab</h2>
+              <p className="my-2 text-sm">Estimate peak traffic, apply it to your board, and run live stress tests.</p>
+              <button className="lesson-action" onClick={props.onOpenScaleLab}>Open scale lab</button>
+            </div>
+          )}
+
+          <section className="my-4" aria-label="Lab objective">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <h2 className="font-semibold text-ink">Objective</h2>
+              {hasBudgetLimit && (
+                <span className="rounded border border-line bg-card px-2 py-0.5 font-mono-tech text-xs font-semibold tabular-nums text-ink-secondary">
+                  ${mission.budgetPerHour}/hr budget
+                </span>
+              )}
+            </div>
+            <p>{rich(guide.challengeSummary)}</p>
+          </section>
+
+          <section aria-label="Lab procedure" className="my-4 rounded-xl border border-line bg-card p-4">
+            <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink">
+              <ClipboardList size={17} className="shrink-0 text-volt-ink" aria-hidden="true" />
+              <span>Lab procedure</span>
+            </h2>
+            <ol className="mt-3 space-y-2.5 text-[14.5px]">
+              {guide.labProcedure.map((stepText, idx) => (
+                <li key={stepText} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line-strong bg-panel font-mono-tech text-[11px] font-bold text-volt-ink tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="min-w-0">{rich(stepText)}</span>
+                </li>
+              ))}
+            </ol>
+            {isOverlayMode && (
+              <button className="lesson-action mt-3.5" onClick={onToggleCollapse}>
+                Open diagram <ArrowRight size={16} />
+              </button>
+            )}
+          </section>
+
+          {guide.configConsiderations.length > 0 && (
+            <section aria-label="Config settings to think about" className="my-4 rounded-xl border border-line bg-panel p-4">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold text-ink">
+                <SlidersHorizontal size={16} className="shrink-0 text-cyan" aria-hidden="true" />
+                <span>Config settings to think about</span>
+              </h2>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Click any component on the grid to inspect and test these settings live.
+              </p>
+              <ul className="mt-3 space-y-3 text-[14px]">
+                {guide.configConsiderations.map(item => (
+                  <li key={item.setting} className="border-l-2 border-cyan/50 pl-3">
+                    <strong className="block font-semibold text-ink">{item.setting}</strong>
+                    <span className="mt-0.5 block text-ink-body">{rich(item.consideration)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <details><summary>How it works</summary>
             <h2 className="font-semibold text-ink">{guide.guideHeadline}</h2>
             <Points points={guide.guidePoints} />
             {guide.guideParagraphs.map(text => <p key={text}>{rich(text)}</p>)}
           </details>
-          <details><summary>All steps &amp; hints</summary>
-            <ol className="list-decimal space-y-2 pl-5">{steps.map(item => <li key={item.id}>{item.title} {item.passed && <Check className="inline text-ok" size={16}/>}</li>)}</ol>
-            {mission.hints.map(hint => <p className="mt-3" key={hint}>{rich(hint)}</p>)}
+          <details><summary>Hints &amp; outline</summary>
+            {mission.hints.map(hint => <p className="mt-3 first:mt-1" key={hint}>{rich(hint)}</p>)}
             <button className="my-3 font-semibold text-volt-ink" onClick={() => { props.onToggleGhostBlueprint(); if (isOverlayMode) onToggleCollapse(); }}>{props.showGhostBlueprint ? 'Hide' : 'Show'} solution outline</button>
           </details>
         </>}
-        {mission.objectives.length > 0 && <details><summary>Live goals · ${mission.budgetPerHour}/hr budget</summary>
-          {mission.objectives.map(goal => {
-            const result = goal.evaluate(state);
-            return <div key={goal.id} className="mb-3">
+        {objectiveResults.length > 0 && <details><summary>Live checks · {passedObjectives}/{objectiveResults.length} passing{hasBudgetLimit ? ` · $${mission.budgetPerHour}/hr` : ''}</summary>
+          {objectiveResults.map(({ goal, result }) => (
+            <div key={goal.id} className="mb-3">
               <strong className={result.passed ? 'text-ok' : 'text-ink'}>{result.passed ? '✓ ' : ''}{goal.label}</strong>
               <p>{result.currentText} · Goal: {result.targetText}</p>
               {!result.passed && <p className="text-sm text-ink-secondary">{rich(goal.detail)}</p>}
-            </div>;
-          })}
+            </div>
+          ))}
         </details>}
         <details><summary>Key terms</summary>
           {terms.map(entry => <p className="mb-3" key={entry.term}><strong className="block text-ink">{rich(entry.term)}</strong>{rich(entry.plainMeaning)}</p>)}

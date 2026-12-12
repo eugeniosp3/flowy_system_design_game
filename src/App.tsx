@@ -9,17 +9,13 @@ import {
 } from 'lucide-react';
 import { ALL_MISSIONS, getMissionById } from './data/missions';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from './data/cloudProviders';
-import {
-  checkPlacementCap,
-  getMissionGuidedSteps,
-} from './data/componentGuides';
+import { checkPlacementCap } from './data/componentGuides';
 import { NODE_CATALOG } from './data/nodeCatalog';
 import {
   createCityNode,
   createInitialSimulationState,
   getNodeHourlyCost,
   recalculateLiveMetrics,
-  repairNode,
   stepSimulation,
   triggerChaosEvent,
 } from './engine/simulation';
@@ -45,6 +41,7 @@ import { BuildDock } from './components/BuildDock';
 import { NodeInspector } from './components/NodeInspector';
 import { ChaosDeck } from './components/ChaosDeck';
 import { CampaignModal } from './components/CampaignModal';
+import { IacModal } from './components/IacModal';
 import { TrafficLegend } from './components/TrafficLegend';
 import { InterviewDebriefModal } from './components/InterviewDebriefModal';
 import type {
@@ -274,6 +271,7 @@ export function App() {
   const [showTriangleOverlay, setShowTriangleOverlay] = useState<boolean>(false);
   const [chaosOpen, setChaosOpen] = useState<boolean>(false);
   const [campaignOpen, setCampaignOpen] = useState<boolean>(false);
+  const [iacOpen, setIacOpen] = useState<boolean>(false);
   const [debriefOpen, setDebriefOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [capAlert, setCapAlert] = useState<CapAlertState | null>(null);
@@ -608,6 +606,7 @@ export function App() {
       setChaosOpen(nextMission.act === 'sandbox');
       setRailCollapsed(!isDesktopDock && nextMission.act === 'sandbox');
       setCampaignOpen(false);
+      setIacOpen(false);
       setDebriefOpen(false);
       dismissCapAlert();
 
@@ -760,7 +759,7 @@ export function App() {
         gridY,
       });
 
-      const updatedState = commitDesignState((cur) => {
+      commitDesignState((cur) => {
         const nextNodes = [...cur.nodes, created];
         return {
           ...cur,
@@ -786,22 +785,6 @@ export function App() {
           setRailCollapsed(true);
         }
       }
-
-      // Gentle Lesson 01 onboarding prompt right when both core buildings are placed
-      if (
-        activeMission.id === 'L1' &&
-        updatedState.edges.length === 0 &&
-        (kind === 'app_server' || kind === 'sql_db')
-      ) {
-        const hasApp = updatedState.nodes.some((n) => n.kind === 'app_server');
-        const hasSql = updatedState.nodes.some((n) => n.kind === 'sql_db');
-        if (hasApp && hasSql) {
-          showToast(
-            'Nice! Choose Wire below to connect Public Internet → App Server → Database',
-            'info'
-          );
-        }
-      }
     },
     [
       canDualRightPanels,
@@ -809,7 +792,6 @@ export function App() {
       dismissCapAlert,
       isDesktopDock,
       pushUndoSnapshot,
-      showToast,
       triggerCapAlert,
     ]
   );
@@ -1017,32 +999,6 @@ export function App() {
     [commitDesignState, pushUndoSnapshot]
   );
 
-  const handleRepairNode = useCallback(
-    (nodeId: string) => {
-      const prev = simStateRef.current;
-      const before = prev.nodes.find((n) => n.id === nodeId);
-      if (!before) return;
-
-      const updated = commitSimState((cur) => repairNode(cur, nodeId));
-      syncSeenTrackers(updated);
-
-      const after = updated.nodes.find((n) => n.id === nodeId);
-      soundEngine.playRepair();
-      if (after && after.status === 'healthy' && before.status !== 'healthy') {
-        const meta = getNodeDisplayMeta(after.kind, updated.cloudProvider);
-        showToast(`${meta.serviceName} is back online!`, 'success');
-      } else if (after && before.status === 'repairing' && after.status === 'repairing') {
-        showToast(
-          `Repair sped up — ${Math.round(after.repairProgress * 100)}%`,
-          'success'
-        );
-      } else {
-        showToast('Repair started', 'success');
-      }
-    },
-    [commitSimState, showToast, syncSeenTrackers]
-  );
-
   const handleTriggerChaos = useCallback(
     (type: ChaosEventType) => {
       const prevIds = new Set(simStateRef.current.activeChaos.map((c) => c.id));
@@ -1149,6 +1105,7 @@ export function App() {
     setShowTriangleOverlay(false);
     setChaosOpen(false);
     setCampaignOpen(false);
+    setIacOpen(false);
     setDebriefOpen(false);
     dismissCapAlert();
     setResetEpoch((epoch) => epoch + 1);
@@ -1214,22 +1171,6 @@ export function App() {
   const handleCancelTool = useCallback(() => {
     setTool({ mode: 'select' });
   }, []);
-
-  const handleSelectToolMode = useCallback(
-    (mode: 'select' | 'connect' | 'delete') => {
-      setTool(
-        mode === 'connect' ? { mode: 'connect', fromNodeId: null } : { mode }
-      );
-    },
-    []
-  );
-
-  const handleTriggerQuickChaos = useCallback(() => {
-    const activeMission = missionRef.current;
-    const chaosType: ChaosEventType =
-      activeMission.autoChaos?.types[0] ?? 'node_crash';
-    handleTriggerChaos(chaosType);
-  }, [handleTriggerChaos]);
 
   const handleStartConnectFromInspector = useCallback(
     (nodeId: string) => {
@@ -1317,6 +1258,11 @@ export function App() {
           setCampaignOpen(false);
           return;
         }
+        if (iacOpen) {
+          event.stopPropagation();
+          setIacOpen(false);
+          return;
+        }
         if (debriefOpen) {
           event.stopPropagation();
           setDebriefOpen(false);
@@ -1349,7 +1295,7 @@ export function App() {
         return;
       }
 
-      if (isEditableElement(event.target) || campaignOpen || debriefOpen) {
+      if (isEditableElement(event.target) || campaignOpen || iacOpen || debriefOpen) {
         return;
       }
 
@@ -1449,6 +1395,7 @@ export function App() {
     handleUndo,
     hasNextMission,
     hasPrevMission,
+    iacOpen,
     isDesktopDock,
     railCollapsed,
     selectedNodeId,
@@ -1469,24 +1416,6 @@ export function App() {
     currentMission.act === 'sandbox'
       ? simState.sandboxTraffic
       : currentMission.traffic;
-
-  // Guided steps summary & active sequential step (drives BuildDock + TelemetryBar Tasks badge)
-  const guidedSteps = useMemo(
-    () =>
-      getMissionGuidedSteps(
-        currentMission,
-        simState,
-        simState.cloudProvider
-      ),
-    [currentMission, simState]
-  );
-
-  const activeGuidedStep = useMemo(() => {
-    if (simState.missionComplete) {
-      return null;
-    }
-    return guidedSteps.find((step) => !step.passed) ?? null;
-  }, [guidedSteps, simState.missionComplete]);
 
   const showChaosInDock = useMemo(() => {
     return (
@@ -1537,6 +1466,7 @@ export function App() {
         theme={theme}
         showTriangleOverlay={showTriangleOverlay}
         isSyllabusOpen={campaignOpen}
+        isIacOpen={iacOpen}
         isLessonRailOpen={!railCollapsed}
         onToggleLessonRail={handleToggleLessonRail}
         onToggleTriangleOverlay={handleToggleTriangleOverlay}
@@ -1546,6 +1476,7 @@ export function App() {
         onToggleSound={handleToggleSound}
         onToggleTheme={handleToggleTheme}
         onOpenCampaign={() => setCampaignOpen((prev) => !prev)}
+        onOpenIac={() => setIacOpen((prev) => !prev)}
         onOpenDebrief={() => setDebriefOpen(true)}
         onToggleChaos={handleToggleChaos}
       />
@@ -1560,11 +1491,7 @@ export function App() {
           <button
             type="button"
             onClick={handleToggleLessonRail}
-            title={
-              activeGuidedStep
-                ? `Next step: ${activeGuidedStep.title}`
-                : currentMission.title
-            }
+            title={currentMission.title}
             aria-label={`Open lesson guide: ${currentMission.title}`}
             className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer group min-h-[32px]"
           >
@@ -1572,8 +1499,8 @@ export function App() {
               {currentMission.code}
             </span>
             <span className="min-w-0 truncate text-[12px] font-medium text-ink transition-colors group-hover:text-volt-ink">
-              {inSolution ? 'Solution · Temporary build' : activeGuidedStep
-                ? activeGuidedStep.title
+              {inSolution
+                ? 'Solution · Temporary build'
                 : simState.missionComplete
                   ? `${currentMission.title} · Complete`
                   : currentMission.title}
@@ -1598,7 +1525,6 @@ export function App() {
         <LearningRail
           key={`${currentMission.id}-${resetEpoch}`}
           inSolution={inSolution}
-          steps={guidedSteps}
           onToggleRunning={handleToggleRunning}
           mission={currentMission}
           state={simState}
@@ -1620,9 +1546,6 @@ export function App() {
           hasNextMission={hasNextMission}
           onOpenCampaignModal={() => setCampaignOpen(true)}
           onOpenDebrief={() => setDebriefOpen(true)}
-          onPickNodeKind={(kind) => setTool({ mode: 'place', kind })}
-          onSelectToolMode={handleSelectToolMode}
-          onTriggerQuickChaos={handleTriggerQuickChaos}
         />
 
         {/* Primary 2D Orthogonal Canvas & Floating HUD Layer */}
@@ -1644,7 +1567,6 @@ export function App() {
             onConnectNodes={handleConnectNodes}
             onDeleteNode={handleDeleteNode}
             onDeleteEdge={handleDeleteEdge}
-            onRepairNode={handleRepairNode}
             onCancelTool={handleCancelTool}
           />
 
@@ -1823,8 +1745,6 @@ export function App() {
             chaosOpen={chaosOpen}
             showChaos={showChaosInDock}
             activeChaosCount={simState.activeChaos.length}
-            highlightKinds={activeGuidedStep?.highlightKinds}
-            highlightWire={Boolean(activeGuidedStep?.highlightWire)}
             onSetTool={setTool}
             onToggleChaos={handleToggleChaos}
             onCapBlocked={(kind) => triggerCapAlert(kind)}
@@ -1839,7 +1759,6 @@ export function App() {
               preferOverviewDefault={currentMission.order <= 1}
               onClose={() => setSelectedNodeId(null)}
               onUpgradeNode={handleUpgradeNode}
-              onRepairNode={handleRepairNode}
               onDeleteNode={handleDeleteNode}
               onStartConnect={handleStartConnectFromInspector}
               onUpdateConfig={handleUpdateNodeConfig}
@@ -1857,6 +1776,18 @@ export function App() {
           onSelectMission={handleSelectMission}
           onResetAllAppState={handleResetAllAppState}
           onClose={() => setCampaignOpen(false)}
+        />
+      )}
+
+      {/* Infrastructure as Code Viewer Modal */}
+      {iacOpen && (
+        <IacModal
+          key={`${currentMission.id}-${resetEpoch}`}
+          mission={currentMission}
+          state={simState}
+          inSolution={inSolution}
+          onChangeCloud={handleChangeCloud}
+          onClose={() => setIacOpen(false)}
         />
       )}
 

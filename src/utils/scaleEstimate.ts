@@ -555,7 +555,7 @@ export function diagnoseScaleLabState(
     return {
       tone: 'warn',
       headline: 'Uploads need a separate path',
-      action: 'Wire Gateway → File Splitter → Object Storage. Connect the CDN to that storage too. Repair any red components and check the new result.',
+      action: 'Wire Gateway → File Splitter → Object Storage. Connect the CDN to that storage too, then check the new result.',
       bottleneckLabel,
       bottleneckLoadPct,
     };

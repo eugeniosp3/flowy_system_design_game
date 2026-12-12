@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Lightbulb, LightbulbOff, Pause, Play, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { BookOpen, CircleHelp, FileCode2, Lightbulb, LightbulbOff, Pause, Play, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { CLOUD_PROVIDER_LIST } from '../data/cloudProviders';
 import { trafficColors, type Flow } from '../canvas/traffic';
 import type { CloudProviderId, MissionDefinition, SimulationState, ThemeMode } from '../types/game';
@@ -19,6 +19,7 @@ export interface TelemetryBarProps {
   theme?: ThemeMode;
   showTriangleOverlay: boolean;
   isSyllabusOpen?: boolean;
+  isIacOpen?: boolean;
   isLessonRailOpen?: boolean;
   onToggleLessonRail?: () => void;
   onToggleTriangleOverlay: () => void;
@@ -28,6 +29,7 @@ export interface TelemetryBarProps {
   onToggleSound: () => void;
   onToggleTheme?: () => void;
   onOpenCampaign: () => void;
+  onOpenIac?: () => void;
   onOpenDebrief?: () => void;
   onToggleChaos?: () => void;
   inSolution: boolean;
@@ -53,6 +55,11 @@ export function TelemetryBar(props: TelemetryBarProps) {
     <header className="workspace-header flex shrink-0 flex-wrap items-center gap-x-1 border-b border-line bg-panel px-2 py-1 text-sm font-semibold sm:gap-x-2 lg:px-4 lg:py-2">
       <span className="mr-3 hidden text-lg font-semibold tracking-tight xl:block">System Design</span>
       <button onClick={props.onOpenCampaign} aria-expanded={props.isSyllabusOpen}><BookOpen size={17}/> Lessons</button>
+      {props.onOpenIac && (
+        <button onClick={props.onOpenIac} aria-expanded={props.isIacOpen} title="View Infrastructure as Code for this setup">
+          <FileCode2 size={17} className="hidden min-[380px]:inline" aria-hidden="true" /> IaC
+        </button>
+      )}
       {!props.isLessonRailOpen && <button className="hidden lg:flex" onClick={props.onToggleLessonRail}>{inSolution ? 'Why it works' : 'Open lesson'}</button>}
       <button popoverTarget="metric-help" className="order-last mx-auto w-full justify-center gap-3 sm:gap-4 text-xs tabular-nums sm:text-sm lg:order-none lg:w-auto" aria-label="Explain live numbers">
         <span>Traffic <b>{format(stats.deliveredQps)}/{format(stats.incomingQps)}</b></span>

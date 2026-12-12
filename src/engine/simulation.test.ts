@@ -2073,4 +2073,55 @@ describe('Database Level Upgrades & B-Tree vs LSM-Tree Live Numbers', () => {
     );
     expect(shReadLsm.telemetry.p50LatencyMs).toBeGreaterThan(shReadBtree.telemetry.p50LatencyMs);
   });
+
+  it('never permanently bricks overloaded components and auto-reboots crashed nodes without manual Fix Now clicks', () => {
+    const overloadMission = makeTestMission({
+      id: 'no-manual-fix',
+      traffic: { read: 260, write: 40 }, // 300 req/s > 140 req/s App Server capacity
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+        { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 1 },
+        { id: 'db', kind: 'sql_db', gridX: 8, gridY: 3, tier: 3 },
+      ],
+      edges: [
+        { from: 'net', to: 'app' },
+        { from: 'app', to: 'db' },
+      ],
+    });
+
+    // Sustain heavy overload for 20s without a Health Monitor
+    const stressed = advance(
+      createInitialSimulationState(overloadMission, 'generic'),
+      overloadMission,
+      20,
+      0.1
+    );
+    const overloadedApp = stressed.nodes.find((n) => n.id === 'app')!;
+    expect(overloadedApp.status).toBe('stressed');
+    expect(overloadedApp.health).toBeGreaterThanOrEqual(40);
+
+    // Relieve load by upgrading App Server to Lv 3 (capacity 336 req/s > 300 req/s) — recovers automatically!
+    const relieved = advance(
+      {
+        ...stressed,
+        nodes: stressed.nodes.map((n) => (n.id === 'app' ? { ...n, tier: 3 as const } : n)),
+      },
+      overloadMission,
+      8,
+      0.1
+    );
+    const recoveredApp = relieved.nodes.find((n) => n.id === 'app')!;
+    expect(recoveredApp.status).toBe('healthy');
+    expect(recoveredApp.health).toBe(100);
+
+    // Trigger a live node_crash without any Health Monitor — still auto-reboots cleanly
+    const crashed = triggerChaosEvent(relieved, 'node_crash');
+    const victimId = crashed.activeChaos[0]?.targetNodeId!;
+    expect(crashed.nodes.find((n) => n.id === victimId)?.status).toBe('down');
+
+    const rebooted = advance(crashed, overloadMission, 10, 0.1);
+    const afterReboot = rebooted.nodes.find((n) => n.id === victimId)!;
+    expect(afterReboot.status).toBe('healthy');
+    expect(afterReboot.health).toBe(100);
+  });
 });
