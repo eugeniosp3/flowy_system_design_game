@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  FileDown,
   MessageSquare,
   PanelLeftClose,
   SlidersHorizontal,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { MissionGuidedStep } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
+import { getLessonPlaybook, getLessonPlaybookPdfUrl } from '../data/lessonPlaybooks';
 import {
   clearLessonChatCookie,
   loadLessonChatCookie,
@@ -87,6 +89,8 @@ function Points({ points }: { points: LessonGuideBullet[] }) {
 export function LearningRail(props: LearningRailProps) {
   const { mission, state, inSolution, isOverlayMode, collapsed, onToggleCollapse } = props;
   const guide = getLessonGuide(mission.id);
+  const playbook = getLessonPlaybook(mission.id);
+  const playbookPdfUrl = getLessonPlaybookPdfUrl(mission.id);
   const lab = mission.act === 'sandbox';
   const minutes = mission.act === 'staff-boss' || lab ? 15 : mission.order <= 3 ? 5 : 10;
   const terms = inSolution ? guide.calledOutTerms : guide.guideTerms;
@@ -294,6 +298,16 @@ export function LearningRail(props: LearningRailProps) {
           {inSolution ? guide.solutionHeadline : mission.title}
         </h1>
         <p>{rich(inSolution ? guide.solutionIntro : guide.guideIntro)}</p>
+        <div className="mt-3 mb-1">
+          <a
+            href={playbookPdfUrl}
+            download={playbook.pdfFilename}
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-1.5 font-mono-tech text-xs font-semibold text-ink transition hover:border-volt-ink hover:text-volt-ink"
+          >
+            <FileDown size={14} className="shrink-0 text-cyan" aria-hidden="true" />
+            <span>Download 2-page study PDF</span>
+          </a>
+        </div>
         {inSolution ? <>
           <div className="my-4 rounded-xl bg-cyan-surface p-3 text-sm">
             <strong className="block text-cyan">Explore the working example</strong>

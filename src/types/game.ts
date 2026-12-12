@@ -445,3 +445,42 @@ export interface LessonGuideContent {
   calledOutTerms: LessonTermCallout[];
   whatsNextTeaser: string;
 }
+
+export interface PlaybookTradeoffRow {
+  option: string;
+  whenItWins: string;
+  watchOut: string;
+}
+
+export interface PlaybookFailureMode {
+  failure: string;
+  guardrail: string;
+}
+
+export interface PlaybookInterviewQA {
+  question: string;
+  shortAnswer: string;
+  keyPoints: string[];
+}
+
+export interface LessonPlaybook {
+  missionId: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  pdfFilename: string;
+  /** Crisp single-line architecture flow shown in the Page 1 header strip */
+  architectureFlow: string;
+  /** Page 1 · Section 1: Straight plain-English mechanics (3 bullets, 2 nested details each) */
+  straightAnswer: LessonGuideBullet[];
+  /** Page 1 · Section 2: Step-by-step operational & migration reality (4 bullets) */
+  operationalSteps: LessonGuideBullet[];
+  /** Page 1 · Section 3: Compact comparison table (3-4 rows) */
+  tradeoffTable: PlaybookTradeoffRow[];
+  /** Page 2 · Section 4: Where this pattern stops & what takes over at extreme scale (3 bullets) */
+  scaleBoundaries: LessonGuideBullet[];
+  /** Page 2 · Section 5: Production failure modes & exact guardrails (3 items) */
+  failureModes: PlaybookFailureMode[];
+  /** Page 2 · Section 6: Tough interview questions with direct plain-English answers (3 Q&As) */
+  interviewQA: PlaybookInterviewQA[];
+}

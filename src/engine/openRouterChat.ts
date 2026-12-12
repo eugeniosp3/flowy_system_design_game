@@ -1,6 +1,7 @@
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from '../data/cloudProviders';
 import { COMPONENT_GUIDES, PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
+import { getLessonPlaybook } from '../data/lessonPlaybooks';
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import type {
   CloudProviderId,
@@ -469,6 +470,7 @@ export function buildStaticLessonSystemPrompt(
   guide: LessonGuideContent = getLessonGuide(mission.id),
 ): string {
   const cloud = CLOUD_PROVIDERS[cloudProvider];
+  const playbook = getLessonPlaybook(mission.id);
   const trafficBlock = formatTrafficLines(mission.traffic);
   const catalogBlock = formatComponentCatalogBlock(mission.unlockedKinds, cloudProvider);
 
@@ -489,6 +491,15 @@ export function buildStaticLessonSystemPrompt(
     .join('\n');
   const probeLines = mission.staffProbes
     .map((p, i) => `${i + 1}. Q: ${p.question}\n   A: ${p.staffAnswer} (${p.ddiaTag})`)
+    .join('\n');
+  const playbookOpsLines = playbook.operationalSteps
+    .map((s, i) => `${i + 1}. ${s.lead}: ${(s.details ?? []).join(' ')}`)
+    .join('\n');
+  const playbookScaleLines = playbook.scaleBoundaries
+    .map((s) => `- ${s.lead}: ${(s.details ?? []).join(' ')}`)
+    .join('\n');
+  const playbookQaLines = playbook.interviewQA
+    .map((qa, i) => `${i + 1}. Q: ${qa.question}\n   Direct Answer: ${qa.shortAnswer}\n   Points: ${qa.keyPoints.join(' | ')}`)
     .join('\n');
   const blueprintNodeLines = mission.referenceBlueprint.nodes
     .map(
@@ -551,6 +562,15 @@ export function buildStaticLessonSystemPrompt(
     '',
     'Interview Q&A Probes:',
     probeLines,
+    '',
+    'Operational Production Playbook (Migrations, Scale Boundaries & Interview Answers):',
+    `Production Flow: ${playbook.architectureFlow}`,
+    'Operational & Migration Steps:',
+    playbookOpsLines,
+    'Scale Boundaries (When Other Architectures Take Over):',
+    playbookScaleLines,
+    'Deep Interview Q&A:',
+    playbookQaLines,
     '',
     'Unlocked Component Reference (Simulation Specs & Modes):',
     catalogBlock,

@@ -10,7 +10,8 @@
     "preview": "vite preview --port 4173",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:pdfs": "node scripts/generate-lesson-pdfs.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",
