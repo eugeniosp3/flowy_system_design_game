@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Pause, Play, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { BookOpen, CircleHelp, Lightbulb, LightbulbOff, Pause, Play, SlidersHorizontal, Undo2 } from 'lucide-react';
 import { CLOUD_PROVIDER_LIST } from '../data/cloudProviders';
 import { trafficColors, type Flow } from '../canvas/traffic';
 import type { CloudProviderId, MissionDefinition, SimulationState, ThemeMode } from '../types/game';
@@ -44,6 +44,7 @@ export function TelemetryBar(props: TelemetryBarProps) {
   const overBudget = hasBudget && stats.costPerHour > props.mission.budgetPerHour;
   const formatCost = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(1)}`;
   const hasSpeedSample = stats.totalCompleted > 0 || stats.deliveredQps > 0;
+  const isLightMode = props.theme === 'light';
   const menuAction = (action?: () => void) => () => {
     document.getElementById('workspace-tools')?.hidePopover();
     action?.();
@@ -85,6 +86,21 @@ export function TelemetryBar(props: TelemetryBarProps) {
       </div>
       <button className="ml-auto lg:ml-0" onClick={props.onToggleRunning} aria-label={state.running ? 'Pause traffic' : 'Resume traffic'} title={state.running ? 'Pause traffic' : 'Resume traffic'}>{state.running ? <Pause size={17}/> : <Play size={17}/>}</button>
       <button disabled={!props.canUndo} onClick={props.onUndo} aria-label="Undo last edit" title="Undo last edit"><Undo2 size={17}/></button>
+      {props.onToggleTheme && (
+        <button
+          onClick={props.onToggleTheme}
+          aria-pressed={isLightMode}
+          aria-label={isLightMode ? 'Light mode on — switch to dark mode' : 'Light mode off — switch to light mode'}
+          title={isLightMode ? 'Lights on — switch to dark mode' : 'Lights off — switch to light mode'}
+          data-theme-bulb={isLightMode ? 'on' : 'off'}
+        >
+          {isLightMode ? (
+            <Lightbulb size={17} className="text-warn" fill="currentColor" fillOpacity={0.28} aria-hidden="true" />
+          ) : (
+            <LightbulbOff size={17} aria-hidden="true" />
+          )}
+        </button>
+      )}
       <button popoverTarget="workspace-tools" aria-label="Tools and settings"><SlidersHorizontal size={17}/><span className="hidden sm:inline">Tools</span></button>
       <div id="workspace-tools" popover="auto" className="ml-auto mr-3 mt-14">
         <h2 className="mb-2 text-lg font-bold text-ink">Tools</h2>
@@ -102,7 +118,22 @@ export function TelemetryBar(props: TelemetryBarProps) {
             {[1, 2, 4].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
           </select>
         </label>
-        <button onClick={props.onToggleTheme}>Use {props.theme === 'light' ? 'dark' : 'light'} mode</button>
+        <button
+          onClick={props.onToggleTheme}
+          aria-pressed={isLightMode}
+          aria-label={isLightMode ? 'Light mode: on. Switch to dark mode' : 'Light mode: off. Switch to light mode'}
+          data-theme-toggle={isLightMode ? 'on' : 'off'}
+        >
+          {isLightMode ? (
+            <Lightbulb size={17} className="shrink-0 text-warn" fill="currentColor" fillOpacity={0.28} aria-hidden="true" />
+          ) : (
+            <LightbulbOff size={17} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+          )}
+          <span>Light mode</span>
+          <span className={`ml-auto font-mono-tech text-xs font-semibold uppercase tracking-[0.06em] ${isLightMode ? 'text-warn' : 'text-ink-muted'}`}>
+            {isLightMode ? 'On' : 'Off'}
+          </span>
+        </button>
         <button onClick={props.onToggleSound}>Turn sound {props.soundEnabled ? 'off' : 'on'}</button>
       </div>
       <button className="solution-switch" onClick={props.onToggleSolution}>{inSolution ? 'Try it yourself' : 'Show solution'}</button>

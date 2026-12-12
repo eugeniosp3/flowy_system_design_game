@@ -182,4 +182,42 @@ describe('Board editing', () => {
     );
     expect(withoutReset).not.toContain('Reset App State');
   });
+
+  it('renders a lightbulb on/off theme toggle in TelemetryBar for light and dark modes', () => {
+    const renderWithTheme = (theme: 'dark' | 'light') =>
+      renderToStaticMarkup(
+        <TelemetryBar
+          mission={mission}
+          state={state}
+          soundEnabled={true}
+          theme={theme}
+          showTriangleOverlay={false}
+          onToggleTriangleOverlay={vi.fn()}
+          onChangeCloud={vi.fn()}
+          onToggleRunning={vi.fn()}
+          onChangeSpeed={vi.fn()}
+          onToggleSound={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onOpenCampaign={vi.fn()}
+          inSolution={false}
+          onToggleSolution={vi.fn()}
+          canUndo={false}
+          onUndo={vi.fn()}
+        />
+      );
+
+    const darkHtml = renderWithTheme('dark');
+    expect(darkHtml).toContain('data-theme-bulb="off"');
+    expect(darkHtml).toContain('data-theme-toggle="off"');
+    expect(darkHtml).toContain('lucide-lightbulb-off');
+    expect(darkHtml).toContain('Light mode');
+    expect(darkHtml).toContain('>Off<');
+
+    const lightHtml = renderWithTheme('light');
+    expect(lightHtml).toContain('data-theme-bulb="on"');
+    expect(lightHtml).toContain('data-theme-toggle="on"');
+    expect(lightHtml).toContain('lucide-lightbulb');
+    expect(lightHtml).not.toContain('lucide-lightbulb-off');
+    expect(lightHtml).toContain('>On<');
+  });
 });
