@@ -4,6 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#090A0D" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('strata.theme.v1') === 'light') {
+            document.documentElement.dataset.theme = 'light';
+            document.documentElement.classList.remove('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#FFFFFF');
+          } else {
+            document.documentElement.dataset.theme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>STRATA — System Design City</title>
@@ -14,7 +28,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#090A0D] text-[#F4F6F9] antialiased selection:bg-[#D8FF00]/30 selection:text-[#F4F6F9] overflow-hidden">
+  <body class="bg-void text-ink antialiased selection:bg-volt/30 selection:text-ink overflow-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

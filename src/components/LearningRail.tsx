@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -25,6 +25,7 @@ import {
 } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
 import type {
+  LessonGuideBullet,
   MissionAct,
   MissionDefinition,
   NodeKind,
@@ -107,6 +108,60 @@ function formatSectionLabel(act: MissionAct): string {
 
 function formatSecondsCompact(seconds: number): string {
   return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
+}
+
+/**
+ * Safely renders inline **bold** segments without raw HTML injection.
+ */
+function renderRichText(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-ink">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
+
+function renderScannablePoints(
+  points: LessonGuideBullet[],
+  keyPrefix: string,
+  accentDotClass: string,
+) {
+  return (
+    <ul className="space-y-3">
+      {points.map((point, index) => (
+        <li key={`${keyPrefix}-pt-${index}`} className="space-y-1.5">
+          <div className="flex items-start gap-2">
+            <span
+              aria-hidden="true"
+              className={`mt-[7px] h-1.5 w-1.5 shrink-0 ${accentDotClass}`}
+            />
+            <span className="text-[13px] 2xl:text-[13.5px] font-semibold leading-snug text-ink">
+              {renderRichText(point.lead)}
+            </span>
+          </div>
+
+          {point.details && point.details.length > 0 && (
+            <ul className="ml-[3px] space-y-1 border-l border-line pl-3.5">
+              {point.details.map((detail, detailIdx) => (
+                <li
+                  key={`${keyPrefix}-pt-${index}-d-${detailIdx}`}
+                  className="text-[12.5px] 2xl:text-[13px] leading-[1.5] text-ink-secondary"
+                >
+                  {renderRichText(detail)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function buildCompactSlaPill(
@@ -498,7 +553,7 @@ export function LearningRail({
     return (
       <aside
         aria-label="Collapsed lesson rail"
-        className="relative z-20 hidden lg:flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-[#282D3A] bg-[#111318] py-3 select-none"
+        className="relative z-20 hidden lg:flex h-full w-12 shrink-0 flex-col items-center justify-between border-r border-line bg-panel py-3 select-none"
       >
         <div className="flex flex-col items-center gap-2.5">
           <button
@@ -506,7 +561,7 @@ export function LearningRail({
             onClick={onToggleCollapse}
             title="Show Lesson"
             aria-label="Show Lesson"
-            className="flex h-9 w-9 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center border border-line bg-card text-ink-secondary transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
           >
             <PanelLeftOpen className="h-4 w-4" />
           </button>
@@ -516,7 +571,7 @@ export function LearningRail({
             onClick={onOpenCampaignModal}
             title={`Lesson ${lessonNumber} of ${totalLessons} · All Lessons`}
             aria-label="All Lessons"
-            className="flex h-9 w-9 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center border border-line bg-card text-ink-secondary transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
           >
             <List className="h-4 w-4" />
           </button>
@@ -525,13 +580,13 @@ export function LearningRail({
             title={`Lesson ${lessonNumber}/${totalLessons}: ${mission.title}`}
             className="flex flex-col items-center gap-1 pt-0.5"
           >
-            <span className="font-mono-tech tabular-nums text-[10px] font-semibold text-[#F4F6F9]">
+            <span className="font-mono-tech tabular-nums text-[10px] font-semibold text-ink">
               {lessonNumber}/{totalLessons}
             </span>
             {isCleared && (
               <span
                 aria-label="Lesson cleared"
-                className="flex h-4 w-4 items-center justify-center bg-[#22E584] text-[#090A0D]"
+                className="flex h-4 w-4 items-center justify-center bg-ok text-panel"
               >
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
@@ -546,7 +601,7 @@ export function LearningRail({
             disabled={!hasPrevMission}
             title="Previous Lesson"
             aria-label="Previous Lesson"
-            className="flex h-9 w-9 items-center justify-center border border-[#282D3A] bg-[#181B22] text-[#9BA3B4] transition-colors hover:border-[#5E6678] hover:text-[#F4F6F9] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center border border-line bg-card text-ink-secondary transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -559,8 +614,8 @@ export function LearningRail({
             aria-label="Next Lesson"
             className={`flex h-9 w-9 items-center justify-center border transition-colors disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer ${
               state.missionComplete && hasNextMission
-                ? 'border-[#D8FF00] bg-[#D8FF00] text-[#090A0D] hover:bg-[#E4FF4D]'
-                : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
+                ? 'border-line-strong/30 bg-volt text-volt-on hover:bg-volt-hover'
+                : 'border-line bg-card text-ink-secondary hover:border-line-strong hover:text-ink'
             }`}
           >
             <ChevronRight className="h-4 w-4" />
@@ -572,27 +627,27 @@ export function LearningRail({
 
   return (
     <div className="fixed inset-0 z-40 flex lg:static lg:inset-auto lg:z-20 lg:h-full lg:shrink-0">
-      {/* Dark matte click-outside scrim for < lg overlay mode */}
+      {/* Matte click-outside scrim for < lg overlay mode */}
       <div
         aria-hidden="true"
         onClick={onToggleCollapse}
-        className="fixed inset-0 bg-black/65 lg:hidden"
+        className="fixed inset-0 bg-[var(--t-scrim)] lg:hidden"
       />
 
       <aside
         aria-label="Lesson guide, challenge, and solution"
-        className="relative z-10 flex h-full w-[min(340px,88vw)] sm:w-[368px] lg:w-[296px] xl:w-[320px] 2xl:w-[356px] shrink-0 flex-col border-r border-[#3D4457] lg:border-[#282D3A] bg-[#111318] text-[#F4F6F9] shadow-[16px_0_48px_rgba(0,0,0,0.72)] lg:shadow-none pl-[env(safe-area-inset-left,0px)]"
+        className="relative z-10 flex h-full w-[min(340px,88vw)] sm:w-[368px] lg:w-[296px] xl:w-[320px] 2xl:w-[356px] shrink-0 flex-col border-r border-line-strong lg:border-line bg-panel text-ink shadow-[var(--t-shadow-drawer)] lg:shadow-none pl-[env(safe-area-inset-left,0px)]"
       >
         {/* 1. Calm Lesson Header */}
-        <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-4 2xl:px-5 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] lg:pt-3 pb-3 2xl:pb-3.5">
+        <header className="shrink-0 border-b border-line bg-panel px-4 2xl:px-5 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] lg:pt-3 pb-3 2xl:pb-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="font-mono-tech tabular-nums truncate text-[10px] 2xl:text-[10.5px] uppercase tracking-[0.09em] text-[#5E6678]">
+              <span className="font-mono-tech tabular-nums truncate text-[10px] 2xl:text-[10.5px] uppercase tracking-[0.09em] text-ink-muted">
                 LESSON {lessonNumber} OF {totalLessons} · {formatSectionLabel(mission.act)}
               </span>
 
               {isCleared && (
-                <span className="font-mono-tech inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-[#22E584]">
+                <span className="font-mono-tech inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-ok">
                   <Check className="h-2.5 w-2.5 stroke-[3]" />
                   Cleared
                 </span>
@@ -604,18 +659,18 @@ export function LearningRail({
               onClick={onToggleCollapse}
               title={isOverlayMode ? 'Close lesson' : 'Hide lesson'}
               aria-label={isOverlayMode ? 'Close lesson' : 'Hide lesson'}
-              className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center border border-[#282D3A] lg:border-transparent bg-[#181B22] lg:bg-transparent text-[#9BA3B4] lg:text-[#5E6678] transition-colors hover:border-[#D8FF00] lg:hover:border-transparent hover:text-[#D8FF00] lg:hover:text-[#F4F6F9] cursor-pointer"
+              className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center border border-line lg:border-transparent bg-card lg:bg-transparent text-ink-secondary lg:text-ink-muted transition-colors hover:border-volt-ink lg:hover:border-transparent hover:text-volt-ink lg:hover:text-ink cursor-pointer"
             >
               <X className="h-4 w-4 lg:hidden" />
               <PanelLeftClose className="hidden lg:block h-3.5 w-3.5" />
             </button>
           </div>
 
-          <h1 className="font-display mt-1.5 text-[17px] 2xl:text-[19px] font-bold leading-snug tracking-[-0.015em] text-[#F4F6F9]">
+          <h1 className="font-display mt-1.5 text-[17px] 2xl:text-[19px] font-bold leading-snug tracking-[-0.015em] text-ink">
             {mission.title}
           </h1>
 
-          <p className="mt-0.5 text-[12px] 2xl:text-[13px] leading-snug text-[#9BA3B4]">
+          <p className="mt-0.5 text-[12px] 2xl:text-[13px] leading-snug text-ink-secondary">
             {mission.subtitle}
           </p>
         </header>
@@ -624,7 +679,7 @@ export function LearningRail({
         <div
           role="tablist"
           aria-label="Lesson sections"
-          className="grid shrink-0 grid-cols-3 border-b border-[#282D3A] bg-[#0D0F14] select-none"
+          className="grid shrink-0 grid-cols-3 border-b border-line bg-bar select-none"
         >
           <button
             type="button"
@@ -633,15 +688,15 @@ export function LearningRail({
             aria-selected={activeSection === 'guide'}
             aria-controls="lesson-panel-guide"
             onClick={() => handleSelectSection('guide')}
-            className={`relative flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1 border-r border-[#202430] px-1 py-2 text-[10px] sm:text-[11px] lg:text-[10px] xl:text-[11px] 2xl:text-[11.5px] transition-colors cursor-pointer whitespace-nowrap ${
+            className={`relative flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1 border-r border-line px-1 py-2 text-[10px] sm:text-[11px] lg:text-[10px] xl:text-[11px] 2xl:text-[11.5px] transition-colors cursor-pointer whitespace-nowrap ${
               activeSection === 'guide'
-                ? 'bg-[#14171F] font-semibold text-[#F4F6F9]'
-                : 'font-medium text-[#8C95A8] hover:bg-[#13161D] hover:text-[#E2E6EE]'
+                ? 'bg-panel font-semibold text-ink'
+                : 'font-medium text-ink-secondary hover:bg-card hover:text-ink'
             }`}
           >
             <BookOpen
               className={`h-3 w-3 shrink-0 ${
-                activeSection === 'guide' ? 'text-[#D8FF00]' : 'text-[#5E6678]'
+                activeSection === 'guide' ? 'text-volt-ink' : 'text-ink-muted'
               }`}
               aria-hidden="true"
             />
@@ -649,7 +704,7 @@ export function LearningRail({
             {activeSection === 'guide' && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[#D8FF00]"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-volt-ink"
               />
             )}
           </button>
@@ -661,17 +716,17 @@ export function LearningRail({
             aria-selected={activeSection === 'challenge'}
             aria-controls="lesson-panel-challenge"
             onClick={() => handleSelectSection('challenge')}
-            className={`relative flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1 border-r border-[#202430] px-1 py-2 text-[10px] sm:text-[11px] lg:text-[10px] xl:text-[11px] 2xl:text-[11.5px] transition-colors cursor-pointer whitespace-nowrap ${
+            className={`relative flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1 border-r border-line px-1 py-2 text-[10px] sm:text-[11px] lg:text-[10px] xl:text-[11px] 2xl:text-[11.5px] transition-colors cursor-pointer whitespace-nowrap ${
               activeSection === 'challenge'
-                ? 'bg-[#14171F] font-semibold text-[#F4F6F9]'
-                : 'font-medium text-[#8C95A8] hover:bg-[#13161D] hover:text-[#E2E6EE]'
+                ? 'bg-panel font-semibold text-ink'
+                : 'font-medium text-ink-secondary hover:bg-card hover:text-ink'
             }`}
           >
             <span>2. Challenge</span>
             {isCleared ? (
               <span
                 aria-label="Challenge completed"
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center bg-[#22E584] text-[#090A0D]"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center bg-ok text-panel"
               >
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
@@ -680,10 +735,10 @@ export function LearningRail({
                 <span
                   className={`font-mono-tech tabular-nums shrink-0 border px-1 py-[1px] text-[9px] leading-tight ${
                     allStepsPassed
-                      ? 'border-[#22E584]/50 bg-[#121D19] text-[#22E584]'
+                      ? 'border-ok/50 bg-ok-surface text-ok'
                       : activeSection === 'challenge'
-                        ? 'border-[#3D4457] bg-[#181B22] text-[#D8FF00]'
-                        : 'border-[#282D3A] bg-[#14171F] text-[#7C8599]'
+                        ? 'border-line-strong bg-card text-volt-ink'
+                        : 'border-line bg-panel text-ink-secondary'
                   }`}
                 >
                   {completedStepCount}/{guidedSteps.length}
@@ -693,7 +748,7 @@ export function LearningRail({
             {activeSection === 'challenge' && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[#D8FF00]"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-volt-ink"
               />
             )}
           </button>
@@ -707,33 +762,33 @@ export function LearningRail({
             onClick={() => handleSelectSection('solution')}
             className={`relative flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1 px-1 py-2 text-[10px] sm:text-[11px] lg:text-[10px] xl:text-[11px] 2xl:text-[11.5px] transition-colors cursor-pointer whitespace-nowrap ${
               activeSection === 'solution'
-                ? 'bg-[#14171F] font-semibold text-[#F4F6F9]'
-                : 'font-medium text-[#8C95A8] hover:bg-[#13161D] hover:text-[#E2E6EE]'
+                ? 'bg-panel font-semibold text-ink'
+                : 'font-medium text-ink-secondary hover:bg-card hover:text-ink'
             }`}
           >
             <span>3. Solution</span>
             {isCleared ? (
               <span
                 aria-label="Solution unlocked"
-                className="inline-flex h-4 w-4 shrink-0 items-center justify-center bg-[#22E584]/20 text-[#22E584]"
+                className="inline-flex h-4 w-4 shrink-0 items-center justify-center border border-ok/35 bg-ok-surface text-ok"
               >
                 <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
             ) : solutionRevealed ? (
               <Unlock
-                className="h-3 w-3 shrink-0 text-[#00E5FF]"
+                className="h-3 w-3 shrink-0 text-cyan"
                 aria-label="Solution previewed"
               />
             ) : (
               <Lock
-                className="h-3 w-3 shrink-0 text-[#5E6678]"
+                className="h-3 w-3 shrink-0 text-ink-muted"
                 aria-label="Solution locked until solved"
               />
             )}
             {activeSection === 'solution' && (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 bottom-0 h-[2px] bg-[#D8FF00]"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-volt-ink"
               />
             )}
           </button>
@@ -753,27 +808,45 @@ export function LearningRail({
               className="space-y-4 pb-1"
             >
               <section aria-label="Lesson summary" className="space-y-2.5">
-                <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
+                <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                   PLAIN-ENGLISH GUIDE
                 </span>
 
-                <h2 className="font-display text-[15px] 2xl:text-[16px] font-bold leading-snug tracking-[-0.01em] text-[#F4F6F9]">
+                <h2 className="font-display text-[15px] 2xl:text-[16px] font-bold leading-snug tracking-[-0.01em] text-ink">
                   {guide.guideHeadline}
                 </h2>
 
-                <div className="space-y-3 text-[13px] 2xl:text-[13.5px] leading-[1.6] text-[#C8D0DF]">
-                  {guide.guideParagraphs.map((paragraph, index) => (
-                    <p key={`${mission.id}-guide-p-${index}`}>{paragraph}</p>
-                  ))}
-                </div>
+                {guide.guideIntro && (
+                  <p className="text-[13px] 2xl:text-[13.5px] leading-[1.55] text-ink-body">
+                    {renderRichText(guide.guideIntro)}
+                  </p>
+                )}
+
+                {guide.guidePoints.length > 0 ? (
+                  <div className="pt-1">
+                    {renderScannablePoints(
+                      guide.guidePoints,
+                      `${mission.id}-guide`,
+                      'bg-volt-ink',
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3 text-[13px] 2xl:text-[13.5px] leading-[1.6] text-ink-body">
+                    {guide.guideParagraphs.map((paragraph, index) => (
+                      <p key={`${mission.id}-guide-p-${index}`}>
+                        {renderRichText(paragraph)}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </section>
 
               {guide.guideTerms.length > 0 && (
                 <section
                   aria-label="Key ideas in this lesson"
-                  className="space-y-2 border-t border-[#202430] pt-3.5"
+                  className="space-y-2 border-t border-line-subtle pt-3.5"
                 >
-                  <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
+                  <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     KEY IDEAS IN THIS LESSON
                   </span>
 
@@ -781,12 +854,12 @@ export function LearningRail({
                     {guide.guideTerms.map((item, index) => (
                       <li
                         key={`${mission.id}-guide-term-${index}`}
-                        className="border border-[#282D3A] border-l-2 border-l-[#D8FF00] bg-[#181B22] px-3 py-2.5 space-y-1"
+                        className="border border-line border-l-2 border-l-volt-ink bg-card px-3 py-2.5 space-y-1"
                       >
-                        <div className="text-[12.5px] 2xl:text-[13px] font-bold leading-snug text-[#F4F6F9]">
+                        <div className="text-[12.5px] 2xl:text-[13px] font-bold leading-snug text-ink">
                           {item.term}
                         </div>
-                        <p className="text-[12.5px] leading-relaxed text-[#9BA3B4]">
+                        <p className="text-[12.5px] leading-relaxed text-ink-secondary">
                           {item.plainMeaning}
                         </p>
                       </li>
@@ -799,7 +872,7 @@ export function LearningRail({
                 <button
                   type="button"
                   onClick={() => handleSelectSection('challenge')}
-                  className="font-mono-tech flex min-h-[40px] w-full items-center justify-center bg-[#D8FF00] px-4 py-2 text-center text-[12px] font-bold tracking-[0.02em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+                  className="font-mono-tech flex min-h-[40px] w-full items-center justify-center border border-line-strong/30 bg-volt px-4 py-2 text-center text-[12px] font-bold tracking-[0.02em] text-volt-on transition-colors hover:bg-volt-hover cursor-pointer"
                 >
                   Start the Challenge →
                 </button>
@@ -818,24 +891,24 @@ export function LearningRail({
               {/* Crisp Plain-English Challenge Summary */}
               <section
                 aria-label="The challenge"
-                className="border border-[#282D3A] bg-[#181B22] p-3 space-y-1.5"
+                className="border border-line bg-card p-3 space-y-1.5"
               >
-                <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#D8FF00]">
+                <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-volt-ink">
                   THE CHALLENGE
                 </span>
-                <p className="text-[12.5px] 2xl:text-[13px] leading-relaxed text-[#E2E6EE]">
-                  {guide.challengeSummary}
+                <p className="text-[12.5px] 2xl:text-[13px] leading-relaxed text-ink-body">
+                  {renderRichText(guide.challengeSummary)}
                 </p>
               </section>
 
               {/* Numbered 1-2-3 Interactive Tasks */}
               <section aria-label="Lesson steps" className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech tabular-nums text-[10px] 2xl:text-[10.5px] uppercase tracking-[0.1em] text-[#5E6678]">
+                  <span className="font-mono-tech tabular-nums text-[10px] 2xl:text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
                     TASKS ·{' '}
                     <span
                       className={
-                        allStepsPassed ? 'text-[#22E584]' : 'text-[#9BA3B4]'
+                        allStepsPassed ? 'text-ok' : 'text-ink-secondary'
                       }
                     >
                       {completedStepCount}/{guidedSteps.length}
@@ -849,8 +922,8 @@ export function LearningRail({
                       aria-pressed={showGhostBlueprint}
                       className={`font-mono-tech inline-flex min-h-[32px] lg:min-h-0 items-center gap-1 border px-2 py-1 lg:px-1.5 lg:py-0.5 text-[10px] transition-colors cursor-pointer select-none ${
                         showGhostBlueprint
-                          ? 'border-[#00E5FF] bg-[#181B22] text-[#00E5FF]'
-                          : 'border-[#282D3A] bg-transparent text-[#9BA3B4] hover:border-[#00E5FF]/70 hover:text-[#00E5FF]'
+                          ? 'border-cyan bg-cyan-surface text-cyan'
+                          : 'border-line bg-transparent text-ink-secondary hover:border-cyan/70 hover:text-cyan'
                       }`}
                     >
                       <Layers className="h-2.5 w-2.5 shrink-0" />
@@ -873,11 +946,11 @@ export function LearningRail({
                         >
                           <span
                             aria-hidden="true"
-                            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-[#22E584] text-[#090A0D]"
+                            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-ok text-panel"
                           >
                             <Check className="h-3 w-3 stroke-[3]" />
                           </span>
-                          <span className="text-[12.5px] 2xl:text-[13.5px] leading-snug text-[#7C8599]">
+                          <span className="text-[12.5px] 2xl:text-[13.5px] leading-snug text-ink-secondary">
                             {step.title}
                           </span>
                         </li>
@@ -893,29 +966,29 @@ export function LearningRail({
                       return (
                         <li
                           key={step.id}
-                          className="border border-[#282D3A] border-l-2 border-l-[#D8FF00] bg-[#181B22] px-3 py-2.5"
+                          className="border border-line border-l-2 border-l-volt-ink bg-card px-3 py-2.5"
                         >
                           <div className="flex items-start gap-2.5">
                             <span
                               aria-hidden="true"
-                              className="font-mono-tech tabular-nums mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-[#D8FF00] text-[10.5px] font-bold text-[#090A0D]"
+                              className="font-mono-tech tabular-nums mt-[1px] flex h-[18px] w-[18px] shrink-0 items-center justify-center border border-line-strong/35 bg-volt text-[10.5px] font-bold text-volt-on"
                             >
                               {index + 1}
                             </span>
 
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                                <span className="text-[12.5px] 2xl:text-[13.5px] font-semibold leading-snug text-[#F4F6F9]">
+                                <span className="text-[12.5px] 2xl:text-[13.5px] font-semibold leading-snug text-ink">
                                   {step.title}
                                 </span>
                                 {step.progressText && (
-                                  <span className="font-mono-tech tabular-nums text-[10px] font-medium text-[#D8FF00]">
+                                  <span className="font-mono-tech tabular-nums text-[10px] font-medium text-volt-ink">
                                     {step.progressText}
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-1.5 text-[12px] 2xl:text-[13px] leading-relaxed text-[#9BA3B4]">
+                              <p className="mt-1.5 text-[12px] 2xl:text-[13px] leading-relaxed text-ink-secondary">
                                 {step.instruction}
                               </p>
 
@@ -927,7 +1000,7 @@ export function LearningRail({
                                       handleStepCta(step.cta);
                                     }
                                   }}
-                                  className="font-mono-tech mt-2 inline-flex min-h-[38px] lg:h-8 lg:min-h-0 items-center gap-1.5 border border-[#D8FF00]/70 bg-[#111318] px-3 text-[11px] 2xl:text-[11.5px] font-semibold text-[#D8FF00] transition-colors hover:bg-[#D8FF00] hover:text-[#090A0D] cursor-pointer select-none"
+                                  className="font-mono-tech mt-2 inline-flex min-h-[38px] lg:h-8 lg:min-h-0 items-center gap-1.5 border border-volt-ink/70 bg-panel px-3 text-[11px] 2xl:text-[11.5px] font-semibold text-volt-ink transition-colors hover:border-line-strong/40 hover:bg-volt hover:text-volt-on cursor-pointer select-none"
                                 >
                                   {step.cta.action === 'wire' && (
                                     <Cable className="h-3 w-3 shrink-0" />
@@ -953,15 +1026,15 @@ export function LearningRail({
                     return (
                       <li
                         key={step.id}
-                        className="flex items-center gap-2.5 py-0.5 opacity-60"
+                        className="flex items-center gap-2.5 py-0.5 opacity-75"
                       >
                         <span
                           aria-hidden="true"
-                          className="font-mono-tech tabular-nums flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-[#3D4457] text-[10px] text-[#9BA3B4]"
+                          className="font-mono-tech tabular-nums flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-line-strong text-[10px] text-ink-secondary"
                         >
                           {index + 1}
                         </span>
-                        <span className="text-[12px] 2xl:text-[13px] leading-snug text-[#9BA3B4]">
+                        <span className="text-[12px] 2xl:text-[13px] leading-snug text-ink-secondary">
                           {step.title}
                         </span>
                       </li>
@@ -973,7 +1046,7 @@ export function LearningRail({
               {/* Plain-English Live Goals Strip + Smart Bottleneck Nudge */}
               {slaPills.length > 0 && (
                 <section aria-label="Live goals" className="space-y-2">
-                  <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
+                  <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     LIVE GOALS
                   </span>
 
@@ -984,8 +1057,8 @@ export function LearningRail({
                         title={pill.tooltip}
                         className={`font-mono-tech tabular-nums inline-flex items-center gap-1 border px-2 py-1 text-[10.5px] leading-none ${
                           pill.passed
-                            ? 'border-[#22E584]/45 bg-[#121D19] text-[#22E584]'
-                            : 'border-[#282D3A] bg-[#181B22] text-[#9BA3B4]'
+                            ? 'border-ok/45 bg-ok-surface text-ok'
+                            : 'border-line bg-card text-ink-secondary'
                         }`}
                       >
                         <span className="text-[9.5px] tracking-[0.04em] opacity-80">
@@ -994,15 +1067,15 @@ export function LearningRail({
                         <span
                           className={
                             pill.passed
-                              ? 'font-semibold text-[#22E584]'
-                              : 'font-semibold text-[#F4F6F9]'
+                              ? 'font-semibold text-ok'
+                              : 'font-semibold text-ink'
                           }
                         >
                           {pill.value}
                         </span>
                         {pill.passed && (
                           <Check
-                            className="h-2.5 w-2.5 shrink-0 stroke-[3] text-[#22E584]"
+                            className="h-2.5 w-2.5 shrink-0 stroke-[3] text-ok"
                             aria-hidden="true"
                           />
                         )}
@@ -1017,16 +1090,16 @@ export function LearningRail({
                     firstFailingObjective && (
                       <div
                         role="status"
-                        className="border border-[#FFD000]/35 border-l-2 border-l-[#FFD000] bg-[#1A1812] px-2.5 py-2"
+                        className="border border-warn/35 border-l-2 border-l-warn bg-warn-surface px-2.5 py-2"
                       >
                         <div className="flex items-start gap-2">
-                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
                           <div className="min-w-0 flex-1 text-[11.5px] leading-snug">
-                            <span className="font-mono-tech tabular-nums mr-1.5 font-semibold text-[#FFD000]">
+                            <span className="font-mono-tech tabular-nums mr-1.5 font-semibold text-warn">
                               {firstFailingObjective.currentText} /{' '}
                               {firstFailingObjective.targetText}
                             </span>
-                            <span className="text-[#E2E6EE]">
+                            <span className="text-ink-body">
                               {firstFailingObjective.detail}
                             </span>
                           </div>
@@ -1040,20 +1113,20 @@ export function LearningRail({
               {isVerifying && (
                 <section
                   aria-label="Checking your setup"
-                  className="border border-[#282D3A] bg-[#181B22] px-3 py-2.5"
+                  className="border border-line bg-card px-3 py-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-medium text-[#F4F6F9]">
+                    <span className="text-[11.5px] font-medium text-ink">
                       Checking your setup…
                     </span>
-                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-[#D8FF00]">
+                    <span className="font-mono-tech tabular-nums text-[11px] font-semibold text-volt-ink">
                       {clampedSustainSec.toFixed(1)}s /{' '}
                       {formatSecondsCompact(mission.sustainSeconds)}
                     </span>
                   </div>
-                  <div className="mt-2 h-1 w-full bg-[#282D3A]">
+                  <div className="mt-2 h-1 w-full bg-line">
                     <div
-                      className="h-full bg-[#D8FF00] transition-all duration-150"
+                      className="h-full bg-volt-ink transition-all duration-150"
                       style={{ width: `${sustainPercent}%` }}
                     />
                   </div>
@@ -1064,9 +1137,9 @@ export function LearningRail({
               {state.missionComplete && (
                 <section
                   aria-label="Lesson completed"
-                  className="border border-[#22E584]/60 bg-[#121D19] p-3 space-y-2.5"
+                  className="border border-ok/60 bg-ok-surface p-3 space-y-2.5"
                 >
-                  <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#22E584]">
+                  <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ok">
                     <Check className="h-3.5 w-3.5 stroke-[3]" />
                     <span>Lesson Complete!</span>
                   </div>
@@ -1074,7 +1147,7 @@ export function LearningRail({
                   <button
                     type="button"
                     onClick={() => handleSelectSection('solution')}
-                    className="font-mono-tech flex min-h-9 w-full items-center justify-center bg-[#D8FF00] px-3 py-1.5 text-center text-[11.5px] font-bold text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+                    className="font-mono-tech flex min-h-9 w-full items-center justify-center border border-line-strong/30 bg-volt px-3 py-1.5 text-center text-[11.5px] font-bold text-volt-on transition-colors hover:bg-volt-hover cursor-pointer"
                   >
                     Read Solution Breakdown →
                   </button>
@@ -1082,7 +1155,7 @@ export function LearningRail({
                   <button
                     type="button"
                     onClick={hasNextMission ? onNextMission : onOpenCampaignModal}
-                    className="font-mono-tech flex min-h-9 w-full items-center justify-center border border-[#3D4457] bg-[#181B22] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+                    className="font-mono-tech flex min-h-9 w-full items-center justify-center border border-line-strong bg-card px-3 py-1.5 text-center text-[11.5px] font-semibold text-ink transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
                   >
                     {hasNextMission
                       ? `Next: ${nextMissionTitle ?? 'Next Lesson'} →`
@@ -1094,7 +1167,7 @@ export function LearningRail({
                       <button
                         type="button"
                         onClick={onOpenDebrief}
-                        className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                        className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer"
                       >
                         View System Report
                       </button>
@@ -1106,17 +1179,17 @@ export function LearningRail({
               {/* Stuck? Get a hint Accordion */}
               <section
                 aria-label="Hints and troubleshooting tools"
-                className="border-t border-[#202430] pt-3"
+                className="border-t border-line-subtle pt-3"
               >
                 <button
                   type="button"
                   onClick={handleToggleStuck}
                   aria-expanded={stuckOpen}
-                  className="flex w-full min-h-[36px] lg:min-h-0 items-center gap-1.5 text-left text-[12px] 2xl:text-[13px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer select-none"
+                  className="flex w-full min-h-[36px] lg:min-h-0 items-center gap-1.5 text-left text-[12px] 2xl:text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer select-none"
                 >
                   <ChevronRight
-                    className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 ${
-                      stuckOpen ? 'rotate-90 text-[#D8FF00]' : ''
+                    className={`h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150 ${
+                      stuckOpen ? 'rotate-90 text-volt-ink' : ''
                     }`}
                   />
                   <span>Stuck? Get a hint</span>
@@ -1132,9 +1205,9 @@ export function LearningRail({
                             .map((hint, index) => (
                               <li
                                 key={`${mission.id}-hint-${index}`}
-                                className="flex items-start gap-2 border-l-2 border-[#D8FF00] bg-[#181B22] px-2.5 py-2 text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-[#E2E6EE]"
+                                className="flex items-start gap-2 border-l-2 border-volt-ink bg-card px-2.5 py-2 text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-ink-body"
                               >
-                                <span className="font-mono-tech tabular-nums shrink-0 pt-0.5 text-[10px] font-bold text-[#D8FF00]">
+                                <span className="font-mono-tech tabular-nums shrink-0 pt-0.5 text-[10px] font-bold text-volt-ink">
                                   {index + 1}.
                                 </span>
                                 <span>{hint}</span>
@@ -1146,7 +1219,7 @@ export function LearningRail({
                           <button
                             type="button"
                             onClick={handleRevealNextHint}
-                            className="font-mono-tech tabular-nums inline-flex min-h-[38px] lg:h-7 lg:min-h-0 items-center border border-[#282D3A] bg-[#181B22] px-3 lg:px-2.5 text-[10.5px] font-medium text-[#D8FF00] transition-colors hover:border-[#D8FF00] cursor-pointer select-none"
+                            className="font-mono-tech tabular-nums inline-flex min-h-[38px] lg:h-7 lg:min-h-0 items-center border border-line bg-card px-3 lg:px-2.5 text-[10.5px] font-medium text-volt-ink transition-colors hover:border-volt-ink cursor-pointer select-none"
                           >
                             Next hint ({revealedHintCount}/{totalHints})
                           </button>
@@ -1160,10 +1233,10 @@ export function LearningRail({
                           type="button"
                           onClick={onToggleGhostBlueprint}
                           aria-pressed={showGhostBlueprint}
-                          className={`font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 items-center justify-center gap-1.5 border bg-[#181B22] px-2 text-[10.5px] transition-colors cursor-pointer select-none ${
+                          className={`font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 items-center justify-center gap-1.5 border px-2 text-[10.5px] transition-colors cursor-pointer select-none ${
                             showGhostBlueprint
-                              ? 'border-[#00E5FF] text-[#00E5FF]'
-                              : 'border-[#282D3A] text-[#9BA3B4] hover:border-[#5E6678] hover:text-[#F4F6F9]'
+                              ? 'border-cyan bg-cyan-surface text-cyan'
+                              : 'border-line bg-card text-ink-secondary hover:border-line-strong hover:text-ink'
                           }`}
                         >
                           <Layers className="h-3 w-3 shrink-0" />
@@ -1177,7 +1250,7 @@ export function LearningRail({
                         <button
                           type="button"
                           onClick={onResetMission}
-                          className="font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 items-center justify-center gap-1.5 border border-[#282D3A] bg-[#181B22] px-2 text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#FF3B5C]/70 hover:text-[#FF3B5C] cursor-pointer select-none"
+                          className="font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 items-center justify-center gap-1.5 border border-line bg-card px-2 text-[10.5px] text-ink-secondary transition-colors hover:border-danger/70 hover:text-danger cursor-pointer select-none"
                         >
                           <RotateCcw className="h-3 w-3 shrink-0" />
                           <span>Reset Lesson</span>
@@ -1187,7 +1260,7 @@ export function LearningRail({
                       <button
                         type="button"
                         onClick={onApplyBlueprint}
-                        className="font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 w-full items-center justify-center border border-[#282D3A] bg-transparent text-[10.5px] text-[#9BA3B4] transition-colors hover:border-[#D8FF00] hover:text-[#F4F6F9] cursor-pointer select-none"
+                        className="font-mono-tech flex min-h-[38px] lg:h-7 lg:min-h-0 w-full items-center justify-center border border-line bg-transparent text-[10.5px] text-ink-secondary transition-colors hover:border-volt-ink hover:text-ink cursor-pointer select-none"
                       >
                         Build Sample Solution
                       </button>
@@ -1209,14 +1282,14 @@ export function LearningRail({
               {!isSolutionUnlocked ? (
                 <section
                   aria-label="Solution locked"
-                  className="border border-[#282D3A] bg-[#181B22] p-4 space-y-3.5"
+                  className="border border-line bg-card p-4 space-y-3.5"
                 >
-                  <div className="flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#9BA3B4]">
-                    <Lock className="h-3.5 w-3.5 shrink-0 text-[#D8FF00]" />
+                  <div className="flex items-center gap-2 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-ink-secondary">
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-volt-ink" />
                     <span>SOLUTION BREAKDOWN</span>
                   </div>
 
-                  <p className="text-[13px] leading-[1.6] text-[#C8D0DF]">
+                  <p className="text-[13px] leading-[1.6] text-ink-body">
                     Try solving the challenge first! Once you finish, the full
                     breakdown unlocks here — or you can peek now if you&apos;d
                     like to study first.
@@ -1226,7 +1299,7 @@ export function LearningRail({
                     <button
                       type="button"
                       onClick={() => handleSelectSection('challenge')}
-                      className="font-mono-tech flex min-h-[40px] w-full items-center justify-center bg-[#D8FF00] px-4 py-2 text-center text-[11.5px] font-bold text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+                      className="font-mono-tech flex min-h-[40px] w-full items-center justify-center border border-line-strong/30 bg-volt px-4 py-2 text-center text-[11.5px] font-bold text-volt-on transition-colors hover:bg-volt-hover cursor-pointer"
                     >
                       Back to Challenge
                     </button>
@@ -1239,7 +1312,7 @@ export function LearningRail({
                           scrollContainerRef.current.scrollTo({ top: 0 });
                         }
                       }}
-                      className="font-mono-tech flex min-h-[38px] w-full items-center justify-center border border-[#3D4457] bg-[#111318] px-4 py-2 text-center text-[11.5px] font-medium text-[#E2E6EE] transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
+                      className="font-mono-tech flex min-h-[38px] w-full items-center justify-center border border-line-strong bg-panel px-4 py-2 text-center text-[11.5px] font-medium text-ink transition-colors hover:border-cyan hover:text-cyan cursor-pointer"
                     >
                       Peek at Solution Breakdown
                     </button>
@@ -1250,30 +1323,48 @@ export function LearningRail({
                   {/* Solution Walkthrough */}
                   <section aria-label="Solution breakdown" className="space-y-2.5">
                     {isCleared && (
-                      <div className="inline-flex items-center gap-1.5 border border-[#22E584]/45 bg-[#121D19] px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-[0.08em] text-[#22E584]">
+                      <div className="inline-flex items-center gap-1.5 border border-ok/45 bg-ok-surface px-2 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-[0.08em] text-ok">
                         <Check className="h-3 w-3 stroke-[3]" />
                         <span>Solution Unlocked</span>
                       </div>
                     )}
 
-                    <h2 className="font-display text-[15px] 2xl:text-[16px] font-bold leading-snug tracking-[-0.01em] text-[#F4F6F9]">
+                    <h2 className="font-display text-[15px] 2xl:text-[16px] font-bold leading-snug tracking-[-0.01em] text-ink">
                       {guide.solutionHeadline}
                     </h2>
 
-                    <div className="space-y-2.5 text-[13px] 2xl:text-[13.5px] leading-[1.6] text-[#C8D0DF]">
-                      {guide.solutionParagraphs.map((paragraph, index) => (
-                        <p key={`${mission.id}-sol-p-${index}`}>{paragraph}</p>
-                      ))}
-                    </div>
+                    {guide.solutionIntro && (
+                      <p className="text-[13px] 2xl:text-[13.5px] leading-[1.55] text-ink-body">
+                        {renderRichText(guide.solutionIntro)}
+                      </p>
+                    )}
+
+                    {guide.solutionPoints.length > 0 ? (
+                      <div className="pt-1">
+                        {renderScannablePoints(
+                          guide.solutionPoints,
+                          `${mission.id}-sol`,
+                          'bg-ok',
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 text-[13px] 2xl:text-[13.5px] leading-[1.6] text-ink-body">
+                        {guide.solutionParagraphs.map((paragraph, index) => (
+                          <p key={`${mission.id}-sol-p-${index}`}>
+                            {renderRichText(paragraph)}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                   </section>
 
                   {/* Important Terms to Know */}
                   {guide.calledOutTerms.length > 0 && (
                     <section
                       aria-label="Important terms to know"
-                      className="space-y-2 border-t border-[#202430] pt-3.5"
+                      className="space-y-2 border-t border-line-subtle pt-3.5"
                     >
-                      <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#00E5FF]">
+                      <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-cyan">
                         IMPORTANT TERMS TO KNOW
                       </span>
 
@@ -1281,12 +1372,12 @@ export function LearningRail({
                         {guide.calledOutTerms.map((item, index) => (
                           <li
                             key={`${mission.id}-sol-term-${index}`}
-                            className="border border-[#282D3A] border-l-2 border-l-[#00E5FF] bg-[#181B22] px-3 py-2 space-y-1"
+                            className="border border-line border-l-2 border-l-cyan bg-card px-3 py-2 space-y-1"
                           >
-                            <div className="text-[12.5px] font-bold leading-snug text-[#F4F6F9]">
+                            <div className="text-[12.5px] font-bold leading-snug text-ink">
                               {item.term}
                             </div>
-                            <p className="text-[12px] leading-relaxed text-[#9BA3B4]">
+                            <p className="text-[12px] leading-relaxed text-ink-secondary">
                               {item.plainMeaning}
                             </p>
                           </li>
@@ -1299,13 +1390,13 @@ export function LearningRail({
                   {guide.whatsNextTeaser && (
                     <section
                       aria-label="What breaks next"
-                      className="border border-[#282D3A] border-l-2 border-l-[#FFD000] bg-[#161820] px-3 py-2.5 space-y-1"
+                      className="border border-line border-l-2 border-l-warn bg-warn-surface px-3 py-2.5 space-y-1"
                     >
-                      <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-[#FFD000]">
+                      <span className="font-mono-tech block text-[9.5px] 2xl:text-[10px] uppercase tracking-[0.12em] text-warn">
                         WHAT BREAKS NEXT
                       </span>
-                      <p className="text-[12.5px] leading-relaxed text-[#C8D0DF]">
-                        {guide.whatsNextTeaser}
+                      <p className="text-[12.5px] leading-relaxed text-ink-body">
+                        {renderRichText(guide.whatsNextTeaser)}
                       </p>
                     </section>
                   )}
@@ -1313,18 +1404,18 @@ export function LearningRail({
                   {/* Quiet Practice Q&A Accordion */}
                   <section
                     aria-label="Practice questions and answers"
-                    className="border-t border-[#202430] pt-3"
+                    className="border-t border-line-subtle pt-3"
                   >
                     <button
                       type="button"
                       onClick={() => setQaOpen((prev) => !prev)}
                       aria-expanded={qaOpen}
-                      className="flex w-full min-h-[36px] lg:min-h-0 items-center justify-between gap-2 text-left text-[12px] 2xl:text-[13px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer select-none"
+                      className="flex w-full min-h-[36px] lg:min-h-0 items-center justify-between gap-2 text-left text-[12px] 2xl:text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer select-none"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <ChevronRight
-                          className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 ${
-                            qaOpen ? 'rotate-90 text-[#D8FF00]' : ''
+                          className={`h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150 ${
+                            qaOpen ? 'rotate-90 text-volt-ink' : ''
                           }`}
                         />
                         <span>Practice Q&amp;A ({mission.staffProbes.length})</span>
@@ -1334,11 +1425,11 @@ export function LearningRail({
                     {qaOpen && (
                       <div className="mt-2.5 space-y-3">
                         {mission.staffProbes.length === 0 ? (
-                          <p className="text-[12px] 2xl:text-[13px] leading-relaxed text-[#9BA3B4]">
+                          <p className="text-[12px] 2xl:text-[13px] leading-relaxed text-ink-secondary">
                             No practice questions attached to this lesson.
                           </p>
                         ) : (
-                          <div className="divide-y divide-[#202430] border-t border-[#202430]">
+                          <div className="divide-y divide-line-subtle border-t border-line-subtle">
                             {mission.staffProbes.map((probe, index) => {
                               const isOpen = Boolean(expandedProbes[index]);
                               return (
@@ -1351,32 +1442,32 @@ export function LearningRail({
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex min-w-0 items-center gap-2">
-                                        <span className="font-mono-tech tabular-nums shrink-0 text-[10.5px] font-bold text-[#D8FF00]">
+                                        <span className="font-mono-tech tabular-nums shrink-0 text-[10.5px] font-bold text-volt-ink">
                                           Q{index + 1}
                                         </span>
-                                        <span className="font-mono-tech truncate text-[9.5px] uppercase tracking-[0.05em] text-[#5E6678]">
+                                        <span className="font-mono-tech truncate text-[9.5px] uppercase tracking-[0.05em] text-ink-muted">
                                           {probe.ddiaTag}
                                         </span>
                                       </div>
 
                                       <ChevronDown
-                                        className={`h-3.5 w-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 group-hover:text-[#F4F6F9] ${
-                                          isOpen ? 'rotate-180 text-[#D8FF00]' : ''
+                                        className={`h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150 group-hover:text-ink ${
+                                          isOpen ? 'rotate-180 text-volt-ink' : ''
                                         }`}
                                       />
                                     </div>
 
-                                    <p className="mt-1 text-[12px] 2xl:text-[13px] font-medium leading-snug text-[#F4F6F9]">
+                                    <p className="mt-1 text-[12px] 2xl:text-[13px] font-medium leading-snug text-ink">
                                       {probe.question}
                                     </p>
                                   </button>
 
                                   {isOpen && (
-                                    <div className="mb-2.5 border-l-2 border-[#22E584] bg-[#181B22] px-3 py-2">
-                                      <span className="font-mono-tech block text-[9.5px] uppercase tracking-[0.1em] text-[#22E584]">
+                                    <div className="mb-2.5 border-l-2 border-ok bg-card px-3 py-2">
+                                      <span className="font-mono-tech block text-[9.5px] uppercase tracking-[0.1em] text-ok">
                                         SAMPLE ANSWER
                                       </span>
-                                      <p className="mt-1 text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-[#9BA3B4]">
+                                      <p className="mt-1 text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-ink-secondary">
                                         {probe.staffAnswer}
                                       </p>
                                     </div>
@@ -1388,12 +1479,12 @@ export function LearningRail({
                         )}
 
                         {showCloudNotes && activeCloud && (
-                          <div className="space-y-1.5 border-t border-[#202430] pt-2.5">
+                          <div className="space-y-1.5 border-t border-line-subtle pt-2.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
+                              <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
                                 SELECTED CLOUD PLATFORM
                               </span>
-                              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9]">
+                              <span className="font-mono-tech inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink">
                                 <span
                                   className="h-1.5 w-1.5 shrink-0"
                                   style={{ backgroundColor: activeCloud.accentHex }}
@@ -1403,13 +1494,13 @@ export function LearningRail({
                               </span>
                             </div>
 
-                            <p className="text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-[#9BA3B4]">
+                            <p className="text-[11.5px] 2xl:text-[12.5px] leading-relaxed text-ink-secondary">
                               {activeCloud.philosophy}
                             </p>
 
                             {activeCloud.caveat && (
-                              <p className="text-[11px] 2xl:text-[12px] leading-snug text-[#5E6678]">
-                                <span className="font-mono-tech uppercase text-[#9BA3B4]">
+                              <p className="text-[11px] 2xl:text-[12px] leading-snug text-ink-muted">
+                                <span className="font-mono-tech uppercase text-ink-secondary">
                                   Trade-off:{' '}
                                 </span>
                                 {activeCloud.caveat}
@@ -1422,11 +1513,11 @@ export function LearningRail({
                   </section>
 
                   {/* Bottom Progression CTA */}
-                  <div className="space-y-2 border-t border-[#202430] pt-3.5">
+                  <div className="space-y-2 border-t border-line-subtle pt-3.5">
                     <button
                       type="button"
                       onClick={hasNextMission ? onNextMission : onOpenCampaignModal}
-                      className="font-mono-tech flex min-h-[40px] w-full items-center justify-center bg-[#D8FF00] px-4 py-2 text-center text-[12px] font-bold tracking-[0.02em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] active:bg-[#C3E600] cursor-pointer"
+                      className="font-mono-tech flex min-h-[40px] w-full items-center justify-center border border-line-strong/30 bg-volt px-4 py-2 text-center text-[12px] font-bold tracking-[0.02em] text-volt-on transition-colors hover:bg-volt-hover cursor-pointer"
                     >
                       {hasNextMission
                         ? `Next: ${nextMissionTitle ?? 'Next Lesson'} →`
@@ -1438,7 +1529,7 @@ export function LearningRail({
                         <button
                           type="button"
                           onClick={onOpenDebrief}
-                          className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                          className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-ink cursor-pointer"
                         >
                           View System Report
                         </button>
@@ -1448,7 +1539,7 @@ export function LearningRail({
                         <button
                           type="button"
                           onClick={() => handleSelectSection('challenge')}
-                          className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-[#9BA3B4] transition-colors hover:text-[#D8FF00] cursor-pointer"
+                          className="inline-flex min-h-[34px] lg:min-h-0 items-center text-[11.5px] 2xl:text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-volt-ink cursor-pointer"
                         >
                           Back to Challenge
                         </button>
@@ -1462,12 +1553,12 @@ export function LearningRail({
         </div>
 
         {/* 4. Pinned Bottom Progression Bar */}
-        <footer className="flex min-h-[48px] lg:min-h-11 shrink-0 items-center justify-between gap-1 border-t border-[#282D3A] bg-[#0B0D11] px-2 2xl:px-3 pt-1.5 lg:pt-0 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] lg:pb-[env(safe-area-inset-bottom,0px)] select-none">
+        <footer className="flex min-h-[48px] lg:min-h-11 shrink-0 items-center justify-between gap-1 border-t border-line bg-bar px-2 2xl:px-3 pt-1.5 lg:pt-0 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] lg:pb-[env(safe-area-inset-bottom,0px)] select-none">
           <button
             type="button"
             onClick={onPrevMission}
             disabled={!hasPrevMission}
-            className="font-mono-tech inline-flex h-9 lg:h-7 items-center gap-1 border border-transparent px-2.5 text-[11px] text-[#9BA3B4] transition-colors hover:border-[#282D3A] hover:bg-[#181B22] hover:text-[#F4F6F9] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
+            className="font-mono-tech inline-flex h-9 lg:h-7 items-center gap-1 border border-transparent px-2.5 text-[11px] text-ink-secondary transition-colors hover:border-line hover:bg-card hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5 shrink-0" />
             <span>Prev</span>
@@ -1478,9 +1569,9 @@ export function LearningRail({
             onClick={onOpenCampaignModal}
             title="All Lessons"
             aria-label="All Lessons"
-            className="font-mono-tech tabular-nums inline-flex h-9 lg:h-7 items-center gap-1.5 border border-[#282D3A] bg-[#181B22] px-2.5 text-[11px] font-medium text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+            className="font-mono-tech tabular-nums inline-flex h-9 lg:h-7 items-center gap-1.5 border border-line bg-card px-2.5 text-[11px] font-medium text-ink transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
           >
-            <List className="h-3 w-3 shrink-0 text-[#9BA3B4]" />
+            <List className="h-3 w-3 shrink-0 text-ink-secondary" />
             <span>
               {lessonNumber} / {totalLessons}
             </span>
@@ -1492,8 +1583,8 @@ export function LearningRail({
             disabled={!hasNextMission}
             className={`font-mono-tech inline-flex h-9 lg:h-7 items-center gap-1 border px-2.5 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer ${
               state.missionComplete && hasNextMission
-                ? 'border-[#D8FF00] bg-[#181B22] font-semibold text-[#D8FF00] hover:bg-[#D8FF00] hover:text-[#090A0D]'
-                : 'border-transparent text-[#9BA3B4] hover:border-[#282D3A] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                ? 'border-volt-ink bg-card font-semibold text-volt-ink hover:border-line-strong/40 hover:bg-volt hover:text-volt-on'
+                : 'border-transparent text-ink-secondary hover:border-line hover:bg-card hover:text-ink'
             }`}
           >
             <span>Next</span>

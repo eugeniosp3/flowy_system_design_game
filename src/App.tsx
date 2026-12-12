@@ -44,6 +44,7 @@ import type {
   NodeConfig,
   NodeKind,
   SimulationState,
+  ThemeMode,
   TrafficMix,
 } from './types/game';
 
@@ -52,6 +53,7 @@ const STORAGE_KEYS = {
   cloudProvider: 'strata.cloudProvider.v1',
   currentMissionId: 'strata.currentMissionId.v1',
   soundEnabled: 'strata.soundEnabled.v1',
+  theme: 'strata.theme.v1',
 } as const;
 
 const VALID_CLOUD_PROVIDERS: ReadonlySet<CloudProviderId> = new Set<CloudProviderId>([
@@ -165,6 +167,17 @@ function loadSoundEnabled(): boolean {
   return true;
 }
 
+function loadTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.theme);
+    if (raw === 'light' || raw === 'dark') return raw;
+  } catch {
+    // Ignore storage read failures
+  }
+  return 'dark';
+}
+
 function saveToStorage(key: string, value: string): void {
   if (typeof window === 'undefined') return;
   try {
@@ -212,6 +225,7 @@ export function App() {
   const [cloudProvider, setCloudProvider] = useState<CloudProviderId>(loadCloudProvider);
   const [currentMissionId, setCurrentMissionId] = useState<string>(loadCurrentMissionId);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(loadSoundEnabled);
+  const [theme, setTheme] = useState<ThemeMode>(loadTheme);
 
   const currentMission: MissionDefinition = useMemo(
     () => getMissionById(currentMissionId),
@@ -302,6 +316,19 @@ export function App() {
     soundEngine.setEnabled(soundEnabled);
     saveToStorage(STORAGE_KEYS.soundEnabled, String(soundEnabled));
   }, [soundEnabled]);
+
+  // Sync theme attribute, meta theme-color, and localStorage
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute('content', theme === 'light' ? '#FFFFFF' : '#090A0D');
+      }
+    }
+    saveToStorage(STORAGE_KEYS.theme, theme);
+  }, [theme]);
 
   useEffect(() => {
     saveToStorage(
@@ -624,6 +651,10 @@ export function App() {
       }
       return next;
     });
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   // Topology editing handlers
@@ -1364,24 +1395,25 @@ export function App() {
     if (!toast) return '';
     switch (toast.tone) {
       case 'success':
-        return 'border-l-[2px] border-l-[#22E584]';
+        return 'border-l-[2px] border-l-ok';
       case 'danger':
-        return 'border-l-[2px] border-l-[#FF2E4C]';
+        return 'border-l-[2px] border-l-danger';
       case 'warning':
-        return 'border-l-[2px] border-l-[#FFD000]';
+        return 'border-l-[2px] border-l-warn';
       case 'info':
       default:
-        return 'border-l-[2px] border-l-[#00E5FF]';
+        return 'border-l-[2px] border-l-cyan';
     }
   })();
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-[#090A0D] text-[#F4F6F9]">
+    <div className="h-[100dvh] w-full flex flex-col overflow-hidden bg-void text-ink">
       {/* Top Telemetry Bar */}
       <TelemetryBar
         mission={currentMission}
         state={simState}
         soundEnabled={soundEnabled}
+        theme={theme}
         showTriangleOverlay={showTriangleOverlay}
         isSyllabusOpen={campaignOpen}
         isCleared={isCurrentMissionCleared}
@@ -1394,6 +1426,7 @@ export function App() {
         onToggleRunning={handleToggleRunning}
         onChangeSpeed={handleChangeSpeed}
         onToggleSound={handleToggleSound}
+        onToggleTheme={handleToggleTheme}
         onOpenCampaign={() => setCampaignOpen((prev) => !prev)}
         onOpenDebrief={() => setDebriefOpen(true)}
         onToggleChaos={handleToggleChaos}
@@ -1435,6 +1468,7 @@ export function App() {
             tool={tool}
             selectedNodeId={selectedNodeId}
             showGhostBlueprint={showGhostBlueprint}
+            theme={theme}
             onSelectNode={handleSelectNode}
             onPlaceNode={handlePlaceNode}
             onConnectNodes={handleConnectNodes}
@@ -1459,14 +1493,14 @@ export function App() {
               <div
                 role="alert"
                 aria-live="assertive"
-                className="pointer-events-auto relative max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.8)]"
+                className="pointer-events-auto relative max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)]"
               >
-                <div className="h-[2px] w-full bg-[#FF2E4C]" aria-hidden="true" />
+                <div className="h-[2px] w-full bg-danger" aria-hidden="true" />
                 <div className="p-3 sm:p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
-                      <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] bg-[#FF2E4C] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#090A0D]">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" />
+                      <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] bg-danger px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-panel">
                         Limit Reached ({capAlert.currentCount}/{capAlert.maxCount})
                       </span>
                     </div>
@@ -1475,7 +1509,7 @@ export function App() {
                       type="button"
                       onClick={dismissCapAlert}
                       aria-label="Dismiss building limit warning"
-                      className="font-mono-tech inline-flex min-h-[36px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
+                      className="font-mono-tech inline-flex min-h-[36px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[2px] border border-line-strong bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-ink transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
                     >
                       <span>Got it</span>
                       <X className="h-3 w-3" />
@@ -1483,16 +1517,16 @@ export function App() {
                   </div>
 
                   <div>
-                    <h3 className="font-display text-[14px] sm:text-[15px] font-bold uppercase leading-tight tracking-[0.01em] text-[#F4F6F9]">
+                    <h3 className="font-display text-[14px] sm:text-[15px] font-bold uppercase leading-tight tracking-[0.01em] text-ink">
                       {capAlert.title}
                     </h3>
-                    <p className="mt-1 text-[12px] leading-relaxed text-[#9BA3B4]">
+                    <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
                       {capAlert.reason}
                     </p>
                   </div>
 
-                  <div className="rounded-[2px] border border-[#282D3A] border-l-[2px] border-l-[#22E584] bg-[#181B22] px-3 py-2 text-[12px] leading-snug text-[#F4F6F9]">
-                    <span className="font-mono-tech mr-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#22E584]">
+                  <div className="rounded-[2px] border border-line border-l-[2px] border-l-ok bg-card px-3 py-2 text-[12px] leading-snug text-ink">
+                    <span className="font-mono-tech mr-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ok">
                       Try instead:
                     </span>
                     <span>{capAlert.alternative}</span>
@@ -1508,9 +1542,9 @@ export function App() {
               <div
                 role="status"
                 aria-live="polite"
-                className="pointer-events-auto flex w-full sm:w-auto flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 rounded-[2px] border border-[#22E584]/60 bg-[#111318] py-1.5 pl-3 pr-2 shadow-[0_10px_28px_rgba(0,0,0,0.75)]"
+                className="pointer-events-auto flex w-full sm:w-auto flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-3 rounded-[2px] border border-ok/60 bg-panel py-1.5 pl-3 pr-2 shadow-[var(--t-shadow-panel)]"
               >
-                <span className="inline-flex min-w-0 items-center gap-1.5 font-mono-tech text-[11.5px] font-semibold text-[#22E584]">
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-mono-tech text-[11.5px] font-semibold text-ok">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">
                     <span className="sm:hidden">{currentMission.code} Complete</span>
@@ -1523,7 +1557,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleNextMission}
-                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] bg-[#D8FF00] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#090A0D] transition-colors hover:bg-[#E5FF4D] whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] bg-volt px-2.5 py-1 font-mono-tech text-[11px] font-bold text-volt-on transition-colors hover:bg-volt-hover whitespace-nowrap cursor-pointer"
                   >
                     <span>
                       <span className="sm:hidden">Next Lesson</span>
@@ -1535,7 +1569,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setCampaignOpen(true)}
-                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] whitespace-nowrap cursor-pointer"
+                    className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] border border-line-strong bg-card px-2.5 py-1 font-mono-tech text-[11px] font-bold text-ink transition-colors hover:border-volt-ink hover:text-volt-ink whitespace-nowrap cursor-pointer"
                   >
                     <span>All Lessons</span>
                   </button>
@@ -1550,28 +1584,28 @@ export function App() {
               <div
                 role="status"
                 aria-live="polite"
-                className={`pointer-events-auto flex max-w-full items-center gap-2 rounded-[2px] border border-[#3D4457] bg-[#111318] py-1.5 pl-3 pr-2 text-[11.5px] sm:text-[12px] text-[#F4F6F9] transition-colors ${toastToneStyle}`}
+                className={`pointer-events-auto flex max-w-full items-center gap-2 rounded-[2px] border border-line-strong bg-panel py-1.5 pl-3 pr-2 text-[11.5px] sm:text-[12px] text-ink shadow-[var(--t-shadow-panel)] transition-colors ${toastToneStyle}`}
               >
                 {toast.tone === 'success' && (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#22E584]" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ok" />
                 )}
                 {toast.tone === 'danger' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-danger" />
                 )}
                 {toast.tone === 'warning' && (
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-warn" />
                 )}
                 {toast.tone === 'info' && (
-                  <Info className="h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+                  <Info className="h-3.5 w-3.5 shrink-0 text-cyan" />
                 )}
-                <span className="min-w-0 font-mono-tech text-[11.5px] sm:text-[12px] font-medium tracking-[0.01em] text-[#F4F6F9] sm:whitespace-nowrap line-clamp-2">
+                <span className="min-w-0 font-mono-tech text-[11.5px] sm:text-[12px] font-medium tracking-[0.01em] text-ink sm:whitespace-nowrap line-clamp-2">
                   {toast.text}
                 </span>
                 <button
                   type="button"
                   onClick={dismissToast}
                   aria-label="Dismiss notification"
-                  className="-mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
+                  className="-mr-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] text-ink-secondary transition-colors hover:bg-card hover:text-ink cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1592,6 +1626,7 @@ export function App() {
                 telemetry={simState.telemetry}
                 compact={Boolean(selectedNode) && canDualRightPanels}
                 nodes={simState.nodes}
+                theme={theme}
                 onClose={() => setShowTriangleOverlay(false)}
               />
             </div>

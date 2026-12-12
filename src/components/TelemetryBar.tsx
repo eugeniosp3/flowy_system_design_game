@@ -7,9 +7,11 @@ import {
   ClipboardList,
   Flame,
   List,
+  Moon,
   Pause,
   Play,
   SlidersHorizontal,
+  Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -19,12 +21,14 @@ import type {
   MissionDefinition,
   SimulationState,
   TelemetrySnapshot,
+  ThemeMode,
 } from '../types/game';
 
 export interface TelemetryBarProps {
   mission: MissionDefinition;
   state: SimulationState;
   soundEnabled: boolean;
+  theme?: ThemeMode;
   showTriangleOverlay: boolean;
   isSyllabusOpen?: boolean;
   isCleared?: boolean;
@@ -37,6 +41,7 @@ export interface TelemetryBarProps {
   onToggleRunning: () => void;
   onChangeSpeed: (speed: 1 | 2 | 4) => void;
   onToggleSound: () => void;
+  onToggleTheme?: () => void;
   onOpenCampaign: () => void;
   onOpenDebrief?: () => void;
   onToggleChaos?: () => void;
@@ -46,37 +51,37 @@ type Grade = TelemetrySnapshot['overallGrade'];
 
 const GRADE_STYLES: Record<Grade, { stroke: string; text: string }> = {
   S: {
-    stroke: '#D8FF00',
-    text: 'text-[#D8FF00]',
+    stroke: 'var(--t-volt-ink)',
+    text: 'text-volt-ink',
   },
   A: {
-    stroke: '#22E584',
-    text: 'text-[#22E584]',
+    stroke: 'var(--t-ok)',
+    text: 'text-ok',
   },
   B: {
-    stroke: '#00E5FF',
-    text: 'text-[#00E5FF]',
+    stroke: 'var(--t-cyan)',
+    text: 'text-cyan',
   },
   C: {
-    stroke: '#FFD000',
-    text: 'text-[#FFD000]',
+    stroke: 'var(--t-warn)',
+    text: 'text-warn',
   },
   D: {
-    stroke: '#FF7A00',
-    text: 'text-[#FF7A00]',
+    stroke: 'var(--t-orange)',
+    text: 'text-orange',
   },
   F: {
-    stroke: '#FF2E4C',
-    text: 'text-[#FF2E4C]',
+    stroke: 'var(--t-danger)',
+    text: 'text-danger',
   },
 };
 
 const CLOUD_SWATCH: Record<CloudProviderId, string> = {
-  generic: '#F4F6F9',
+  generic: 'var(--t-ink)',
   aws: '#FF9900',
-  gcp: '#00E5FF',
+  gcp: 'var(--t-cyan)',
   azure: '#3B9BFF',
-  'vercel-supabase': '#22E584',
+  'vercel-supabase': 'var(--t-ok)',
 };
 
 function formatCompactQps(value: number): string {
@@ -142,7 +147,7 @@ const MiniTriangleGlyph: React.FC<MiniTriangleGlyphProps> = ({
   ].join(' ');
 
   const inner = [pt(rel, -90), pt(avl, 30), pt(scl, 150)].join(' ');
-  const activeStroke = active ? '#090A0D' : stroke;
+  const activeStroke = active ? 'var(--t-volt-on)' : stroke;
 
   return (
     <svg
@@ -154,8 +159,8 @@ const MiniTriangleGlyph: React.FC<MiniTriangleGlyphProps> = ({
     >
       <polygon
         points={outer}
-        fill={active ? 'none' : '#090A0D'}
-        stroke={active ? '#090A0D' : '#3D4457'}
+        fill={active ? 'none' : 'var(--t-void)'}
+        stroke={active ? 'var(--t-volt-on)' : 'var(--t-line-strong)'}
         strokeOpacity={active ? '0.4' : '1'}
         strokeWidth="1"
       />
@@ -186,18 +191,18 @@ const MarathonLogoMark: React.FC = () => (
       y="0.5"
       width="19"
       height="19"
-      fill="#090A0D"
-      stroke="#282D3A"
+      fill="var(--t-void)"
+      stroke="var(--t-line)"
       strokeWidth="1"
     />
     {/* Upper Acid Volt strata block */}
-    <rect x="3" y="3.5" width="14" height="3" fill="#D8FF00" />
-    {/* Mid optical white split bar */}
-    <rect x="3" y="8.5" width="9.5" height="3" fill="#F4F6F9" />
-    <rect x="14" y="8.5" width="3" height="3" fill="#00E5FF" />
+    <rect x="3" y="3.5" width="14" height="3" fill="var(--t-volt-ink)" />
+    {/* Mid optical ink split bar */}
+    <rect x="3" y="8.5" width="9.5" height="3" fill="var(--t-ink)" />
+    <rect x="14" y="8.5" width="3" height="3" fill="var(--t-cyan)" />
     {/* Base geometric datum bar */}
-    <rect x="3" y="13.5" width="6" height="3" fill="#F4F6F9" />
-    <rect x="10.5" y="13.5" width="6.5" height="3" fill="#282D3A" />
+    <rect x="3" y="13.5" width="6" height="3" fill="var(--t-ink)" />
+    <rect x="10.5" y="13.5" width="6.5" height="3" fill="var(--t-line)" />
   </svg>
 );
 
@@ -205,6 +210,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   mission,
   state,
   soundEnabled,
+  theme = 'dark',
   showTriangleOverlay,
   isSyllabusOpen = false,
   isCleared = false,
@@ -217,6 +223,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   onToggleRunning,
   onChangeSpeed,
   onToggleSound,
+  onToggleTheme,
   onOpenCampaign,
   onOpenDebrief,
   onToggleChaos,
@@ -273,32 +280,32 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
       ? telemetry.deliveredQps / telemetry.incomingQps
       : 1;
   const qpsTone = isEmptyUnwired
-    ? 'text-[#9BA3B4]'
+    ? 'text-ink-secondary'
     : deliveryRatio >= 0.95
-      ? 'text-[#F4F6F9]'
+      ? 'text-ink'
       : deliveryRatio >= 0.8
-        ? 'text-[#FFD000]'
-        : 'text-[#FF2E4C]';
+        ? 'text-warn'
+        : 'text-danger';
 
   const p99Tone = isEmptyUnwired
-    ? 'text-[#9BA3B4]'
+    ? 'text-ink-secondary'
     : telemetry.p99LatencyMs <= 90
-      ? 'text-[#22E584]'
+      ? 'text-ok'
       : telemetry.p99LatencyMs <= 180
-        ? 'text-[#F4F6F9]'
+        ? 'text-ink'
         : telemetry.p99LatencyMs <= 350
-          ? 'text-[#FFD000]'
-          : 'text-[#FF2E4C]';
+          ? 'text-warn'
+          : 'text-danger';
 
   const availTone = isEmptyUnwired
-    ? 'text-[#9BA3B4]'
+    ? 'text-ink-secondary'
     : telemetry.availabilityPct >= 99.9
-      ? 'text-[#22E584]'
+      ? 'text-ok'
       : telemetry.availabilityPct >= 99
-        ? 'text-[#F4F6F9]'
+        ? 'text-ink'
         : telemetry.availabilityPct >= 95
-          ? 'text-[#FFD000]'
-          : 'text-[#FF2E4C]';
+          ? 'text-warn'
+          : 'text-danger';
 
   const hasBudget = mission.act !== 'sandbox' && mission.budgetPerHour > 0;
   const budgetRatio = hasBudget
@@ -306,12 +313,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
     : 0;
   const overBudget = hasBudget && telemetry.costPerHour > mission.budgetPerHour;
   const costTone = overBudget
-    ? 'text-[#FF2E4C]'
+    ? 'text-danger'
     : budgetRatio > 0.85
-      ? 'text-[#FFD000]'
+      ? 'text-warn'
       : isEmptyUnwired
-        ? 'text-[#9BA3B4]'
-        : 'text-[#F4F6F9]';
+        ? 'text-ink-secondary'
+        : 'text-ink';
 
   const gradeStyle = GRADE_STYLES[telemetry.overallGrade];
   const spofCount = telemetry.spofNodes.length;
@@ -344,7 +351,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   const completedSteps = completedStepsCount ?? 0;
 
   return (
-    <header className="w-full bg-[#111318] border-b border-[#282D3A] select-none shrink-0 relative z-30 pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
+    <header className="w-full bg-panel border-b border-line select-none shrink-0 relative z-30 pt-[env(safe-area-inset-top,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
       {/* Crisp 2px Marathon graphic signal bar */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-[2px] marathon-signal-bar"
@@ -362,7 +369,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             >
               <MarathonLogoMark />
               <span
-                className="hidden sm:inline font-display font-bold uppercase tracking-[0.22em] text-[13.5px] text-[#F4F6F9] leading-none"
+                className="hidden sm:inline font-display font-bold uppercase tracking-[0.22em] text-[13.5px] text-ink leading-none"
                 style={{
                   fontFamily:
                     "'Space Grotesk', var(--font-display), sans-serif",
@@ -373,7 +380,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             </div>
 
             <div
-              className="hidden sm:block h-4 w-px bg-[#282D3A] shrink-0"
+              className="hidden sm:block h-4 w-px bg-line shrink-0"
               aria-hidden="true"
             />
 
@@ -390,13 +397,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 }
                 className={`lg:hidden h-9 min-w-[36px] px-2 rounded-[2px] border flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                   isLessonRailOpen
-                    ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
-                    : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00] text-[#F4F6F9]'
+                    ? 'bg-hover border-volt-ink text-volt-ink'
+                    : 'bg-card hover:bg-hover border-line hover:border-volt-ink text-ink'
                 }`}
               >
                 <BookOpen
                   className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                    isLessonRailOpen ? 'text-[#D8FF00]' : 'text-[#9BA3B4]'
+                    isLessonRailOpen ? 'text-volt-ink' : 'text-ink-secondary'
                   }`}
                   aria-hidden="true"
                 />
@@ -407,10 +414,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   <span
                     className={`font-mono-tech tabular-nums text-[10.5px] font-bold leading-none ${
                       isLessonRailOpen
-                        ? 'text-[#D8FF00]'
+                        ? 'text-volt-ink'
                         : completedSteps >= totalStepsCount
-                          ? 'text-[#22E584]'
-                          : 'text-[#D8FF00]'
+                          ? 'text-ok'
+                          : 'text-volt-ink'
                     }`}
                   >
                     {completedSteps}/{totalStepsCount}
@@ -426,42 +433,42 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               title="Browse all lessons"
               className={`group relative overflow-hidden h-9 lg:h-8 2xl:h-9 px-2 sm:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 max-w-[100px] sm:max-w-[200px] lg:max-w-[152px] xl:max-w-[208px] 2xl:max-w-[264px] ${
                 isSyllabusOpen
-                  ? 'bg-[#1F232C] border-[#D8FF00]'
-                  : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#D8FF00]'
+                  ? 'bg-hover border-volt-ink'
+                  : 'bg-card hover:bg-hover border-line hover:border-volt-ink'
               }`}
             >
               <List
                 className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                   isSyllabusOpen
-                    ? 'text-[#D8FF00]'
-                    : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
+                    ? 'text-volt-ink'
+                    : 'text-ink-secondary group-hover:text-volt-ink'
                 }`}
                 aria-hidden="true"
               />
 
-              <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.08em] text-[#D8FF00] leading-none shrink-0">
+              <span className="font-mono-tech text-[10.5px] font-bold tracking-[0.08em] text-volt-ink leading-none shrink-0">
                 {mission.code}
               </span>
 
               <span
-                className="hidden sm:inline text-[#5E6678] text-[11px] leading-none shrink-0"
+                className="hidden sm:inline text-ink-muted text-[11px] leading-none shrink-0"
                 aria-hidden="true"
               >
                 ·
               </span>
 
-              <span className="hidden sm:inline font-display text-[12.5px] font-semibold tracking-[0.01em] text-[#F4F6F9] truncate">
+              <span className="hidden sm:inline font-display text-[12.5px] font-semibold tracking-[0.01em] text-ink truncate">
                 {mission.title}
               </span>
 
               {hasChaos ? (
                 <Flame
-                  className="w-3.5 h-3.5 text-[#FF2E4C] shrink-0"
+                  className="w-3.5 h-3.5 text-danger shrink-0"
                   aria-label="Active stress test"
                 />
               ) : missionCleared ? (
                 <CheckCircle2
-                  className="w-3.5 h-3.5 text-[#22E584] shrink-0"
+                  className="w-3.5 h-3.5 text-ok shrink-0"
                   aria-label="Lesson complete"
                 />
               ) : null}
@@ -469,21 +476,21 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ml-auto ${
                   isSyllabusOpen
-                    ? 'rotate-180 text-[#D8FF00]'
-                    : 'text-[#5E6678] group-hover:text-[#D8FF00]'
+                    ? 'rotate-180 text-volt-ink'
+                    : 'text-ink-muted group-hover:text-volt-ink'
                 }`}
               />
 
               {/* Subtle 2px bottom sustain bar */}
               {sustainPct > 0 ? (
                 <span
-                  className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#D8FF00] transition-[width] duration-300"
+                  className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-volt-ink transition-[width] duration-300"
                   style={{ width: `${sustainPct}%` }}
                   aria-hidden="true"
                 />
               ) : state.missionComplete ? (
                 <span
-                  className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-[#22E584]/80"
+                  className="pointer-events-none absolute bottom-0 inset-x-0 h-[2px] bg-ok/80"
                   aria-hidden="true"
                 />
               ) : null}
@@ -503,10 +510,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 aria-haspopup="menu"
                 aria-expanded={cloudMenuOpen}
                 title={`Cloud Platform: ${activeCloudMenuName} — Click to switch`}
-                className={`h-9 lg:h-8 2xl:h-9 px-2 2xl:px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-9 lg:h-8 2xl:h-9 px-2 2xl:px-2.5 rounded-[2px] bg-card hover:bg-hover border flex items-center gap-1.5 transition-colors cursor-pointer ${
                   cloudMenuOpen
-                    ? 'border-[#D8FF00]'
-                    : 'border-[#282D3A] hover:border-[#3D4457]'
+                    ? 'border-volt-ink'
+                    : 'border-line hover:border-line-strong'
                 }`}
               >
                 <span
@@ -514,14 +521,14 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   style={{ backgroundColor: activeCloudColor }}
                   aria-hidden="true"
                 />
-                <span className="font-mono-tech text-[11px] font-semibold tracking-[0.04em] text-[#F4F6F9] leading-none whitespace-nowrap">
+                <span className="font-mono-tech text-[11px] font-semibold tracking-[0.04em] text-ink leading-none whitespace-nowrap">
                   {activeCloudTriggerLabel}
                 </span>
                 <ChevronDown
                   className={`w-3.5 h-3.5 transition-transform duration-150 shrink-0 ${
                     cloudMenuOpen
-                      ? 'rotate-180 text-[#D8FF00]'
-                      : 'text-[#5E6678]'
+                      ? 'rotate-180 text-volt-ink'
+                      : 'text-ink-muted'
                   }`}
                 />
               </button>
@@ -530,18 +537,18 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 <div
                   role="menu"
                   aria-label="Select cloud platform"
-                  className="absolute right-0 top-[calc(100%+6px)] w-64 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
+                  className="absolute right-0 top-[calc(100%+6px)] w-64 max-w-[calc(100vw-1rem)] bg-panel border border-line-strong rounded-[2px] z-50 shadow-[var(--t-shadow-panel)] overflow-hidden"
                 >
-                  <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A] flex items-center justify-between">
-                    <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                  <div className="px-3 py-1.5 bg-void border-b border-line flex items-center justify-between">
+                    <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-ink-muted">
                       Cloud Platform
                     </span>
-                    <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
+                    <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-volt-ink">
                       {activeCloudTriggerLabel}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-[#282D3A]">
+                  <div className="divide-y divide-line">
                     {CLOUD_PROVIDER_LIST.map((provider) => {
                       const active = provider.id === state.cloudProvider;
                       const swatch = CLOUD_SWATCH[provider.id];
@@ -558,8 +565,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                           }}
                           className={`w-full text-left px-3 py-2.5 flex items-start gap-2.5 transition-colors cursor-pointer border-l-2 ${
                             active
-                              ? 'bg-[#181B22] border-l-[#D8FF00]'
-                              : 'bg-[#111318] border-l-transparent hover:bg-[#181B22]'
+                              ? 'bg-card border-l-volt-ink'
+                              : 'bg-panel border-l-transparent hover:bg-card'
                           }`}
                         >
                           <span
@@ -570,23 +577,23 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <span className="font-display text-[12px] font-semibold text-[#F4F6F9] leading-tight truncate">
+                              <span className="font-display text-[12px] font-semibold text-ink leading-tight truncate">
                                 {menuLabel}
                               </span>
                               {provider.id !== 'generic' && (
-                                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-[#5E6678] shrink-0">
+                                <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.08em] text-ink-muted shrink-0">
                                   {provider.shortName}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10.5px] text-[#9BA3B4] truncate leading-snug mt-0.5">
+                            <p className="text-[10.5px] text-ink-secondary truncate leading-snug mt-0.5">
                               {provider.philosophy}
                             </p>
                           </div>
 
                           {active && (
                             <Check
-                              className="w-3.5 h-3.5 text-[#D8FF00] shrink-0 mt-0.5"
+                              className="w-3.5 h-3.5 text-volt-ink shrink-0 mt-0.5"
                               aria-hidden="true"
                             />
                           )}
@@ -605,27 +612,25 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 onClick={onOpenDebrief}
                 aria-label="Open System Report"
                 title="Open System Report & Capacity Estimator"
-                className={`group hidden md:flex h-9 w-9 lg:h-8 lg:w-8 xl:w-auto xl:px-2 2xl:h-9 2xl:px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                  state.missionComplete
-                    ? 'border-[#22E584]'
-                    : 'border-[#282D3A]'
+                className={`group hidden md:flex h-9 w-9 lg:h-8 lg:w-8 xl:w-auto xl:px-2 2xl:h-9 2xl:px-2.5 rounded-[2px] border bg-card hover:bg-hover hover:border-volt-ink text-ink items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  state.missionComplete ? 'border-ok' : 'border-line'
                 }`}
               >
                 <ClipboardList
                   className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                     state.missionComplete
-                      ? 'text-[#22E584]'
-                      : 'text-[#9BA3B4] group-hover:text-[#D8FF00]'
+                      ? 'text-ok'
+                      : 'text-ink-secondary group-hover:text-volt-ink'
                   }`}
                 />
-                <span className="hidden xl:inline font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-[#F4F6F9] leading-none whitespace-nowrap">
+                <span className="hidden xl:inline font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-ink leading-none whitespace-nowrap">
                   Report
                 </span>
               </button>
             )}
 
             <div
-              className="hidden sm:block h-4 w-px bg-[#282D3A] shrink-0"
+              className="hidden sm:block h-4 w-px bg-line shrink-0"
               aria-hidden="true"
             />
 
@@ -649,8 +654,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 }
                 className={`w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
                   state.running
-                    ? 'bg-[#181B22] border-[#282D3A] text-[#F4F6F9] hover:bg-[#1F232C] hover:border-[#3D4457]'
-                    : 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D] hover:bg-[#E4FF4D]'
+                    ? 'bg-card border-line text-ink hover:bg-hover hover:border-line-strong'
+                    : 'bg-volt border-volt text-volt-on hover:bg-volt-hover'
                 }`}
               >
                 {state.running ? (
@@ -666,10 +671,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 onClick={handleCycleSpeed}
                 aria-label={`Simulation speed ${state.speed}x, click to cycle`}
                 title={`Simulation speed ${state.speed}x — click to cycle (1x → 2x → 4x)`}
-                className={`h-9 px-2 min-w-[38px] lg:h-8 2xl:h-9 2xl:min-w-[42px] rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
+                className={`h-9 px-2 min-w-[38px] lg:h-8 2xl:h-9 2xl:min-w-[42px] rounded-[2px] border bg-card hover:bg-hover font-mono-tech tabular-nums text-[11px] font-bold tracking-[0.04em] flex items-center justify-center transition-colors cursor-pointer ${
                   state.speed > 1
-                    ? 'border-[#D8FF00]/50 text-[#D8FF00] hover:border-[#D8FF00]'
-                    : 'border-[#282D3A] text-[#F4F6F9] hover:border-[#3D4457]'
+                    ? 'border-volt-ink/50 text-volt-ink hover:border-volt-ink'
+                    : 'border-line text-ink hover:border-line-strong'
                 }`}
               >
                 {state.speed}x
@@ -684,10 +689,10 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   soundEnabled ? 'Mute sound effects' : 'Enable sound effects'
                 }
                 title={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-                className={`hidden sm:flex w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] items-center justify-center transition-colors cursor-pointer ${
+                className={`hidden sm:flex w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border bg-card hover:bg-hover border-line hover:border-line-strong items-center justify-center transition-colors cursor-pointer ${
                   soundEnabled
-                    ? 'text-[#F4F6F9]'
-                    : 'text-[#5E6678] hover:text-[#9BA3B4]'
+                    ? 'text-ink'
+                    : 'text-ink-muted hover:text-ink-secondary'
                 }`}
               >
                 {soundEnabled ? (
@@ -696,6 +701,32 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   <VolumeX className="w-3.5 h-3.5" />
                 )}
               </button>
+
+              {/* Theme Toggle (on bar at sm+; inside Tools menu on < sm) */}
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  aria-pressed={theme === 'light'}
+                  aria-label={
+                    theme === 'dark'
+                      ? 'Switch to Light Mode'
+                      : 'Switch to Dark Mode'
+                  }
+                  title={
+                    theme === 'dark'
+                      ? 'Switch to Light Mode'
+                      : 'Switch to Dark Mode'
+                  }
+                  className="hidden sm:flex w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border bg-card hover:bg-hover border-line hover:border-line-strong text-ink items-center justify-center transition-colors cursor-pointer"
+                >
+                  {theme === 'dark' ? (
+                    <Sun className="w-3.5 h-3.5" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
 
               {/* Calm Tools Overflow Dropdown */}
               <div ref={toolsDropdownRef} className="relative">
@@ -711,14 +742,14 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   title="More tools"
                   className={`relative w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
                     toolsMenuOpen
-                      ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
-                      : 'bg-[#181B22] hover:bg-[#1F232C] border-[#282D3A] hover:border-[#3D4457] text-[#9BA3B4] hover:text-[#F4F6F9]'
+                      ? 'bg-hover border-volt-ink text-volt-ink'
+                      : 'bg-card hover:bg-hover border-line hover:border-line-strong text-ink-secondary hover:text-ink'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   {!showGradePill && showTriangleOverlay && (
                     <span
-                      className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-[#D8FF00]"
+                      className="pointer-events-none absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-volt-ink"
                       aria-hidden="true"
                     />
                   )}
@@ -728,15 +759,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   <div
                     role="menu"
                     aria-label="More tools"
-                    className="absolute right-0 top-[calc(100%+6px)] w-56 sm:w-52 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
+                    className="absolute right-0 top-[calc(100%+6px)] w-56 sm:w-52 max-w-[calc(100vw-1rem)] bg-panel border border-line-strong rounded-[2px] z-50 shadow-[var(--t-shadow-panel)] overflow-hidden"
                   >
-                    <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A]">
-                      <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                    <div className="px-3 py-1.5 bg-void border-b border-line">
+                      <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-ink-muted">
                         TOOLS
                       </span>
                     </div>
 
-                    <div className="divide-y divide-[#282D3A]">
+                    <div className="divide-y divide-line">
                       <button
                         type="button"
                         role="menuitemcheckbox"
@@ -747,8 +778,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                         }}
                         className={`w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           showTriangleOverlay
-                            ? 'bg-[#181B22] text-[#F4F6F9]'
-                            : 'bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                            ? 'bg-card text-ink'
+                            : 'bg-panel text-ink-secondary hover:bg-card hover:text-ink'
                         }`}
                       >
                         <span className="flex items-center gap-2 min-w-0">
@@ -764,9 +795,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                             }
                             stroke={
                               showTriangleOverlay
-                                ? '#D8FF00'
+                                ? 'var(--t-volt-ink)'
                                 : isEmptyUnwired
-                                  ? '#5E6678'
+                                  ? 'var(--t-ink-muted)'
                                   : gradeStyle.stroke
                             }
                             active={false}
@@ -777,7 +808,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                         </span>
                         {showTriangleOverlay && (
                           <Check
-                            className="w-3.5 h-3.5 text-[#D8FF00] shrink-0"
+                            className="w-3.5 h-3.5 text-volt-ink shrink-0"
                             aria-hidden="true"
                           />
                         )}
@@ -791,9 +822,9 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                             onOpenDebrief();
                             setToolsMenuOpen(false);
                           }}
-                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center gap-2 bg-panel text-ink-secondary hover:bg-card hover:text-ink transition-colors cursor-pointer"
                         >
-                          <ClipboardList className="w-3.5 h-3.5 text-[#9BA3B4] shrink-0" />
+                          <ClipboardList className="w-3.5 h-3.5 text-ink-secondary shrink-0" />
                           <span className="font-display text-[12px] font-medium truncate">
                             System Report
                           </span>
@@ -808,12 +839,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                             onToggleChaos();
                             setToolsMenuOpen(false);
                           }}
-                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                          className="w-full text-left px-3 py-2 min-h-[38px] lg:min-h-[32px] flex items-center justify-between gap-2 bg-panel text-ink-secondary hover:bg-card hover:text-ink transition-colors cursor-pointer"
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <Flame
                               className={`w-3.5 h-3.5 shrink-0 ${
-                                hasChaos ? 'text-[#FF2E4C]' : 'text-[#FF6B1A]'
+                                hasChaos ? 'text-danger' : 'text-orange'
                               }`}
                             />
                             <span className="font-display text-[12px] font-medium truncate">
@@ -821,10 +852,37 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                             </span>
                           </span>
                           {hasChaos && (
-                            <span className="font-mono-tech tabular-nums text-[10px] font-bold text-[#FF2E4C] shrink-0">
+                            <span className="font-mono-tech tabular-nums text-[10px] font-bold text-danger shrink-0">
                               {state.activeChaos.length}
                             </span>
                           )}
+                        </button>
+                      )}
+
+                      {/* Compact Theme toggle inside Tools menu on < sm */}
+                      {onToggleTheme && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onToggleTheme();
+                            setToolsMenuOpen(false);
+                          }}
+                          className="sm:hidden w-full text-left px-3 py-2 min-h-[38px] flex items-center justify-between gap-2 bg-panel text-ink-secondary hover:bg-card hover:text-ink transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            {theme === 'dark' ? (
+                              <Sun className="w-3.5 h-3.5 text-ink shrink-0" />
+                            ) : (
+                              <Moon className="w-3.5 h-3.5 text-ink shrink-0" />
+                            )}
+                            <span className="font-display text-[12px] font-medium truncate">
+                              {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+                            </span>
+                          </span>
+                          <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.06em] text-volt-ink shrink-0">
+                            {theme === 'dark' ? 'DARK' : 'LIGHT'}
+                          </span>
                         </button>
                       )}
 
@@ -837,13 +895,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                           onToggleSound();
                           setToolsMenuOpen(false);
                         }}
-                        className="sm:hidden w-full text-left px-3 py-2 min-h-[38px] flex items-center justify-between gap-2 bg-[#111318] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9] transition-colors cursor-pointer"
+                        className="sm:hidden w-full text-left px-3 py-2 min-h-[38px] flex items-center justify-between gap-2 bg-panel text-ink-secondary hover:bg-card hover:text-ink transition-colors cursor-pointer"
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           {soundEnabled ? (
-                            <Volume2 className="w-3.5 h-3.5 text-[#F4F6F9] shrink-0" />
+                            <Volume2 className="w-3.5 h-3.5 text-ink shrink-0" />
                           ) : (
-                            <VolumeX className="w-3.5 h-3.5 text-[#5E6678] shrink-0" />
+                            <VolumeX className="w-3.5 h-3.5 text-ink-muted shrink-0" />
                           )}
                           <span className="font-display text-[12px] font-medium truncate">
                             {soundEnabled ? 'Mute Sound' : 'Unmute Sound'}
@@ -851,7 +909,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                         </span>
                         <span
                           className={`font-mono-tech text-[10px] font-bold uppercase tracking-[0.06em] shrink-0 ${
-                            soundEnabled ? 'text-[#22E584]' : 'text-[#5E6678]'
+                            soundEnabled ? 'text-ok' : 'text-ink-muted'
                           }`}
                         >
                           {soundEnabled ? 'ON' : 'OFF'}
@@ -859,12 +917,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                       </button>
 
                       {/* Inline 5-Cloud Stack Switcher on < sm */}
-                      <div className="sm:hidden bg-[#0D0F14] px-3 py-2.5">
+                      <div className="sm:hidden bg-bar px-3 py-2.5">
                         <div className="flex items-center justify-between mb-2">
-                          <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
+                          <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-ink-muted">
                             Cloud Platform
                           </span>
-                          <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
+                          <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-volt-ink">
                             {activeCloudTriggerLabel}
                           </span>
                         </div>
@@ -890,8 +948,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                                   isLastOdd ? 'col-span-2' : ''
                                 } ${
                                   active
-                                    ? 'bg-[#181B22] border-[#D8FF00] text-[#F4F6F9]'
-                                    : 'bg-[#111318] border-[#282D3A] text-[#9BA3B4] hover:bg-[#181B22] hover:text-[#F4F6F9]'
+                                    ? 'bg-card border-volt-ink text-ink'
+                                    : 'bg-panel border-line text-ink-secondary hover:bg-card hover:text-ink'
                                 }`}
                               >
                                 <span
@@ -906,7 +964,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                                 </span>
                                 {active && (
                                   <Check
-                                    className="w-3 h-3 text-[#D8FF00] shrink-0"
+                                    className="w-3 h-3 text-volt-ink shrink-0"
                                     aria-hidden="true"
                                   />
                                 )}
@@ -925,7 +983,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
         {/* Center Zone (Row 2 on < lg / Center Strip on lg+): Unboxed Swiss Telemetry + Progressive Grade Pill */}
         <div
-          className="lg:order-2 w-full lg:w-auto h-9 px-2.5 sm:px-3 bg-[#0D0F14] border-t border-[#282D3A] flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:h-auto lg:bg-transparent lg:border-t-0 lg:px-0 lg:justify-center lg:gap-1.5 xl:gap-3 2xl:gap-4 min-w-0"
+          className="lg:order-2 w-full lg:w-auto h-9 px-2.5 sm:px-3 bg-bar border-t border-line flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:h-auto lg:bg-transparent lg:border-t-0 lg:px-0 lg:justify-center lg:gap-1.5 xl:gap-3 2xl:gap-4 min-w-0"
           aria-label="Live system metrics"
         >
           {/* Traffic (QPS) */}
@@ -943,7 +1001,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   )} incoming req/s (${Math.round(telemetry.droppedQps)} dropped)`
             }
           >
-            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
               Traffic
             </span>
             <span
@@ -951,15 +1009,15 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             >
               {formatCompactQps(telemetry.deliveredQps)}
               <span className="hidden min-[380px]:inline">
-                <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-                <span className="text-[#9BA3B4] font-medium">
+                <span className="text-ink-muted mx-0.5 font-normal">/</span>
+                <span className="text-ink-secondary font-medium">
                   {formatCompactQps(telemetry.incomingQps)}
                 </span>
               </span>
             </span>
           </div>
 
-          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+          <div className="h-4 w-px bg-line shrink-0" aria-hidden="true" />
 
           {/* Speed (P99) */}
           <div
@@ -972,7 +1030,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   )} ms · Typical: ${Math.round(telemetry.p50LatencyMs)} ms`
             }
           >
-            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
               Speed
             </span>
             <span
@@ -983,7 +1041,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               ) : (
                 <>
                   {Math.round(telemetry.p99LatencyMs)}
-                  <span className="text-[10px] font-normal text-[#5E6678] ml-0.5">
+                  <span className="text-[10px] font-normal text-ink-muted ml-0.5">
                     ms
                   </span>
                 </>
@@ -991,7 +1049,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             </span>
           </div>
 
-          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+          <div className="h-4 w-px bg-line shrink-0" aria-hidden="true" />
 
           {/* Uptime (Availability) */}
           <div
@@ -1004,7 +1062,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   })`
             }
           >
-            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
               <span className="sm:hidden">UP</span>
               <span className="hidden sm:inline">Uptime</span>
             </span>
@@ -1015,7 +1073,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             </span>
           </div>
 
-          <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
+          <div className="h-4 w-px bg-line shrink-0" aria-hidden="true" />
 
           {/* Cost */}
           <div
@@ -1030,7 +1088,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   )}/hr`
             }
           >
-            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
+            <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted">
               Cost
             </span>
             <span
@@ -1039,13 +1097,13 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               ${formatCost(telemetry.costPerHour)}
               {hasBudget ? (
                 <>
-                  <span className="text-[#5E6678] mx-0.5 font-normal">/</span>
-                  <span className="text-[#9BA3B4] font-medium">
+                  <span className="text-ink-muted mx-0.5 font-normal">/</span>
+                  <span className="text-ink-secondary font-medium">
                     ${formatCost(mission.budgetPerHour)}
                   </span>
                 </>
               ) : (
-                <span className="text-[10px] font-normal text-[#5E6678]">
+                <span className="text-[10px] font-normal text-ink-muted">
                   /hr
                 </span>
               )}
@@ -1056,7 +1114,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           {showGradePill && (
             <>
               <div
-                className="h-4 w-px bg-[#282D3A] shrink-0"
+                className="h-4 w-px bg-line shrink-0"
                 aria-hidden="true"
               />
 
@@ -1084,24 +1142,26 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 }
                 className={`relative h-7 lg:h-8 2xl:h-9 px-2 xl:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                   showTriangleOverlay
-                    ? 'bg-[#D8FF00] border-[#D8FF00] text-[#090A0D]'
-                    : 'bg-[#181B22] border-[#282D3A] hover:border-[#D8FF00] hover:bg-[#1F232C]'
+                    ? 'bg-volt border-volt text-volt-on'
+                    : 'bg-card border-line hover:border-volt-ink hover:bg-hover'
                 }`}
               >
                 <MiniTriangleGlyph
                   rel={isEmptyUnwired ? 0 : telemetry.reliabilityScore}
                   avl={isEmptyUnwired ? 0 : telemetry.availabilityScore}
                   scl={isEmptyUnwired ? 0 : telemetry.scalabilityScore}
-                  stroke={isEmptyUnwired ? '#5E6678' : gradeStyle.stroke}
+                  stroke={
+                    isEmptyUnwired ? 'var(--t-ink-muted)' : gradeStyle.stroke
+                  }
                   active={showTriangleOverlay}
                 />
 
                 <span
                   className={`font-mono-tech tabular-nums text-[11px] font-bold uppercase tracking-[0.08em] leading-none whitespace-nowrap ${
                     showTriangleOverlay
-                      ? 'text-[#090A0D]'
+                      ? 'text-volt-on'
                       : isEmptyUnwired
-                        ? 'text-[#5E6678]'
+                        ? 'text-ink-muted'
                         : gradeStyle.text
                   }`}
                 >
@@ -1111,8 +1171,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
                 {!isEmptyUnwired && spofCount > 0 && (
                   <span
-                    className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
-                      showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
+                    className={`w-1.5 h-1.5 rounded-full bg-warn shrink-0 ${
+                      showTriangleOverlay ? 'ring-1 ring-volt-on' : ''
                     }`}
                     aria-label={`${spofCount} single failure point warnings`}
                   />

@@ -35,7 +35,7 @@ interface ChaosCardSpec {
   title: string;
   subtitle: string;
   icon: LucideIcon;
-  accentColor: string;
+  accentClass: string;
   badgeText: string;
   fullWidth?: boolean;
 }
@@ -46,7 +46,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
     title: 'Crash a Random Server',
     subtitle: 'Knocks out one building to test if your backups keep traffic running',
     icon: ServerCrash,
-    accentColor: '#FF2E4C',
+    accentClass: 'text-danger',
     badgeText: 'CRASH',
   },
   {
@@ -54,7 +54,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
     title: 'Viral Traffic Spike (3x)',
     subtitle: 'A sudden viral post floods your caches and databases with 3x traffic',
     icon: Flame,
-    accentColor: '#FFD000',
+    accentClass: 'text-warn',
     badgeText: 'SPIKE',
   },
   {
@@ -62,7 +62,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
     title: 'Bot Attack Wave',
     subtitle: 'A flood of fake bot traffic tests your Firewall and traffic limits',
     icon: ShieldAlert,
-    accentColor: '#FF2E4C',
+    accentClass: 'text-danger',
     badgeText: 'ATTACK',
   },
   {
@@ -70,7 +70,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
     title: 'Heavy Video Upload Surge',
     subtitle: 'Huge video uploads hit at once, testing your file splitters and storage',
     icon: Truck,
-    accentColor: '#FF6B1A',
+    accentClass: 'text-orange',
     badgeText: 'UPLOADS',
   },
   {
@@ -78,7 +78,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
     title: 'Region Slowdown',
     subtitle: 'Slows down your data center and weakens buildings across the map',
     icon: CloudOff,
-    accentColor: '#FFD000',
+    accentClass: 'text-warn',
     badgeText: 'OUTAGE',
     fullWidth: true,
   },
@@ -88,7 +88,8 @@ interface TrafficChannelSpec {
   key: keyof TrafficMix;
   label: string;
   tag: string;
-  colorHex: string;
+  textClass: string;
+  bgClass: string;
   maxQps: number;
   step: number;
   icon: LucideIcon;
@@ -99,7 +100,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'read',
     label: 'Page & Data Reads',
     tag: 'READ',
-    colorHex: '#00E5FF',
+    textClass: 'text-cyan',
+    bgClass: 'bg-cyan',
     maxQps: 260,
     step: 5,
     icon: ArrowDownToLine,
@@ -108,7 +110,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'write',
     label: 'Saves & Updates',
     tag: 'SAVE',
-    colorHex: '#FF6B1A',
+    textClass: 'text-orange',
+    bgClass: 'bg-orange',
     maxQps: 180,
     step: 5,
     icon: ArrowUpFromLine,
@@ -117,7 +120,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'static',
     label: 'Images & Videos',
     tag: 'MEDIA',
-    colorHex: '#22E584',
+    textClass: 'text-ok',
+    bgClass: 'bg-ok',
     maxQps: 220,
     step: 5,
     icon: Image,
@@ -126,7 +130,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'freight_truck',
     label: 'Large Video Uploads',
     tag: 'BIG FILE',
-    colorHex: '#FFD000',
+    textClass: 'text-warn',
+    bgClass: 'bg-warn',
     maxQps: 60,
     step: 1,
     icon: Truck,
@@ -135,7 +140,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'realtime',
     label: 'Live Chat',
     tag: 'CHAT',
-    colorHex: '#38F2D6',
+    textClass: 'text-[#38F2D6]',
+    bgClass: 'bg-[#38F2D6]',
     maxQps: 180,
     step: 5,
     icon: Radio,
@@ -144,7 +150,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'celebrity',
     label: 'Viral Spikes',
     tag: 'VIRAL',
-    colorHex: '#FF3B9A',
+    textClass: 'text-[#FF3B9A]',
+    bgClass: 'bg-[#FF3B9A]',
     maxQps: 160,
     step: 5,
     icon: Sparkles,
@@ -153,7 +160,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'payment',
     label: 'Checkout Payments',
     tag: 'SAFE',
-    colorHex: '#F4F6F9',
+    textClass: 'text-ink',
+    bgClass: 'bg-[var(--t-ink)]',
     maxQps: 90,
     step: 2,
     icon: CreditCard,
@@ -162,7 +170,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
     key: 'attack',
     label: 'Bot Attacks',
     tag: 'BOTS',
-    colorHex: '#FF2E4C',
+    textClass: 'text-danger',
+    bgClass: 'bg-danger',
     maxQps: 160,
     step: 5,
     icon: ShieldAlert,
@@ -254,40 +263,46 @@ function ActiveChaosCard({ event }: { event: ActiveChaosEvent }) {
       : 0;
   const pct = Math.round(ratio * 100);
   const isCritical = pct <= 35;
-  const accentHex = isCritical ? '#FF2E4C' : '#FFD000';
 
   return (
     <div
-      className="rounded-[2px] border bg-[#1E1317] p-3"
-      style={{ borderColor: accentHex }}
+      className={`rounded-[2px] border p-3 ${
+        isCritical
+          ? 'border-danger bg-danger-surface'
+          : 'border-warn bg-warn-surface'
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className="h-1.5 w-1.5 shrink-0 rounded-full animate-pulse"
-            style={{ backgroundColor: accentHex }}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full animate-pulse ${
+              isCritical ? 'bg-danger' : 'bg-warn'
+            }`}
           />
-          <span className="truncate font-display text-[12.5px] font-bold tracking-tight text-[#F4F6F9]">
+          <span className="truncate font-display text-[12.5px] font-bold tracking-tight text-ink">
             {event.title}
           </span>
         </div>
 
         <span
-          className="shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#090A0D] tabular-nums"
-          style={{ backgroundColor: accentHex }}
+          className={`shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-panel tabular-nums ${
+            isCritical ? 'bg-danger' : 'bg-warn'
+          }`}
         >
           {Math.max(0, event.remainingSeconds).toFixed(1)}s
         </span>
       </div>
 
-      <p className="mt-1.5 text-[11px] leading-snug text-[#9BA3B4]">
+      <p className="mt-1.5 text-[11px] leading-snug text-ink-secondary">
         {event.description}
       </p>
 
-      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-[2px] bg-[#0D0F14]">
+      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-[2px] bg-bar">
         <div
-          className="h-full transition-[width] duration-150 ease-linear"
-          style={{ width: `${pct}%`, backgroundColor: accentHex }}
+          className={`h-full transition-[width] duration-150 ease-linear ${
+            isCritical ? 'bg-danger' : 'bg-warn'
+          }`}
+          style={{ width: `${pct}%` }}
         />
       </div>
     </div>
@@ -323,22 +338,22 @@ export function ChaosDeck({
   return (
     <aside
       aria-label="Stress Tests and Traffic Mix"
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[72dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-[#3D4457] bg-[#111318] shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(60dvh,450px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-3 md:z-30 md:w-[356px] xl:w-[376px] 2xl:w-[404px] md:max-h-[calc(100%-8.5rem-env(safe-area-inset-bottom,0px))] md:shadow-[0_14px_34px_rgba(0,0,0,0.72)]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[72dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(60dvh,450px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-3 md:z-30 md:w-[356px] xl:w-[376px] 2xl:w-[404px] md:max-h-[calc(100%-8.5rem-env(safe-area-inset-bottom,0px))]"
     >
       {/* Top 2px Marathon crimson accent bar */}
-      <div className="h-[2px] w-full shrink-0 bg-[#FF2E4C]" />
+      <div className="h-[2px] w-full shrink-0 bg-danger" />
 
       {/* Header */}
-      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-3 sm:px-4 py-2.5 sm:py-3.5">
+      <header className="shrink-0 border-b border-line bg-panel px-3 sm:px-4 py-2.5 sm:py-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <Flame className="h-4 w-4 shrink-0 text-[#FF2E4C]" />
-            <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-[#F4F6F9]">
+            <Flame className="h-4 w-4 shrink-0 text-danger" />
+            <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-ink">
               Stress Tests
             </h2>
             {activeChaosCount > 0 && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-[#FF2E4C] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#090A0D]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#090A0D]" />
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-danger px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-panel">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-panel" />
                 {activeChaosCount} Live
               </span>
             )}
@@ -348,17 +363,17 @@ export function ChaosDeck({
             type="button"
             onClick={onClose}
             aria-label="Close Stress Tests"
-            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-line bg-card text-ink-secondary transition-colors hover:border-ink hover:bg-hover hover:text-ink cursor-pointer"
           >
             <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
           </button>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] leading-none">
-          <span className="uppercase tracking-[0.14em] text-[#5E6678]">
+          <span className="uppercase tracking-[0.14em] text-ink-muted">
             Failure Tests · Traffic Mix
           </span>
-          <span className="inline-flex items-center gap-1 font-semibold text-[#22E584] tabular-nums">
+          <span className="inline-flex items-center gap-1 font-semibold text-ok tabular-nums">
             <ShieldCheck className="h-3 w-3" />
             Passed: {state.chaosSurvivedCount}
           </span>
@@ -372,11 +387,11 @@ export function ChaosDeck({
           <div className="flex items-center justify-between gap-2">
             <h3
               id="chaos-injector-heading"
-              className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]"
+              className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
             >
               Trigger a Stress Test
             </h3>
-            <span className="font-mono-tech text-[10px] text-[#5E6678]">
+            <span className="font-mono-tech text-[10px] text-ink-muted">
               1-Click Tests
             </span>
           </div>
@@ -405,32 +420,31 @@ export function ChaosDeck({
                     card.fullWidth ? 'col-span-2' : ''
                   } ${
                     isActive
-                      ? 'border-[#FF2E4C] bg-[#1E1317]'
-                      : 'border-[#282D3A] bg-[#181B22] hover:border-[#FF2E4C]'
+                      ? 'border-danger bg-danger-surface'
+                      : 'border-line bg-card hover:border-danger hover:bg-hover'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between gap-1.5">
                     <Icon
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: card.accentColor }}
+                      className={`h-3.5 w-3.5 shrink-0 ${card.accentClass}`}
                     />
 
                     <span
                       className={`shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${
                         isActive
-                          ? 'bg-[#FF2E4C] text-[#090A0D]'
-                          : 'border border-[#282D3A] bg-[#111318] text-[#7C8599] group-hover:border-[#FF2E4C] group-hover:text-[#F4F6F9]'
+                          ? 'bg-danger text-panel'
+                          : 'border border-line bg-panel text-ink-secondary group-hover:border-danger group-hover:text-ink'
                       }`}
                     >
                       {isActive ? 'LIVE' : card.badgeText}
                     </span>
                   </div>
 
-                  <span className="mt-2 font-display text-[12.5px] font-bold leading-snug text-[#F4F6F9]">
+                  <span className="mt-2 font-display text-[12.5px] font-bold leading-snug text-ink">
                     {card.title}
                   </span>
 
-                  <p className="mt-1 text-[10.5px] leading-snug text-[#7C8599] group-hover:text-[#B4BCCB]">
+                  <p className="mt-1 text-[10.5px] leading-snug text-ink-secondary group-hover:text-ink-body">
                     {card.subtitle}
                   </p>
                 </button>
@@ -439,14 +453,14 @@ export function ChaosDeck({
           </div>
         </section>
 
-        <div className="border-t border-[#282D3A]" />
+        <div className="border-t border-line" />
 
         {/* SECTION B: TRAFFIC MIX & SANDBOX SLIDERS */}
         <section aria-labelledby="traffic-mix-heading" className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3
               id="traffic-mix-heading"
-              className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]"
+              className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted"
             >
               {isSandbox ? 'Custom Traffic Mix' : 'Lesson Traffic Mix'}
             </h3>
@@ -455,13 +469,13 @@ export function ChaosDeck({
               <span
                 className={`rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${
                   isSandbox
-                    ? 'bg-[#D8FF00] text-[#090A0D]'
-                    : 'border border-[#282D3A] bg-[#181B22] text-[#7C8599]'
+                    ? 'bg-volt text-volt-on'
+                    : 'border border-line bg-card text-ink-secondary'
                 }`}
               >
                 {isSandbox ? 'Custom' : 'Fixed'}
               </span>
-              <span className="font-mono-tech text-[11px] font-bold text-[#F4F6F9] tabular-nums">
+              <span className="font-mono-tech text-[11px] font-bold text-ink tabular-nums">
                 {Math.round(totalConfiguredQps)} req/s
               </span>
             </div>
@@ -469,7 +483,7 @@ export function ChaosDeck({
 
           {/* Stacked proportional distribution bar */}
           <div className="space-y-1.5">
-            <div className="flex h-2 w-full overflow-hidden rounded-[2px] border border-[#282D3A] bg-[#0D0F14]">
+            <div className="flex h-2 w-full overflow-hidden rounded-[2px] border border-line bg-bar">
               {totalConfiguredQps > 0 ? (
                 TRAFFIC_CHANNELS.map((ch) => {
                   const val = Math.max(0, activeMix[ch.key]);
@@ -479,21 +493,18 @@ export function ChaosDeck({
                     <div
                       key={ch.key}
                       title={`${ch.label}: ${val} req/s (${Math.round(share)}%)`}
-                      className="h-full transition-[width] duration-200"
-                      style={{
-                        width: `${share}%`,
-                        backgroundColor: ch.colorHex,
-                      }}
+                      className={`h-full transition-[width] duration-200 ${ch.bgClass}`}
+                      style={{ width: `${share}%` }}
                     />
                   );
                 })
               ) : (
-                <div className="h-full w-full bg-[#181B22]" />
+                <div className="h-full w-full bg-card" />
               )}
             </div>
 
             {Math.abs(state.telemetry.incomingQps - totalConfiguredQps) >= 3 && (
-              <div className="flex items-center justify-between font-mono-tech text-[10px] font-semibold text-[#FFD000]">
+              <div className="flex items-center justify-between font-mono-tech text-[10px] font-semibold text-warn">
                 <span>Live traffic with active stress tests</span>
                 <span className="tabular-nums">
                   {Math.round(state.telemetry.incomingQps)} req/s
@@ -514,8 +525,8 @@ export function ChaosDeck({
                     onClick={() => onUpdateSandboxTraffic({ ...preset.mix })}
                     className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] border px-2 py-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       isPresetActive
-                        ? 'border-[#D8FF00] bg-[#D8FF00] text-[#090A0D]'
-                        : 'border-[#282D3A] bg-[#181B22] text-[#B4BCCB] hover:border-[#D8FF00] hover:text-[#F4F6F9]'
+                        ? 'border-volt bg-volt text-volt-on'
+                        : 'border-line bg-card text-ink-body hover:border-volt-ink hover:bg-hover hover:text-ink'
                     }`}
                   >
                     {preset.label}
@@ -540,26 +551,25 @@ export function ChaosDeck({
                 return (
                   <div
                     key={ch.key}
-                    className="min-w-0 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-3 py-2"
+                    className="min-w-0 rounded-[2px] border border-line bg-card px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <Icon
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: ch.colorHex }}
+                          className={`h-3.5 w-3.5 shrink-0 ${ch.textClass}`}
                         />
-                        <span className="truncate text-[12px] font-medium text-[#F4F6F9]">
+                        <span className="truncate text-[12px] font-medium text-ink">
                           {ch.label}
                         </span>
-                        <span className="shrink-0 whitespace-nowrap font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-[#5E6678]">
+                        <span className="shrink-0 whitespace-nowrap font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-ink-muted">
                           {ch.tag}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-baseline gap-1 font-mono-tech text-[11px] tabular-nums">
-                        <span className="font-bold text-[#F4F6F9]">
+                        <span className="font-bold text-ink">
                           {value}
                         </span>
-                        <span className="text-[9.5px] text-[#5E6678]">req/s</span>
+                        <span className="text-[9.5px] text-ink-muted">req/s</span>
                       </div>
                     </div>
 
@@ -575,14 +585,14 @@ export function ChaosDeck({
                           onChange={(e) =>
                             handleSliderChange(ch.key, Number(e.target.value))
                           }
-                          className="marathon-range h-1.5 w-full cursor-pointer appearance-none rounded-[2px] bg-[#0D0F14] focus:outline-none focus:ring-1 focus:ring-[#D8FF00]"
+                          className={`marathon-range h-1.5 w-full cursor-pointer appearance-none rounded-[2px] focus:outline-none focus:ring-1 focus:ring-volt-ink ${ch.textClass}`}
                           style={{
-                            accentColor: ch.colorHex,
-                            background: `linear-gradient(to right, ${ch.colorHex} ${sliderPct}%, #0D0F14 ${sliderPct}%)`,
+                            accentColor: 'currentColor',
+                            backgroundImage: `linear-gradient(to right, currentColor ${sliderPct}%, transparent ${sliderPct}%)`,
                           }}
                         />
                       </div>
-                      <span className="w-8 shrink-0 text-right font-mono-tech text-[10px] text-[#7C8599] tabular-nums">
+                      <span className="w-8 shrink-0 text-right font-mono-tech text-[10px] text-ink-secondary tabular-nums">
                         {sharePct}%
                       </span>
                     </div>
@@ -591,7 +601,7 @@ export function ChaosDeck({
               })}
             </div>
           ) : (
-            <div className="divide-y divide-[#282D3A] rounded-[2px] border border-[#282D3A] bg-[#181B22]">
+            <div className="divide-y divide-line rounded-[2px] border border-line bg-card">
               {TRAFFIC_CHANNELS.map((ch) => {
                 const Icon = ch.icon;
                 const value = Math.max(0, activeMix[ch.key]);
@@ -608,28 +618,26 @@ export function ChaosDeck({
                     }`}
                   >
                     <Icon
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: value > 0 ? ch.colorHex : '#5E6678' }}
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        value > 0 ? ch.textClass : 'text-ink-muted'
+                      }`}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[11.5px] font-medium text-[#F4F6F9]">
+                        <span className="truncate text-[11.5px] font-medium text-ink">
                           {ch.label}
                         </span>
-                        <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#F4F6F9] tabular-nums">
+                        <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-ink tabular-nums">
                           {value}{' '}
-                          <span className="font-normal text-[#7C8599]">
+                          <span className="font-normal text-ink-secondary">
                             req/s · {sharePct}%
                           </span>
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-[2px] bg-[#0D0F14]">
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-[2px] bg-bar">
                         <div
-                          className="h-full transition-[width] duration-300"
-                          style={{
-                            width: `${sharePct}%`,
-                            backgroundColor: ch.colorHex,
-                          }}
+                          className={`h-full transition-[width] duration-300 ${ch.bgClass}`}
+                          style={{ width: `${sharePct}%` }}
                         />
                       </div>
                     </div>
@@ -640,9 +648,9 @@ export function ChaosDeck({
           )}
 
           {!isSandbox && (
-            <p className="rounded-[2px] border border-[#282D3A] border-l-2 border-l-[#FFD000] bg-[#181B22] px-3 py-2 text-[11px] leading-snug text-[#9BA3B4]">
+            <p className="rounded-[2px] border border-line border-l-2 border-l-warn bg-card px-3 py-2 text-[11px] leading-snug text-ink-secondary">
               Traffic levels are locked in lessons so scoring stays fair. Switch
-              to <span className="font-semibold text-[#D8FF00]">Sandbox</span>{' '}
+              to <span className="font-semibold text-volt-ink">Sandbox</span>{' '}
               to unlock custom traffic sliders.
             </p>
           )}

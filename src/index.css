@@ -6,17 +6,107 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
-@layer base {
-  :root {
-    --font-display: 'Space Grotesk', sans-serif;
-    --font-sans: 'IBM Plex Sans', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-right: env(safe-area-inset-right, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-left: env(safe-area-inset-left, 0px);
-  }
+@theme inline {
+  --color-void: var(--t-void);
+  --color-bar: var(--t-bar);
+  --color-panel: var(--t-panel);
+  --color-card: var(--t-card);
+  --color-hover: var(--t-hover);
+  --color-line-subtle: var(--t-line-subtle);
+  --color-line: var(--t-line);
+  --color-line-strong: var(--t-line-strong);
+  --color-ink: var(--t-ink);
+  --color-ink-body: var(--t-ink-body);
+  --color-ink-secondary: var(--t-ink-secondary);
+  --color-ink-muted: var(--t-ink-muted);
+  --color-volt: var(--t-volt);
+  --color-volt-hover: var(--t-volt-hover);
+  --color-volt-ink: var(--t-volt-ink);
+  --color-volt-on: var(--t-volt-on);
+  --color-ok: var(--t-ok);
+  --color-ok-surface: var(--t-ok-surface);
+  --color-warn: var(--t-warn);
+  --color-warn-surface: var(--t-warn-surface);
+  --color-danger: var(--t-danger);
+  --color-danger-surface: var(--t-danger-surface);
+  --color-cyan: var(--t-cyan);
+  --color-cyan-surface: var(--t-cyan-surface);
+  --color-orange: var(--t-orange);
+}
 
+:root {
+  color-scheme: dark;
+  --font-display: 'Space Grotesk', sans-serif;
+  --font-sans: 'IBM Plex Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  --t-void: #090A0D;
+  --t-bar: #0D0F14;
+  --t-panel: #111318;
+  --t-card: #181B22;
+  --t-hover: #1F232C;
+  --t-line-subtle: #202430;
+  --t-line: #282D3A;
+  --t-line-strong: #3D4457;
+  --t-ink: #F4F6F9;
+  --t-ink-body: #C8D0DF;
+  --t-ink-secondary: #9BA3B4;
+  --t-ink-muted: #5E6678;
+  --t-volt: #D8FF00;
+  --t-volt-hover: #E5FF4D;
+  --t-volt-ink: #D8FF00;
+  --t-volt-on: #090A0D;
+  --t-ok: #22E584;
+  --t-ok-surface: #121D19;
+  --t-warn: #FFD000;
+  --t-warn-surface: #1A1812;
+  --t-danger: #FF2E4C;
+  --t-danger-surface: #1F1116;
+  --t-cyan: #00E5FF;
+  --t-cyan-surface: #0E1B24;
+  --t-orange: #FF6B1A;
+  --t-scrim: rgba(0, 0, 0, 0.62);
+  --t-shadow-panel: 0 12px 28px rgba(0, 0, 0, 0.72);
+  --t-shadow-drawer: 16px 0 48px rgba(0, 0, 0, 0.72);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --t-void: #EEF2F6;
+  --t-bar: #E8EDF4;
+  --t-panel: #FFFFFF;
+  --t-card: #F4F6FA;
+  --t-hover: #E7ECF3;
+  --t-line-subtle: #E2E8F0;
+  --t-line: #CFD8E3;
+  --t-line-strong: #94A3B8;
+  --t-ink: #0F172A;
+  --t-ink-body: #334155;
+  --t-ink-secondary: #475569;
+  --t-ink-muted: #64748B;
+  --t-volt: #D8FF00;
+  --t-volt-hover: #C8EE00;
+  --t-volt-ink: #6D28D9;
+  --t-volt-on: #0F172A;
+  --t-ok: #047857;
+  --t-ok-surface: #ECFDF5;
+  --t-warn: #B45309;
+  --t-warn-surface: #FFFBEB;
+  --t-danger: #DC2626;
+  --t-danger-surface: #FEF2F2;
+  --t-cyan: #0369A1;
+  --t-cyan-surface: #F0F9FF;
+  --t-orange: #C2410C;
+  --t-scrim: rgba(15, 23, 42, 0.40);
+  --t-shadow-panel: 0 10px 28px rgba(15, 23, 42, 0.12);
+  --t-shadow-drawer: 12px 0 36px rgba(15, 23, 42, 0.14);
+}
+
+@layer base {
   * {
     box-sizing: border-box;
   }
@@ -27,9 +117,9 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #090A0D;
+    background-color: var(--t-void);
     font-family: var(--font-sans);
-    color: #F4F6F9;
+    color: var(--t-ink);
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -41,9 +131,9 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #090A0D;
+    background-color: var(--t-void);
     font-family: var(--font-sans);
-    color: #F4F6F9;
+    color: var(--t-ink);
   }
 
   canvas {
@@ -75,33 +165,33 @@
     height: 2px;
     background: linear-gradient(
       90deg,
-      #D8FF00 0% 55%,
-      #00E5FF 55% 85%,
-      #FF2E4C 85% 100%
+      var(--t-volt-ink) 0% 55%,
+      var(--t-cyan) 55% 85%,
+      var(--t-danger) 85% 100%
     );
   }
 
   /* Marathon Graphic Realism 45deg 6px technical hatching at 12% opacity */
   .marathon-hatch {
-    background-color: #111318;
+    background-color: var(--t-panel);
     background-image: repeating-linear-gradient(
       45deg,
       transparent 0px,
       transparent 5px,
-      rgba(244, 246, 249, 0.12) 5px,
-      rgba(244, 246, 249, 0.12) 6px
+      color-mix(in srgb, var(--t-ink) 12%, transparent) 5px,
+      color-mix(in srgb, var(--t-ink) 12%, transparent) 6px
     );
   }
 
   /* Vermilion technical hatching alias for hazard surfaces */
   .arc-hazard {
-    background-color: #111318;
+    background-color: var(--t-panel);
     background-image: repeating-linear-gradient(
       45deg,
       transparent 0px,
       transparent 5px,
-      rgba(255, 46, 76, 0.12) 5px,
-      rgba(255, 46, 76, 0.12) 6px
+      color-mix(in srgb, var(--t-danger) 12%, transparent) 5px,
+      color-mix(in srgb, var(--t-danger) 12%, transparent) 6px
     );
   }
 
@@ -111,7 +201,7 @@
     appearance: none;
     height: 6px;
     border-radius: 2px;
-    background-color: #1B1F2A;
+    background-color: var(--t-line);
     cursor: pointer;
     touch-action: pan-x;
   }
@@ -122,17 +212,17 @@
     width: 14px;
     height: 14px;
     border-radius: 2px;
-    background-color: #D8FF00;
-    border: 2px solid #090A0D;
-    box-shadow: 0 0 0 1px #282D3A;
+    background-color: var(--t-volt-ink);
+    border: 2px solid var(--t-void);
+    box-shadow: 0 0 0 1px var(--t-line);
     cursor: pointer;
     transition: background-color 0.1s ease, box-shadow 0.1s ease;
   }
 
   .marathon-range::-webkit-slider-thumb:hover,
   .marathon-range::-webkit-slider-thumb:active {
-    background-color: #F4F6F9;
-    box-shadow: 0 0 0 1px #D8FF00;
+    background-color: var(--t-ink);
+    box-shadow: 0 0 0 1px var(--t-volt-ink);
   }
 
   .marathon-range::-moz-range-track {
@@ -146,17 +236,17 @@
     width: 14px;
     height: 14px;
     border-radius: 2px;
-    background-color: #D8FF00;
-    border: 2px solid #090A0D;
-    box-shadow: 0 0 0 1px #282D3A;
+    background-color: var(--t-volt-ink);
+    border: 2px solid var(--t-void);
+    box-shadow: 0 0 0 1px var(--t-line);
     cursor: pointer;
     transition: background-color 0.1s ease, box-shadow 0.1s ease;
   }
 
   .marathon-range::-moz-range-thumb:hover,
   .marathon-range::-moz-range-thumb:active {
-    background-color: #F4F6F9;
-    box-shadow: 0 0 0 1px #D8FF00;
+    background-color: var(--t-ink);
+    box-shadow: 0 0 0 1px var(--t-volt-ink);
   }
 
   @media (pointer: coarse) {
@@ -191,27 +281,27 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #111318;
+  background: var(--t-panel);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #282D3A;
+  background: var(--t-line);
   border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #D8FF00;
+  background: var(--t-volt-ink);
 }
 
 @keyframes marathon-border-step {
   0%, 100% {
-    border-color: #D8FF00;
-    outline: 1px solid #D8FF00;
+    border-color: var(--t-volt-ink);
+    outline: 1px solid var(--t-volt-ink);
     outline-offset: 0px;
   }
   50% {
-    border-color: #F4F6F9;
-    outline: 1px solid #F4F6F9;
+    border-color: var(--t-ink);
+    outline: 1px solid var(--t-ink);
     outline-offset: 1px;
   }
 }

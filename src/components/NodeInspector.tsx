@@ -90,35 +90,86 @@ const NODE_ICONS: Record<NodeKind, LucideIcon> = {
 
 interface StatusSpec {
   label: string;
-  colorHex: string;
+  textClass: string;
+  dotClass: string;
   pulse?: boolean;
 }
 
 const STATUS_SPECS: Record<NodeHealthStatus, StatusSpec> = {
   healthy: {
     label: 'Healthy',
-    colorHex: '#22E584',
+    textClass: 'text-ok',
+    dotClass: 'bg-ok',
   },
   stressed: {
     label: 'Busy',
-    colorHex: '#FFD000',
+    textClass: 'text-warn',
+    dotClass: 'bg-warn',
   },
   degraded: {
     label: 'Struggling',
-    colorHex: '#FF6B1A',
+    textClass: 'text-orange',
+    dotClass: 'bg-orange',
     pulse: true,
   },
   down: {
     label: 'Down',
-    colorHex: '#FF2E4C',
+    textClass: 'text-danger',
+    dotClass: 'bg-danger',
     pulse: true,
   },
   repairing: {
     label: 'Fixing',
-    colorHex: '#00E5FF',
+    textClass: 'text-cyan',
+    dotClass: 'bg-cyan',
     pulse: true,
   },
 };
+
+interface AccentDisplay {
+  barClass?: string;
+  textClass?: string;
+  styleColor?: string;
+}
+
+function getAccentDisplay(accentColor: string): AccentDisplay {
+  switch (accentColor.toUpperCase()) {
+    case '#D8FF00':
+      return { barClass: 'bg-volt-ink', textClass: 'text-volt-ink' };
+    case '#00E5FF':
+    case '#38F2D6':
+      return { barClass: 'bg-cyan', textClass: 'text-cyan' };
+    case '#00E599':
+    case '#22E584':
+      return { barClass: 'bg-ok', textClass: 'text-ok' };
+    case '#FFD000':
+      return { barClass: 'bg-warn', textClass: 'text-warn' };
+    case '#FF6B1A':
+      return { barClass: 'bg-orange', textClass: 'text-orange' };
+    case '#FF2E4C':
+      return { barClass: 'bg-danger', textClass: 'text-danger' };
+    case '#ECEFF4':
+    case '#F4F6F9':
+      return { barClass: 'bg-ink', textClass: 'text-ink' };
+    default:
+      return { styleColor: accentColor };
+  }
+}
+
+function getProviderPillClass(providerId: CloudProviderId): string {
+  switch (providerId) {
+    case 'generic':
+      return 'bg-ink text-panel';
+    case 'aws':
+      return 'bg-warn text-panel';
+    case 'gcp':
+      return 'bg-cyan text-panel';
+    case 'vercel-supabase':
+      return 'bg-ok text-panel';
+    case 'azure':
+      return 'bg-[#2563EB] text-white';
+  }
+}
 
 function formatCompactCount(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
@@ -263,20 +314,17 @@ function computeFleetSummary(
 
 interface SolidMeterProps {
   percent: number;
-  fillHex: string;
+  fillClass: string;
 }
 
-function SolidMeter({ percent, fillHex }: SolidMeterProps) {
+function SolidMeter({ percent, fillClass }: SolidMeterProps) {
   const clamped = Math.max(0, Math.min(100, percent));
 
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-[#1D212B]">
+    <div className="h-1.5 w-full overflow-hidden rounded-[2px] bg-hover">
       <div
-        className="h-full transition-[width] duration-150"
-        style={{
-          width: `${clamped}%`,
-          backgroundColor: fillHex,
-        }}
+        className={`h-full transition-[width] duration-150 ${fillClass}`}
+        style={{ width: `${clamped}%` }}
       />
     </div>
   );
@@ -411,24 +459,27 @@ export function NodeInspector({
   const loadBarPct = Math.max(0, Math.min(100, loadPctRaw));
   const isOverloaded = node.loadRatio > 1.0;
 
-  const loadFillHex =
+  const loadFillClass =
     node.loadRatio >= 0.95
-      ? '#FF2E4C'
+      ? 'bg-danger'
       : node.loadRatio >= 0.72
-        ? '#FFD000'
-        : '#00E5FF';
+        ? 'bg-warn'
+        : 'bg-cyan';
 
   const healthPct = Math.max(0, Math.min(100, Math.round(node.health)));
-  const healthFillHex =
-    healthPct < 50 ? '#FF2E4C' : healthPct < 85 ? '#FFD000' : '#22E584';
+  const healthFillClass =
+    healthPct < 50 ? 'bg-danger' : healthPct < 85 ? 'bg-warn' : 'bg-ok';
 
   const queueRatio =
     effectiveMaxQueue > 0
       ? Math.min(1, node.queueDepth / effectiveMaxQueue)
       : 0;
   const queueBarPct = Math.round(queueRatio * 100);
-  const queueFillHex =
-    queueRatio >= 0.8 ? '#FF2E4C' : queueRatio >= 0.5 ? '#FFD000' : '#38F2D6';
+  const queueFillClass =
+    queueRatio >= 0.8 ? 'bg-danger' : queueRatio >= 0.5 ? 'bg-warn' : 'bg-cyan';
+
+  const catalogAccent = getAccentDisplay(catalog.accentColor);
+  const providerPillClass = getProviderPillClass(cloudProvider);
 
   const totalCacheLookups = node.cacheHits + node.cacheMisses;
   const cacheHitPct =
@@ -441,7 +492,7 @@ export function NodeInspector({
       return {
         label: 'Cache Hit %',
         value: cacheHitPct !== null ? `${cacheHitPct}%` : '—',
-        valueClass: cacheHitPct !== null ? 'text-[#00E5FF]' : 'text-[#5E6678]',
+        valueClass: cacheHitPct !== null ? 'text-cyan' : 'text-ink-muted',
       };
     }
     if (node.kind === 'gateway') {
@@ -449,7 +500,7 @@ export function NodeInspector({
         label: 'Blocked',
         value: formatCompactCount(node.blockedCount),
         valueClass:
-          node.blockedCount > 0 ? 'text-[#FFD000]' : 'text-[#F4F6F9]',
+          node.blockedCount > 0 ? 'text-warn' : 'text-ink',
       };
     }
     if (node.kind === 'chunker') {
@@ -457,7 +508,7 @@ export function NodeInspector({
         label: 'Chunks',
         value: formatCompactCount(node.chunksCreated),
         valueClass:
-          node.chunksCreated > 0 ? 'text-[#FF6B1A]' : 'text-[#F4F6F9]',
+          node.chunksCreated > 0 ? 'text-orange' : 'text-ink',
       };
     }
     return null;
@@ -496,24 +547,32 @@ export function NodeInspector({
   return (
     <aside
       aria-label={`Inspecting ${meta.serviceName}`}
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[68dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-[#3D4457] bg-[#111318] shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(56dvh,430px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:right-3 md:z-30 md:w-[320px] xl:w-[344px] 2xl:w-[368px] md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))] md:shadow-[0_14px_34px_rgba(0,0,0,0.72)]"
+      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[68dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(56dvh,430px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:right-3 md:z-30 md:w-[320px] xl:w-[344px] 2xl:w-[368px] md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))]"
     >
       {/* Top 2px painted accent bar */}
       <div
-        className="h-[2px] w-full shrink-0"
-        style={{ backgroundColor: catalog.accentColor }}
+        className={`h-[2px] w-full shrink-0 ${catalogAccent.barClass ?? ''}`}
+        style={
+          catalogAccent.styleColor
+            ? { backgroundColor: catalogAccent.styleColor }
+            : undefined
+        }
       />
 
       {/* SPACIOUS 2-ROW SWISS HEADER */}
-      <header className="shrink-0 border-b border-[#282D3A] bg-[#111318] px-3.5 sm:px-4 py-2.5 sm:py-3.5">
+      <header className="shrink-0 border-b border-line bg-panel px-3.5 sm:px-4 py-2.5 sm:py-3.5">
         {/* Row 1: Service Title + Close Button */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Icon
-              className="h-4 w-4 shrink-0"
-              style={{ color: catalog.accentColor }}
+              className={`h-4 w-4 shrink-0 ${catalogAccent.textClass ?? ''}`}
+              style={
+                catalogAccent.styleColor
+                  ? { color: catalogAccent.styleColor }
+                  : undefined
+              }
             />
-            <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-[#F4F6F9]">
+            <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-ink">
               {meta.serviceName}
             </h2>
           </div>
@@ -522,7 +581,7 @@ export function NodeInspector({
             type="button"
             onClick={onClose}
             aria-label="Close Building Inspector"
-            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-line bg-card text-ink-muted transition-colors hover:border-line-strong hover:text-ink cursor-pointer"
           >
             <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
           </button>
@@ -533,20 +592,18 @@ export function NodeInspector({
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             {!isSource && (
               <>
-                <span className="font-bold text-[#F4F6F9]">Lv {node.tier}</span>
-                <span className="text-[#5E6678]">·</span>
+                <span className="font-bold text-ink">Lv {node.tier}</span>
+                <span className="text-ink-muted">·</span>
               </>
             )}
 
             <span
-              className="inline-flex items-center gap-1.5 font-medium"
-              style={{ color: statusSpec.colorHex }}
+              className={`inline-flex items-center gap-1.5 font-medium ${statusSpec.textClass}`}
             >
               <span
-                className={`inline-block h-1.5 w-1.5 rounded-full ${
+                className={`inline-block h-1.5 w-1.5 rounded-full ${statusSpec.dotClass} ${
                   statusSpec.pulse ? 'animate-pulse' : ''
                 }`}
-                style={{ backgroundColor: statusSpec.colorHex }}
               />
               <span>
                 {isRepairing
@@ -557,16 +614,16 @@ export function NodeInspector({
 
             {!isSource ? (
               <>
-                <span className="text-[#5E6678]">·</span>
-                <span className="text-[#9BA3B4]">
+                <span className="text-ink-muted">·</span>
+                <span className="text-ink-secondary">
                   {formatHourlyCost(currentCostPerHour)}/hr
                   {effectiveLatencyMs > 0 ? ` · ${effectiveLatencyMs}ms` : ''}
                 </span>
               </>
             ) : (
               <>
-                <span className="text-[#5E6678]">·</span>
-                <span className="text-[#5E6678]">Incoming</span>
+                <span className="text-ink-muted">·</span>
+                <span className="text-ink-muted">Incoming</span>
               </>
             )}
           </div>
@@ -574,7 +631,7 @@ export function NodeInspector({
           {fleetInfo && (
             <span
               className={`shrink-0 text-[10px] ${
-                fleetInfo.atMax ? 'font-semibold text-[#FF2E4C]' : 'text-[#5E6678]'
+                fleetInfo.atMax ? 'font-semibold text-danger' : 'text-ink-muted'
               }`}
             >
               {fleetInfo.inlineText}
@@ -587,7 +644,7 @@ export function NodeInspector({
       <div
         role="tablist"
         aria-label="Building Inspector Tabs"
-        className="flex shrink-0 items-center gap-3 sm:gap-5 border-b border-[#282D3A] bg-[#111318] px-3 sm:px-4"
+        className="flex shrink-0 items-center gap-3 sm:gap-5 border-b border-line bg-panel px-3 sm:px-4"
       >
         {tabs.map((tab) => {
           const isActive = effectiveTab === tab.id;
@@ -605,16 +662,16 @@ export function NodeInspector({
               }}
               className={`relative flex min-h-[42px] lg:min-h-[36px] items-center gap-1.5 px-1.5 py-2.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
                 isActive
-                  ? 'text-[#F4F6F9]'
-                  : 'text-[#5E6678] hover:text-[#B4BCCB]'
+                  ? 'text-ink'
+                  : 'text-ink-muted hover:text-ink-body'
               }`}
             >
               <span>{tab.label}</span>
               {tab.id === 'overview' && hasTelemetryAlert && !isActive && (
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#FF2E4C]" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-danger" />
               )}
               {isActive && (
-                <span className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-[#D8FF00]" />
+                <span className="absolute inset-x-0 -bottom-[1px] h-[2px] bg-volt-ink" />
               )}
             </button>
           );
@@ -632,7 +689,7 @@ export function NodeInspector({
           <div className="p-3 sm:p-4 space-y-3">
             {hasVariants && (
               <>
-                <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
+                <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   {formatVariantGroupHeader(guide.variantGroupLabel)}
                 </div>
 
@@ -652,8 +709,8 @@ export function NodeInspector({
                         key={variant.value}
                         className={`min-w-0 rounded-[2px] border transition-colors ${
                           isSelected
-                            ? 'border-[#D8FF00] bg-[#191D12]'
-                            : 'border-[#282D3A] bg-[#181B22] hover:border-[#3D4457]'
+                            ? 'border-volt-ink bg-card'
+                            : 'border-line bg-card hover:border-line-strong'
                         }`}
                       >
                         {/* Directly clickable selection body (edge-to-edge hit area) */}
@@ -669,25 +726,25 @@ export function NodeInspector({
                               <span
                                 className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
                                   isSelected
-                                    ? 'border-[#D8FF00] bg-[#D8FF00]'
-                                    : 'border-[#3D4457] bg-[#111318]'
+                                    ? 'border-volt-ink bg-volt-ink'
+                                    : 'border-line-strong bg-panel'
                                 }`}
                               >
                                 {isSelected && (
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#090A0D]" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-panel" />
                                 )}
                               </span>
 
-                              <span className="font-display text-[13.5px] font-bold leading-snug text-[#F4F6F9]">
+                              <span className="font-display text-[13.5px] font-bold leading-snug text-ink">
                                 {variant.label}
                               </span>
                             </div>
 
                             <span
-                              className={`shrink-0 rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${
+                              className={`shrink-0 rounded-[2px] border px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${
                                 isSelected
-                                  ? 'bg-[#D8FF00] text-[#090A0D]'
-                                  : 'border border-[#282D3A] bg-[#111318] text-[#7C8599]'
+                                  ? 'border-line-strong/30 bg-volt text-volt-on'
+                                  : 'border-line bg-panel text-ink-muted'
                               }`}
                             >
                               {variant.shortTag}
@@ -695,7 +752,7 @@ export function NodeInspector({
                           </div>
 
                           <p
-                            className={`mt-2 pl-6 text-[11.5px] leading-[1.45] text-[#9BA3B4] ${
+                            className={`mt-2 pl-6 text-[11.5px] leading-[1.45] text-ink-secondary ${
                               isExpanded ? '' : 'line-clamp-2'
                             }`}
                           >
@@ -703,7 +760,7 @@ export function NodeInspector({
                           </p>
 
                           <div
-                            className={`mt-2 pl-6 font-mono-tech text-[10.5px] leading-snug text-[#00E5FF] ${
+                            className={`mt-2 pl-6 font-mono-tech text-[10.5px] leading-snug text-cyan ${
                               isExpanded ? '' : 'truncate'
                             }`}
                           >
@@ -717,26 +774,26 @@ export function NodeInspector({
                             type="button"
                             aria-expanded={isExpanded}
                             onClick={() => handleToggleTradeoffs(variant.value)}
-                            className="inline-flex items-center gap-1 py-2 -my-1 lg:py-0.5 lg:my-0 font-mono-tech text-[10px] font-medium text-[#7C8599] transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                            className="inline-flex items-center gap-1 py-2 -my-1 lg:py-0.5 lg:my-0 font-mono-tech text-[10px] font-medium text-ink-muted transition-colors hover:text-ink cursor-pointer"
                           >
                             <span>Pros &amp; Trade-offs</span>
                             <ChevronRight
                               className={`h-3 w-3 transition-transform duration-150 ${
-                                isExpanded ? 'rotate-90 text-[#D8FF00]' : ''
+                                isExpanded ? 'rotate-90 text-volt-ink' : ''
                               }`}
                             />
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-2.5 space-y-2.5 border-t border-[#282D3A] pt-2.5">
+                            <div className="mt-2.5 space-y-2.5 border-t border-line pt-2.5">
                               {variant.pros.length > 0 && (
                                 <ul className="space-y-1">
                                   {variant.pros.map((pro, idx) => (
                                     <li
                                       key={idx}
-                                      className="flex items-start gap-1.5 text-[11px] leading-snug text-[#D4DBE6]"
+                                      className="flex items-start gap-1.5 text-[11px] leading-snug text-ink-body"
                                     >
-                                      <span className="shrink-0 font-mono-tech font-bold text-[#22E584]">
+                                      <span className="shrink-0 font-mono-tech font-bold text-ok">
                                         +
                                       </span>
                                       <span>{pro}</span>
@@ -750,9 +807,9 @@ export function NodeInspector({
                                   {variant.cons.map((con, idx) => (
                                     <li
                                       key={idx}
-                                      className="flex items-start gap-1.5 text-[11px] leading-snug text-[#9BA3B4]"
+                                      className="flex items-start gap-1.5 text-[11px] leading-snug text-ink-secondary"
                                     >
-                                      <span className="shrink-0 font-mono-tech font-bold text-[#FF6B1A]">
+                                      <span className="shrink-0 font-mono-tech font-bold text-orange">
                                         -
                                       </span>
                                       <span>{con}</span>
@@ -761,8 +818,8 @@ export function NodeInspector({
                                 </ul>
                               )}
 
-                              <div className="text-[11px] leading-snug text-[#9BA3B4]">
-                                <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-[#5E6678]">
+                              <div className="text-[11px] leading-snug text-ink-secondary">
+                                <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-ink-muted">
                                   Best for:{' '}
                                 </span>
                                 <span>{variant.bestFor}</span>
@@ -779,16 +836,16 @@ export function NodeInspector({
 
             {/* SQL DB Backup Sync Mode Swiss Segmented Toggle */}
             {node.kind === 'sql_db' && (
-              <div className="space-y-2.5 border-t border-[#282D3A] pt-3.5">
+              <div className="space-y-2.5 border-t border-line pt-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
+                  <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                     BACKUP SYNC MODE
                   </span>
                   <span
                     className={`font-mono-tech text-[10px] font-semibold uppercase tracking-wider ${
                       replicationMode === 'sync'
-                        ? 'text-[#D8FF00]'
-                        : 'text-[#00E5FF]'
+                        ? 'text-volt-ink'
+                        : 'text-cyan'
                     }`}
                   >
                     {replicationMode === 'sync'
@@ -797,17 +854,17 @@ export function NodeInspector({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1 rounded-[2px] border border-[#282D3A] bg-[#0D0F14] p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-[2px] border border-line bg-bar p-1">
                   <button
                     type="button"
                     aria-pressed={replicationMode === 'async'}
                     onClick={() =>
                       onUpdateConfig(node.id, { replicationMode: 'async' })
                     }
-                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] border px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       replicationMode === 'async'
-                        ? 'bg-[#D8FF00] text-[#090A0D]'
-                        : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
+                        ? 'border-line-strong/30 bg-volt text-volt-on'
+                        : 'border-transparent bg-transparent text-ink-muted hover:text-ink'
                     }`}
                   >
                     Fast (Async)
@@ -818,17 +875,17 @@ export function NodeInspector({
                     onClick={() =>
                       onUpdateConfig(node.id, { replicationMode: 'sync' })
                     }
-                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                    className={`min-h-[38px] lg:min-h-[32px] rounded-[2px] border px-2.5 py-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                       replicationMode === 'sync'
-                        ? 'bg-[#D8FF00] text-[#090A0D]'
-                        : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
+                        ? 'border-line-strong/30 bg-volt text-volt-on'
+                        : 'border-transparent bg-transparent text-ink-muted hover:text-ink'
                     }`}
                   >
                     Safe (Sync)
                   </button>
                 </div>
 
-                <p className="text-[11px] leading-relaxed text-[#7C8599]">
+                <p className="text-[11px] leading-relaxed text-ink-secondary">
                   {replicationMode === 'async'
                     ? 'Saves finish quickly, then copy to backups in the background. If the main database crashes, recent unsent saves may be lost.'
                     : 'Waits for backup databases to confirm every save. Slightly slower writes, but guarantees zero lost data or payments.'}
@@ -847,19 +904,19 @@ export function NodeInspector({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7C8599]">
+                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                       Load
                     </span>
                     {isOverloaded && (
-                      <span className="rounded-[2px] bg-[#FF2E4C] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-[#090A0D]">
+                      <span className="rounded-[2px] bg-danger px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-white">
                         Overload
                       </span>
                     )}
                   </div>
-                  <span className="font-mono-tech text-[11.5px] font-bold text-[#F4F6F9] tabular-nums">
+                  <span className="font-mono-tech text-[11.5px] font-bold text-ink tabular-nums">
                     {loadPctRaw}%
                     {!isSource && (
-                      <span className="font-normal text-[#5E6678]">
+                      <span className="font-normal text-ink-muted">
                         {' '}
                         /{' '}
                         {isCapacityImpaired
@@ -870,24 +927,24 @@ export function NodeInspector({
                     )}
                   </span>
                 </div>
-                <SolidMeter percent={loadBarPct} fillHex={loadFillHex} />
+                <SolidMeter percent={loadBarPct} fillClass={loadFillClass} />
               </div>
 
               {/* Health */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7C8599]">
+                  <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                     Health
                   </span>
-                  <span className="font-mono-tech text-[11.5px] font-bold text-[#F4F6F9] tabular-nums">
+                  <span className="font-mono-tech text-[11.5px] font-bold text-ink tabular-nums">
                     {healthPct}%
                   </span>
                 </div>
-                <SolidMeter percent={healthPct} fillHex={healthFillHex} />
+                <SolidMeter percent={healthPct} fillClass={healthFillClass} />
 
                 {isRepairing && (
                   <div className="pt-1.5 space-y-1">
-                    <div className="flex items-center justify-between font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-[#00E5FF]">
+                    <div className="flex items-center justify-between font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-cyan">
                       <span>Fix Progress</span>
                       <span className="tabular-nums">
                         {Math.round(node.repairProgress * 100)}%
@@ -895,7 +952,7 @@ export function NodeInspector({
                     </div>
                     <SolidMeter
                       percent={Math.round(node.repairProgress * 100)}
-                      fillHex="#00E5FF"
+                      fillClass="bg-cyan"
                     />
                   </div>
                 )}
@@ -905,18 +962,21 @@ export function NodeInspector({
               {effectiveMaxQueue > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7C8599]">
+                    <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                       Waiting Queue
                     </span>
-                    <span className="font-mono-tech text-[11.5px] font-bold text-[#F4F6F9] tabular-nums">
+                    <span className="font-mono-tech text-[11.5px] font-bold text-ink tabular-nums">
                       {Math.round(node.queueDepth)}
-                      <span className="font-normal text-[#5E6678]">
+                      <span className="font-normal text-ink-muted">
                         {' '}
                         / {effectiveMaxQueue}
                       </span>
                     </span>
                   </div>
-                  <SolidMeter percent={queueBarPct} fillHex={queueFillHex} />
+                  <SolidMeter
+                    percent={queueBarPct}
+                    fillClass={queueFillClass}
+                  />
                 </div>
               )}
             </section>
@@ -924,26 +984,26 @@ export function NodeInspector({
             {/* Single Flat Hairline-Divided Stat Row */}
             <section
               aria-label="Building Counters"
-              className={`grid divide-x divide-[#282D3A] border-y border-[#282D3A] py-3 ${
+              className={`grid divide-x divide-line border-y border-line py-3 ${
                 contextStat ? 'grid-cols-3' : 'grid-cols-2'
               }`}
             >
               <div className="pr-3">
-                <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6678]">
+                <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                   Handled
                 </div>
-                <div className="mt-1 font-mono-tech text-[14px] font-bold text-[#22E584] tabular-nums">
+                <div className="mt-1 font-mono-tech text-[14px] font-bold text-ok tabular-nums">
                   {formatCompactCount(node.processedCount)}
                 </div>
               </div>
 
               <div className={contextStat ? 'px-3' : 'pl-3'}>
-                <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6678]">
+                <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                   Dropped
                 </div>
                 <div
                   className={`mt-1 font-mono-tech text-[14px] font-bold tabular-nums ${
-                    node.droppedCount > 0 ? 'text-[#FF2E4C]' : 'text-[#F4F6F9]'
+                    node.droppedCount > 0 ? 'text-danger' : 'text-ink'
                   }`}
                 >
                   {formatCompactCount(node.droppedCount)}
@@ -952,7 +1012,7 @@ export function NodeInspector({
 
               {contextStat && (
                 <div className="pl-3">
-                  <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6678]">
+                  <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                     {contextStat.label}
                   </div>
                   <div
@@ -970,23 +1030,23 @@ export function NodeInspector({
                 <button
                   type="button"
                   onClick={() => setActiveTab('modes')}
-                  className="flex w-full items-center justify-between gap-2 text-left transition-colors hover:text-[#F4F6F9] cursor-pointer"
+                  className="flex w-full items-center justify-between gap-2 text-left transition-colors hover:text-ink cursor-pointer"
                 >
-                  <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
+                  <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                     Active Mode
                   </span>
-                  <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold text-[#D8FF00]">
+                  <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold text-volt-ink">
                     <span className="truncate">{activeVariant.shortTag}</span>
-                    <ChevronRight className="h-3 w-3 shrink-0 text-[#5E6678]" />
+                    <ChevronRight className="h-3 w-3 shrink-0 text-ink-muted" />
                   </span>
                 </button>
               )}
 
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
+                <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                   Building Type
                 </span>
-                <span className="truncate font-mono-tech text-[11px] text-[#9BA3B4]">
+                <span className="truncate font-mono-tech text-[11px] text-ink-secondary">
                   {catalog.name}
                   {node.label && node.label !== catalog.name
                     ? ` · ${node.label}`
@@ -1002,38 +1062,38 @@ export function NodeInspector({
           <div className="p-3 sm:p-4 space-y-3.5">
             {/* What is this? */}
             <section>
-              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
+              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 What is this?
               </h3>
-              <p className="mt-1.5 font-display text-[13px] font-bold leading-snug text-[#F4F6F9]">
+              <p className="mt-1.5 font-display text-[13px] font-bold leading-snug text-ink">
                 {guide.headline}
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#B4BCCB]">
+              <p className="mt-1 text-[12px] leading-relaxed text-ink-body">
                 {guide.whatIsIt}
               </p>
             </section>
 
             {/* When to Use */}
-            <section className="border-t border-[#282D3A] pt-3.5">
-              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#00E5FF]">
+            <section className="border-t border-line pt-3.5">
+              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan">
                 When to Use
               </h3>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#B4BCCB]">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-body">
                 {guide.whenToUse}
               </p>
             </section>
 
             {/* How Many to Use & Limit */}
-            <section className="border-t border-[#282D3A] pt-3.5">
+            <section className="border-t border-line pt-3.5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FFD000]">
+                <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-warn">
                   How Many to Use &amp; Limit
                 </h3>
                 <span
                   className={`font-mono-tech text-[10px] tabular-nums ${
                     fleetInfo?.atMax
-                      ? 'font-bold text-[#FF2E4C]'
-                      : 'text-[#7C8599]'
+                      ? 'font-bold text-danger'
+                      : 'text-ink-muted'
                   }`}
                 >
                   {fleetInfo
@@ -1042,20 +1102,20 @@ export function NodeInspector({
                 </span>
               </div>
 
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#B4BCCB]">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-body">
                 {guide.scalingRule}
               </p>
 
               {fleetInfo?.atMax && (
-                <div className="mt-2.5 rounded-[2px] border border-[#FF2E4C] bg-[#1E1317] p-3">
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#FF2E4C]">
+                <div className="mt-2.5 rounded-[2px] border border-danger bg-danger-surface p-3">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[10px] font-bold uppercase tracking-wider text-danger">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     <span>{guide.capTitle}</span>
                   </div>
-                  <p className="mt-1.5 text-[11px] leading-snug text-[#F4F6F9]">
+                  <p className="mt-1.5 text-[11px] leading-snug text-ink">
                     {guide.capReason}
                   </p>
-                  <p className="mt-1.5 font-mono-tech text-[10px] leading-snug text-[#FFD000]">
+                  <p className="mt-1.5 font-mono-tech text-[10px] leading-snug text-warn">
                     Try instead: {guide.recommendedAlternative}
                   </p>
                 </div>
@@ -1063,33 +1123,29 @@ export function NodeInspector({
             </section>
 
             {/* Cloud Platform Tip */}
-            <section className="border-t border-[#282D3A] pt-3.5">
+            <section className="border-t border-line pt-3.5">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
+                <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   Cloud Platform Tip
                 </h3>
                 <span
-                  className="rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider"
-                  style={{
-                    backgroundColor: providerProfile.badgeColor,
-                    color: '#090A0D',
-                  }}
+                  className={`rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider ${providerPillClass}`}
                 >
                   {providerProfile.name}
                 </span>
               </div>
-              <p className="mt-1.5 text-[12px] leading-relaxed text-[#B4BCCB]">
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-body">
                 {meta.staffNote}
               </p>
             </section>
 
             {/* Core Concept */}
-            <section className="border-t border-[#282D3A] pt-3.5">
-              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
+            <section className="border-t border-line pt-3.5">
+              <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 Core Concept
               </h3>
-              <div className="mt-1.5 flex items-start gap-2 font-mono-tech text-[11px] leading-snug text-[#F4F6F9]">
-                <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+              <div className="mt-1.5 flex items-start gap-2 font-mono-tech text-[11px] leading-snug text-ink">
+                <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan" />
                 <span>{catalog.ddiaConcept}</span>
               </div>
             </section>
@@ -1098,15 +1154,15 @@ export function NodeInspector({
       </div>
 
       {/* PINNED MINIMAL ACTION FOOTER */}
-      <footer className="shrink-0 space-y-2 border-t border-[#282D3A] bg-[#0D0F14] px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3">
+      <footer className="shrink-0 space-y-2 border-t border-line bg-bar px-3 sm:px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:pb-3">
         {(needsRepair || isRepairing) && (
           <button
             type="button"
             onClick={() => onRepairNode(node.id)}
-            className={`flex min-h-[40px] lg:min-h-[36px] w-full items-center justify-center gap-2 rounded-[2px] px-3 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] text-[#090A0D] transition-colors cursor-pointer ${
+            className={`flex min-h-[40px] lg:min-h-[36px] w-full items-center justify-center gap-2 rounded-[2px] px-3 py-2 font-display text-[12px] font-bold uppercase tracking-[0.06em] transition-colors cursor-pointer ${
               isRepairing
-                ? 'bg-[#D8FF00] hover:bg-[#E4FF4D]'
-                : 'bg-[#22E584] hover:bg-[#42EC98]'
+                ? 'border border-line-strong/30 bg-volt text-volt-on hover:bg-volt-hover'
+                : 'bg-ok text-panel hover:bg-ok/90'
             }`}
           >
             <Wrench
@@ -1127,14 +1183,14 @@ export function NodeInspector({
             }}
             className={`flex min-h-[40px] lg:min-h-[36px] w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[2px] border px-3 py-2 text-left transition-colors ${
               nextTier !== null
-                ? 'border-[#282D3A] bg-[#181B22] text-[#F4F6F9] hover:border-[#D8FF00] hover:bg-[#191D12] cursor-pointer'
-                : 'border-[#282D3A] bg-[#111318] text-[#5E6678] cursor-not-allowed'
+                ? 'border-line bg-card text-ink hover:border-volt-ink hover:bg-hover cursor-pointer'
+                : 'border-line bg-panel text-ink-muted cursor-not-allowed'
             }`}
           >
             <span className="flex items-center gap-1.5 font-display text-[12px] font-bold tracking-wide">
               <ArrowUpCircle
                 className={`h-3.5 w-3.5 shrink-0 ${
-                  nextTier !== null ? 'text-[#D8FF00]' : 'text-[#5E6678]'
+                  nextTier !== null ? 'text-volt-ink' : 'text-ink-muted'
                 }`}
               />
               {nextTier !== null ? `Upgrade to Level ${nextTier}` : 'Max Level (3)'}
@@ -1142,14 +1198,14 @@ export function NodeInspector({
 
             {nextTier !== null ? (
               <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums">
-                <span className="text-[#22E584]">+{capacityDelta} req/s</span>
-                <span className="text-[#5E6678]"> · </span>
-                <span className="text-[#9BA3B4]">
+                <span className="text-ok">+{capacityDelta} req/s</span>
+                <span className="text-ink-muted"> · </span>
+                <span className="text-ink-secondary">
                   +{formatHourlyCost(costDelta)}/h
                 </span>
               </span>
             ) : (
-              <span className="font-mono-tech text-[10px] text-[#5E6678] tabular-nums">
+              <span className="font-mono-tech text-[10px] text-ink-muted tabular-nums">
                 {currentCapacityQps} req/s
               </span>
             )}
@@ -1161,9 +1217,9 @@ export function NodeInspector({
             type="button"
             onClick={() => onStartConnect(node.id)}
             title="Connect a wire from this building"
-            className="flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#F4F6F9] transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
+            className="flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border border-line bg-card px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-ink transition-colors hover:border-cyan hover:text-cyan cursor-pointer"
           >
-            <Cable className="h-3.5 w-3.5 text-[#00E5FF]" />
+            <Cable className="h-3.5 w-3.5 text-cyan" />
             Wire
           </button>
 
@@ -1178,8 +1234,8 @@ export function NodeInspector({
             }
             className={`flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider transition-colors ${
               node.locked
-                ? 'border-[#282D3A] bg-[#111318] text-[#5E6678] cursor-not-allowed'
-                : 'border-[#282D3A] bg-[#181B22] text-[#FF2E4C] hover:border-[#FF2E4C] hover:bg-[#1E1317] cursor-pointer'
+                ? 'border-line bg-panel text-ink-muted cursor-not-allowed'
+                : 'border-line bg-card text-danger hover:border-danger hover:bg-danger-surface cursor-pointer'
             }`}
           >
             {node.locked ? (

@@ -144,23 +144,23 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-black/55"
+      className="fixed inset-0 z-50 flex justify-start bg-[var(--t-scrim)]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="syllabus-drawer-title"
       onClick={onClose}
     >
       <aside
-        className="w-[min(360px,90vw)] sm:w-[380px] xl:w-[408px] 2xl:w-[432px] h-full bg-[#111318] border-r border-[#3D4457] flex flex-col shadow-[16px_0_48px_rgba(0,0,0,0.72)]"
+        className="w-[min(360px,90vw)] sm:w-[380px] xl:w-[408px] 2xl:w-[432px] h-full bg-panel border-r border-line-strong flex flex-col shadow-[var(--t-shadow-drawer)]"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="h-[2px] w-full shrink-0 marathon-signal-bar" aria-hidden="true" />
 
-        <header className="shrink-0 pr-4 pb-3.5 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] border-b border-[#282D3A]">
+        <header className="shrink-0 pr-4 pb-3.5 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] pl-[calc(1rem+env(safe-area-inset-left,0px))] border-b border-line">
           <div className="flex items-center justify-between gap-2">
             <h2
               id="syllabus-drawer-title"
-              className="font-display text-[15px] font-bold tracking-tight text-[#F4F6F9]"
+              className="font-display text-[15px] font-bold tracking-tight text-ink"
             >
               All Lessons
             </h2>
@@ -169,19 +169,19 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               onClick={onClose}
               title="Close (Esc)"
               aria-label="Close lessons"
-              className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 rounded-[2px] text-[#9BA3B4] hover:text-[#F4F6F9] hover:bg-[#181B22] border border-transparent hover:border-[#282D3A] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00]"
+              className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 rounded-[2px] text-ink-secondary hover:text-ink hover:bg-card border border-transparent hover:border-line transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-volt-ink"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           <div className="mt-2.5 flex items-center justify-between gap-2">
-            <span className="font-mono-tech text-[11px] text-[#9BA3B4] tabular-nums">
+            <span className="font-mono-tech text-[11px] text-ink-secondary tabular-nums">
               {completedCount} of {missions.length} completed
             </span>
             <span
               className={`font-mono-tech text-[11px] tabular-nums ${
-                progressPct === 100 ? 'text-[#22E584] font-semibold' : 'text-[#9BA3B4]'
+                progressPct === 100 ? 'text-ok font-semibold' : 'text-ink-secondary'
               }`}
             >
               {progressPct}%
@@ -189,7 +189,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
           </div>
 
           <div
-            className="mt-2 h-[2px] w-full bg-[#1E222B] overflow-hidden"
+            className="mt-2 h-[2px] w-full bg-line overflow-hidden"
             role="progressbar"
             aria-valuenow={completedCount}
             aria-valuemin={0}
@@ -197,7 +197,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
             aria-label="Course completion progress"
           >
             <div
-              className="h-full bg-[#22E584] transition-[width] duration-300"
+              className="h-full bg-ok transition-[width] duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -218,17 +218,17 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
             return (
               <section
                 key={section.act}
-                className="mt-2 pt-2 border-t border-[#282D3A] first:mt-0 first:pt-0 first:border-t-0"
+                className="mt-2 pt-2 border-t border-line first:mt-0 first:pt-0 first:border-t-0"
               >
                 <button
                   type="button"
                   onClick={() => toggleSection(section.act)}
                   aria-expanded={!isCollapsed}
-                  className="w-full px-3 sm:px-4 py-2.5 lg:py-2 flex items-center justify-between gap-2 text-left text-[#9BA3B4] hover:text-[#F4F6F9] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00]"
+                  className="w-full px-3 sm:px-4 py-2.5 lg:py-2 flex items-center justify-between gap-2 text-left text-ink-secondary hover:text-ink transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-volt-ink"
                 >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <ChevronDown
-                      className={`w-3.5 h-3.5 shrink-0 text-[#5E6678] transition-transform duration-150 ${
+                      className={`w-3.5 h-3.5 shrink-0 text-ink-muted transition-transform duration-150 ${
                         isCollapsed ? '-rotate-90' : ''
                       }`}
                       aria-hidden="true"
@@ -239,15 +239,15 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                   </span>
 
                   {section.rightTag ? (
-                    <span className="shrink-0 font-mono-tech text-[10px] text-[#5E6678]">
+                    <span className="shrink-0 font-mono-tech text-[10px] text-ink-muted">
                       {section.rightTag}
                     </span>
                   ) : (
                     <span
                       className={`shrink-0 font-mono-tech text-[11px] tabular-nums ${
                         actCompleted === actMissions.length
-                          ? 'text-[#22E584]'
-                          : 'text-[#5E6678]'
+                          ? 'text-ok'
+                          : 'text-ink-muted'
                       }`}
                     >
                       {actCompleted}/{actMissions.length}
@@ -276,15 +276,15 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                           type="button"
                           onClick={() => handleSelectMission(mission.id)}
                           aria-current={isActive ? 'page' : undefined}
-                          className={`min-h-[44px] lg:min-h-0 lg:h-10 w-full px-3 sm:px-4 py-1.5 lg:py-0 flex items-center gap-2.5 text-left transition-colors cursor-pointer border-l-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#D8FF00] ${
+                          className={`min-h-[44px] lg:min-h-0 lg:h-10 w-full px-3 sm:px-4 py-1.5 lg:py-0 flex items-center gap-2.5 text-left transition-colors cursor-pointer border-l-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-volt-ink ${
                             isActive
-                              ? 'border-l-[#D8FF00] bg-[#181B22]'
-                              : 'border-l-transparent hover:bg-[#181B22]/75'
+                              ? 'border-l-volt-ink bg-card'
+                              : 'border-l-transparent hover:bg-hover'
                           }`}
                         >
                           {isCompleted ? (
                             <CheckCircle2
-                              className="w-4 h-4 shrink-0 text-[#22E584]"
+                              className="w-4 h-4 shrink-0 text-ok"
                               aria-hidden="true"
                             />
                           ) : isActive ? (
@@ -292,18 +292,18 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                               className="w-4 h-4 shrink-0 inline-flex items-center justify-center"
                               aria-hidden="true"
                             >
-                              <span className="w-2 h-2 rounded-full bg-[#D8FF00]" />
+                              <span className="w-2 h-2 rounded-full bg-volt-ink" />
                             </span>
                           ) : (
                             <Circle
-                              className="w-4 h-4 shrink-0 text-[#3D4457]"
+                              className="w-4 h-4 shrink-0 text-line-strong"
                               aria-hidden="true"
                             />
                           )}
 
                           <span
                             className={`font-mono-tech text-[11px] w-6 shrink-0 tabular-nums ${
-                              isActive ? 'text-[#D8FF00] font-bold' : 'text-[#5E6678]'
+                              isActive ? 'text-volt-ink font-bold' : 'text-ink-muted'
                             }`}
                           >
                             {mission.code}
@@ -312,17 +312,17 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
                           <span
                             className={`text-[13px] truncate min-w-0 ${
                               isActive
-                                ? 'font-semibold text-[#F4F6F9]'
+                                ? 'font-semibold text-ink'
                                 : isCompleted
-                                  ? 'font-medium text-[#9BA3B4]'
-                                  : 'font-medium text-[#E2E6EE]'
+                                  ? 'font-medium text-ink-secondary'
+                                  : 'font-medium text-ink-body'
                             }`}
                           >
                             {displayTitle}
                           </span>
 
                           {topicLabel && (
-                            <span className="hidden min-[400px]:inline ml-auto shrink-0 font-mono-tech text-[10px] text-[#5E6678]">
+                            <span className="hidden min-[400px]:inline ml-auto shrink-0 font-mono-tech text-[10px] text-ink-muted">
                               {topicLabel}
                             </span>
                           )}

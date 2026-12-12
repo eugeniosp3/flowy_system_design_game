@@ -32,40 +32,40 @@ const PACKET_SPECS: Readonly<Record<PacketKind, PacketLegendSpec>> = {
   read: {
     kind: 'read',
     label: 'Page & Data Reads',
-    dotClass: 'bg-[#00E5FF]',
-    hintClass: 'text-[#00E5FF]',
+    dotClass: 'bg-cyan',
+    hintClass: 'text-cyan',
   },
   write: {
     kind: 'write',
     label: 'Saves & Updates',
-    dotClass: 'bg-[#FF6B1A]',
-    hintClass: 'text-[#FF6B1A]',
+    dotClass: 'bg-orange',
+    hintClass: 'text-orange',
   },
   static: {
     kind: 'static',
     label: 'Images & Videos',
     hint: 'send to CDN',
-    dotClass: 'bg-[#22E584]',
-    hintClass: 'text-[#22E584]',
+    dotClass: 'bg-ok',
+    hintClass: 'text-ok',
   },
   freight_truck: {
     kind: 'freight_truck',
     label: 'Large Video Uploads',
     hint: 'send to File Splitter',
-    dotClass: 'bg-[#FF6B1A]',
-    hintClass: 'text-[#FF6B1A]',
+    dotClass: 'bg-orange',
+    hintClass: 'text-orange',
   },
   chunk: {
     kind: 'chunk',
     label: 'Split File Pieces',
-    dotClass: 'bg-[#FFD000]',
-    hintClass: 'text-[#FFD000]',
+    dotClass: 'bg-warn',
+    hintClass: 'text-warn',
   },
   realtime: {
     kind: 'realtime',
     label: 'Live Chat Messages',
-    dotClass: 'bg-[#00E5FF]',
-    hintClass: 'text-[#00E5FF]',
+    dotClass: 'bg-cyan',
+    hintClass: 'text-cyan',
   },
   celebrity: {
     kind: 'celebrity',
@@ -77,15 +77,15 @@ const PACKET_SPECS: Readonly<Record<PacketKind, PacketLegendSpec>> = {
     kind: 'payment',
     label: 'Checkout Payments',
     hint: 'must never drop',
-    dotClass: 'bg-[#FFD000]',
-    hintClass: 'text-[#FFD000]',
+    dotClass: 'bg-warn',
+    hintClass: 'text-warn',
   },
   attack: {
     kind: 'attack',
     label: 'Bot Attack Flood',
     hint: 'block at Firewall',
-    dotClass: 'bg-[#FF2E4C]',
-    hintClass: 'text-[#FF2E4C]',
+    dotClass: 'bg-danger',
+    hintClass: 'text-danger',
   },
 };
 
@@ -361,6 +361,8 @@ const PacketGlyph: React.FC<PacketGlyphProps> = memo(({ kind }) => {
             height="7.8"
             rx="0.5"
             fill="#F0F1EC"
+            stroke="#090A0D"
+            strokeWidth="0.65"
           />
         </svg>
       );
@@ -425,22 +427,22 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
           onClick={() => setIsCollapsed(false)}
           aria-expanded={false}
           aria-label="Expand traffic legend"
-          className="group flex h-9 lg:h-8 items-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#111318] px-2 sm:px-2.5 transition-colors duration-100 hover:border-[#3D4457] hover:bg-[#181B22] cursor-pointer"
+          className="group flex h-9 lg:h-8 items-center gap-1.5 rounded-[2px] border border-line bg-panel px-2 sm:px-2.5 shadow-[var(--t-shadow-panel)] transition-colors duration-100 hover:border-line-strong hover:bg-card cursor-pointer"
         >
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
-              totalLivePackets > 0 ? 'bg-[#22E584]' : 'bg-[#00E5FF]'
+              totalLivePackets > 0 ? 'bg-ok' : 'bg-cyan'
             }`}
             aria-hidden="true"
           />
-          <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4] transition-colors group-hover:text-[#F4F6F9]">
+          <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-secondary transition-colors group-hover:text-ink">
             <span className="min-[380px]:hidden">LIVE</span>
             <span className="hidden min-[380px]:inline">TRAFFIC</span>
           </span>
-          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
+          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-ink">
             {totalLivePackets}
           </span>
-          <ChevronDown className="h-3 w-3 shrink-0 text-[#6E778B] transition-colors group-hover:text-[#F4F6F9]" />
+          <ChevronDown className="h-3 w-3 shrink-0 text-ink-muted transition-colors group-hover:text-ink" />
         </button>
       </aside>
     );
@@ -449,21 +451,21 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
   return (
     <aside
       aria-label="Live traffic legend"
-      className="pointer-events-auto absolute top-3 left-3 z-20 w-[min(232px,calc(100vw-1.5rem))] 2xl:w-[252px] select-none overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+      className="pointer-events-auto absolute top-3 left-3 z-20 w-[min(232px,calc(100vw-1.5rem))] 2xl:w-[252px] select-none overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)]"
     >
       {/* Header */}
-      <div className="flex min-h-[38px] lg:min-h-0 lg:h-8 items-center justify-between gap-2 border-b border-[#282D3A] px-2.5">
+      <div className="flex min-h-[38px] lg:min-h-0 lg:h-8 items-center justify-between gap-2 border-b border-line px-2.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${
-              totalLivePackets > 0 ? 'bg-[#22E584]' : 'bg-[#00E5FF]'
+              totalLivePackets > 0 ? 'bg-ok' : 'bg-cyan'
             }`}
             aria-hidden="true"
           />
-          <span className="truncate font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4]">
+          <span className="truncate font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-secondary">
             TRAFFIC
           </span>
-          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
+          <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-ink">
             {totalLivePackets}
           </span>
         </div>
@@ -476,8 +478,8 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
               aria-pressed={showAllKinds}
               className={`inline-flex min-h-[28px] items-center rounded-[2px] border px-2 py-0.5 font-mono-tech text-[9.5px] leading-none transition-colors cursor-pointer ${
                 showAllKinds
-                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
-                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:text-[#F4F6F9]'
+                  ? 'border-line-strong/30 bg-volt font-bold text-volt-on'
+                  : 'border-line bg-card font-medium text-ink-secondary hover:border-line-strong hover:text-ink'
               }`}
             >
               {showAllKinds ? 'Active' : `All ${PACKET_ORDER.length}`}
@@ -490,7 +492,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-expanded={true}
             aria-label="Collapse traffic legend"
             title="Collapse traffic legend"
-            className="flex h-8 w-8 lg:h-6 lg:w-6 items-center justify-center rounded-[2px] text-[#9BA3B4] transition-colors hover:bg-[#181B22] hover:text-[#F4F6F9] cursor-pointer"
+            className="flex h-8 w-8 lg:h-6 lg:w-6 items-center justify-center rounded-[2px] text-ink-secondary transition-colors hover:bg-card hover:text-ink cursor-pointer"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -498,14 +500,14 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
       </div>
 
       {/* Hairline-Divided Packet Rows (Zero Tinted Row Backgrounds) */}
-      <div className="max-h-[min(280px,42dvh)] divide-y divide-[#282D3A] overflow-y-auto overscroll-contain px-2.5">
+      <div className="max-h-[min(280px,42dvh)] divide-y divide-line overflow-y-auto overscroll-contain px-2.5">
         {visibleKinds.length === 0 ? (
-          <div className="flex items-center justify-between py-2 text-[11px] text-[#9BA3B4]">
+          <div className="flex items-center justify-between py-2 text-[11px] text-ink-secondary">
             <span>No active traffic</span>
             <button
               type="button"
               onClick={() => setShowAllKinds(true)}
-              className="inline-flex min-h-[28px] items-center px-1 font-mono-tech text-[10px] text-[#D8FF00] underline underline-offset-2 hover:text-[#F4F6F9] cursor-pointer"
+              className="inline-flex min-h-[28px] items-center px-1 font-mono-tech text-[10px] text-volt-ink underline underline-offset-2 hover:text-ink cursor-pointer"
             >
               All {PACKET_ORDER.length}
             </button>
@@ -536,7 +538,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
                 </div>
 
                 <div className="min-w-0 flex-1 leading-tight">
-                  <div className="truncate text-[11px] font-medium text-[#F4F6F9]">
+                  <div className="truncate text-[11px] font-medium text-ink">
                     {spec.label}
                   </div>
                   {spec.hint && (
@@ -555,21 +557,21 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
                         <span
                           className={`h-1.5 w-1.5 shrink-0 rounded-[1px] ${spec.dotClass}`}
                         />
-                        <span className="min-w-[16px] text-right font-mono-tech text-[10px] font-semibold tabular-nums text-[#F4F6F9]">
+                        <span className="min-w-[16px] text-right font-mono-tech text-[10px] font-semibold tabular-nums text-ink">
                           {liveCount}
                         </span>
                       </>
                     ) : qps > 0 ? (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#9BA3B4]">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-ink-secondary">
                         {formatQps(qps)}/s
                       </span>
                     ) : (
-                      <span className="font-mono-tech text-[9.5px] tabular-nums text-[#6E778B]">
+                      <span className="font-mono-tech text-[9.5px] tabular-nums text-ink-muted">
                         0
                       </span>
                     )
                   ) : (
-                    <span className="font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#5C6475]">
+                    <span className="font-mono-tech text-[9px] uppercase tracking-[0.08em] text-ink-muted">
                       off
                     </span>
                   )}

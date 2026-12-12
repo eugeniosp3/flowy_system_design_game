@@ -1,3 +1,5 @@
+export type ThemeMode = 'dark' | 'light';
+
 export type CloudProviderId =
   | 'generic'
   | 'aws'
@@ -400,15 +402,28 @@ export interface LessonTermCallout {
   plainMeaning: string;
 }
 
+export interface LessonGuideBullet {
+  /** Crisp scannable point with optional **bold** inline emphasis */
+  lead: string;
+  /** 1-3 short nested sub-points (analogies, mechanics, takeaways) */
+  details?: string[];
+}
+
 export interface LessonGuideContent {
-  /** Part 1: Short (~1-page) plain-English summary of everything you need to know */
+  /** Part 1: Short scannable plain-English summary of everything you need to know */
   guideHeadline: string;
+  /** 1-sentence plain-English hook (supports **bold** keywords) */
+  guideIntro: string;
+  /** Scannable bullets with nested sub-points replacing walls of text */
+  guidePoints: LessonGuideBullet[];
   guideParagraphs: string[];
   guideTerms: LessonTermCallout[];
   /** Part 2: The challenge clearly written in plain English */
   challengeSummary: string;
-  /** Part 3: ~Half-page plain-English explanation of the solution with important terms called out */
+  /** Part 3: Crisp scannable explanation of the solution with important terms called out */
   solutionHeadline: string;
+  solutionIntro: string;
+  solutionPoints: LessonGuideBullet[];
   solutionParagraphs: string[];
   calledOutTerms: LessonTermCallout[];
   whatsNextTeaser: string;

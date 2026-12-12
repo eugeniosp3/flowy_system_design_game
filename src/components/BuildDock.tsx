@@ -109,6 +109,36 @@ interface InlineCountSpec {
   className: string;
 }
 
+interface AccentDisplay {
+  barClass?: string;
+  textClass?: string;
+  styleColor?: string;
+}
+
+function getAccentDisplay(accentColor: string): AccentDisplay {
+  switch (accentColor.toUpperCase()) {
+    case '#D8FF00':
+      return { barClass: 'bg-volt-ink', textClass: 'text-volt-ink' };
+    case '#00E5FF':
+    case '#38F2D6':
+      return { barClass: 'bg-cyan', textClass: 'text-cyan' };
+    case '#00E599':
+    case '#22E584':
+      return { barClass: 'bg-ok', textClass: 'text-ok' };
+    case '#FFD000':
+      return { barClass: 'bg-warn', textClass: 'text-warn' };
+    case '#FF6B1A':
+      return { barClass: 'bg-orange', textClass: 'text-orange' };
+    case '#FF2E4C':
+      return { barClass: 'bg-danger', textClass: 'text-danger' };
+    case '#ECEFF4':
+    case '#F4F6F9':
+      return { barClass: 'bg-ink', textClass: 'text-ink' };
+    default:
+      return { styleColor: accentColor };
+  }
+}
+
 function formatHourlyCost(cost: number): string {
   return Number.isInteger(cost) ? `$${cost}` : `$${cost.toFixed(1)}`;
 }
@@ -158,7 +188,7 @@ function buildInlineCount(
   if (currentCount >= maxCount) {
     return {
       text: 'MAX',
-      className: 'font-bold text-[#FF2E4C]',
+      className: 'font-bold text-danger',
     };
   }
 
@@ -167,23 +197,23 @@ function buildInlineCount(
       return {
         text: `${currentCount}/${expectedCount}`,
         className: isPlacing
-          ? 'font-bold text-[#090A0D]'
-          : 'font-semibold text-[#22E584]',
+          ? 'font-bold text-volt-on'
+          : 'font-semibold text-ok',
       };
     }
     if (currentCount > expectedCount) {
       return {
         text: `${currentCount}/${expectedCount}`,
         className: isPlacing
-          ? 'font-bold text-[#090A0D]'
-          : 'font-semibold text-[#FFD000]',
+          ? 'font-bold text-volt-on'
+          : 'font-semibold text-warn',
       };
     }
     return {
       text: `${currentCount}/${expectedCount}`,
       className: isPlacing
-        ? 'font-medium text-[#090A0D]/70'
-        : 'font-medium text-[#6E778B]',
+        ? 'font-medium text-volt-on/70'
+        : 'font-medium text-ink-muted',
     };
   }
 
@@ -191,8 +221,8 @@ function buildInlineCount(
     return {
       text: `${currentCount}`,
       className: isPlacing
-        ? 'font-semibold text-[#090A0D]/75'
-        : 'font-medium text-[#9BA3B4]',
+        ? 'font-semibold text-volt-on/75'
+        : 'font-medium text-ink-secondary',
     };
   }
 
@@ -377,6 +407,14 @@ export function BuildDock({
   const placingMeta =
     tool.mode === 'place' ? getNodeDisplayMeta(tool.kind, cloudProvider) : null;
 
+  const providerBadgeAccent = getAccentDisplay(providerProfile.badgeColor);
+  const hoveredAccent = hoveredEntry
+    ? getAccentDisplay(hoveredEntry.accentColor)
+    : null;
+  const pinnedAccent = pinnedEntry
+    ? getAccentDisplay(pinnedEntry.accentColor)
+    : null;
+
   const pinnedLatencyDelta =
     pinnedEntry && pinnedMeta && pinnedEntry.baseLatencyMs > 0
       ? pinnedMeta.effectiveLatency - pinnedEntry.baseLatencyMs
@@ -393,6 +431,7 @@ export function BuildDock({
       {showHoverCard &&
         hovered &&
         hoveredEntry &&
+        hoveredAccent &&
         hoveredMeta &&
         hoveredGuide &&
         hoveredCap && (
@@ -405,50 +444,60 @@ export function BuildDock({
             onBlur={scheduleHoverClose}
             className="pointer-events-auto absolute bottom-full -translate-x-1/2 pb-2"
           >
-            <div className="w-[268px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_12px_28px_rgba(0,0,0,0.75)]">
+            <div className="w-[268px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)]">
               <div
-                className="h-[2px] w-full"
-                style={{
-                  backgroundColor: hoveredCap.allowed
-                    ? hoveredEntry.accentColor
-                    : '#FF2E4C',
-                }}
+                className={`h-[2px] w-full ${
+                  hoveredCap.allowed
+                    ? (hoveredAccent.barClass ?? '')
+                    : 'bg-danger'
+                }`}
+                style={
+                  hoveredCap.allowed && hoveredAccent.styleColor
+                    ? { backgroundColor: hoveredAccent.styleColor }
+                    : undefined
+                }
               />
 
               <div className="space-y-2 p-3">
                 {/* Service Name + Cloud Badge */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-display text-[13.5px] font-semibold tracking-[0.01em] text-[#F4F6F9]">
+                  <span className="truncate font-display text-[13.5px] font-semibold tracking-[0.01em] text-ink">
                     {hoveredMeta.serviceName}
                   </span>
                   <span
-                    className="shrink-0 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-[0.08em]"
-                    style={{ color: providerProfile.badgeColor }}
+                    className={`shrink-0 rounded-[2px] border border-line bg-card px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold uppercase tracking-[0.08em] ${
+                      providerBadgeAccent.textClass ?? ''
+                    }`}
+                    style={
+                      providerBadgeAccent.styleColor
+                        ? { color: providerBadgeAccent.styleColor }
+                        : undefined
+                    }
                   >
                     {providerProfile.shortName}
                   </span>
                 </div>
 
                 {/* Plain-English 1-2 line description */}
-                <p className="line-clamp-2 text-[11px] leading-[1.45] text-[#9BA3B4]">
+                <p className="line-clamp-2 text-[11px] leading-[1.45] text-ink-secondary">
                   {hoveredGuide.whatIsIt}
                 </p>
 
                 {/* Hairline Spec Strip */}
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-[#282D3A] pt-2 font-mono-tech text-[10px] leading-none tabular-nums text-[#9BA3B4]">
-                  <span className="text-[#F4F6F9]">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2 font-mono-tech text-[10px] leading-none tabular-nums text-ink-secondary">
+                  <span className="text-ink">
                     {hoveredEntry.baseCapacityQps} req/s
                   </span>
-                  <span className="text-[#454D61]">·</span>
+                  <span className="text-ink-muted">·</span>
                   <span>{hoveredMeta.effectiveLatency}ms</span>
-                  <span className="text-[#454D61]">·</span>
+                  <span className="text-ink-muted">·</span>
                   <span>{formatHourlyCost(hoveredMeta.effectiveCost)}/hr</span>
-                  <span className="text-[#454D61]">·</span>
+                  <span className="text-ink-muted">·</span>
                   <span
                     className={
                       hoveredCap.allowed
-                        ? 'text-[#9BA3B4]'
-                        : 'font-semibold text-[#FF2E4C]'
+                        ? 'text-ink-secondary'
+                        : 'font-semibold text-danger'
                     }
                   >
                     Limit {hoveredCap.currentCount}/{hoveredCap.maxCount}
@@ -457,7 +506,7 @@ export function BuildDock({
 
                 {/* Selectable Variants / Modes preview */}
                 {hoveredGuide.variants && hoveredGuide.variants.length > 0 && (
-                  <div className="text-[10.5px] leading-snug text-[#00E5FF]">
+                  <div className="text-[10.5px] leading-snug text-cyan">
                     Options:{' '}
                     {hoveredGuide.variants.map((v) => v.label).join(' / ')}{' '}
                     (click building after placing)
@@ -465,10 +514,10 @@ export function BuildDock({
                 )}
 
                 {/* Subtle Quick Guide Trigger */}
-                <div className="flex items-center justify-between gap-2 border-t border-[#282D3A] pt-2">
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                   <span
                     className={`font-mono-tech text-[9px] uppercase tracking-[0.08em] ${
-                      hoveredCap.allowed ? 'text-[#5C6475]' : 'text-[#FF2E4C]'
+                      hoveredCap.allowed ? 'text-ink-muted' : 'text-danger'
                     }`}
                   >
                     {hoveredCap.allowed
@@ -478,7 +527,7 @@ export function BuildDock({
                   <button
                     type="button"
                     onClick={() => handleOpenQuickRefFromHover(hovered)}
-                    className="flex items-center gap-1 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2 py-0.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors duration-100 hover:border-[#D8FF00] hover:bg-[#D8FF00] hover:text-[#090A0D] cursor-pointer"
+                    className="flex items-center gap-1 rounded-[2px] border border-line bg-card px-2 py-0.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] text-ink transition-colors duration-100 hover:border-line-strong/30 hover:bg-volt hover:text-volt-on cursor-pointer"
                   >
                     <BookOpen className="h-2.5 w-2.5" />
                     Guide
@@ -492,6 +541,7 @@ export function BuildDock({
       {/* Pinned Full Quick Reference Popover (Guide button, Right-Click tile, or Hover Card Guide button) */}
       {pinnedKind &&
         pinnedEntry &&
+        pinnedAccent &&
         pinnedMeta &&
         pinnedGuide &&
         pinnedCap &&
@@ -499,46 +549,60 @@ export function BuildDock({
           <div
             role="dialog"
             aria-label={`${pinnedMeta.serviceName} Guide`}
-            className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto translate-x-0 flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.82)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:max-h-[min(62dvh,calc(100dvh-10rem),520px)] sm:w-[400px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 2xl:w-[436px]"
+            className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto translate-x-0 flex-col overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:max-h-[min(62dvh,calc(100dvh-10rem),520px)] sm:w-[400px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 2xl:w-[436px]"
           >
             {/* Top 2px solid color bar */}
             <div
-              className="h-[2px] w-full shrink-0"
-              style={{
-                backgroundColor: pinnedCap.allowed
-                  ? pinnedEntry.accentColor
-                  : '#FF2E4C',
-              }}
+              className={`h-[2px] w-full shrink-0 ${
+                pinnedCap.allowed
+                  ? (pinnedAccent.barClass ?? '')
+                  : 'bg-danger'
+              }`}
+              style={
+                pinnedCap.allowed && pinnedAccent.styleColor
+                  ? { backgroundColor: pinnedAccent.styleColor }
+                  : undefined
+              }
             />
 
             {/* Popover Header */}
-            <div className="flex shrink-0 items-start justify-between gap-2 border-b border-[#282D3A] bg-[#181B22] px-3 py-2.5">
+            <div className="flex shrink-0 items-start justify-between gap-2 border-b border-line bg-card px-3 py-2.5">
               <div className="flex min-w-0 items-start gap-2.5">
                 <span
-                  className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#111318]"
-                  style={{
-                    color: pinnedCap.allowed
-                      ? pinnedEntry.accentColor
-                      : '#FF2E4C',
-                  }}
+                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border border-line bg-panel ${
+                    pinnedCap.allowed
+                      ? (pinnedAccent.textClass ?? '')
+                      : 'text-danger'
+                  }`}
+                  style={
+                    pinnedCap.allowed && pinnedAccent.styleColor
+                      ? { color: pinnedAccent.styleColor }
+                      : undefined
+                  }
                 >
                   <PinnedIcon className="h-3.5 w-3.5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-display text-[14px] font-semibold leading-tight text-[#F4F6F9]">
+                    <span className="truncate font-display text-[14px] font-semibold leading-tight text-ink">
                       {pinnedMeta.serviceName}
                     </span>
-                    <span className="rounded-[2px] border border-[#282D3A] bg-[#111318] px-1.5 py-[1px] font-mono-tech text-[8.5px] font-semibold uppercase tracking-[0.1em] text-[#00E5FF]">
+                    <span className="rounded-[2px] border border-line bg-panel px-1.5 py-[1px] font-mono-tech text-[8.5px] font-semibold uppercase tracking-[0.1em] text-cyan">
                       Guide
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#9BA3B4]">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-secondary">
                     <span className="truncate">{pinnedEntry.name}</span>
-                    <span className="text-[#454D61]">·</span>
+                    <span className="text-ink-muted">·</span>
                     <span
-                      className="shrink-0 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em]"
-                      style={{ color: providerProfile.badgeColor }}
+                      className={`shrink-0 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] ${
+                        providerBadgeAccent.textClass ?? ''
+                      }`}
+                      style={
+                        providerBadgeAccent.styleColor
+                          ? { color: providerBadgeAccent.styleColor }
+                          : undefined
+                      }
                     >
                       {providerProfile.shortName}
                     </span>
@@ -550,7 +614,7 @@ export function BuildDock({
                 type="button"
                 onClick={() => setPinnedKind(null)}
                 aria-label="Close guide"
-                className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#111318] text-[#9BA3B4] transition-colors hover:border-[#3D4457] hover:text-[#F4F6F9] cursor-pointer"
+                className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-line bg-panel text-ink-secondary transition-colors hover:border-line-strong hover:text-ink cursor-pointer"
               >
                 <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
               </button>
@@ -560,41 +624,41 @@ export function BuildDock({
             <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
               {/* Headline & Plain-English What is it? */}
               <div>
-                <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.1em] text-[#D8FF00]">
+                <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.1em] text-volt-ink">
                   {pinnedGuide.headline}
                 </div>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-[#F4F6F9]">
+                <p className="mt-1 text-[11.5px] leading-relaxed text-ink">
                   {pinnedGuide.whatIsIt}
                 </p>
               </div>
 
               {/* When to Use */}
-              <div className="rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2.5 py-2">
-                <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#22E584]">
+              <div className="rounded-[2px] border border-line bg-card px-2.5 py-2">
+                <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-ok">
                   When to Use
                 </div>
-                <p className="mt-0.5 text-[11px] leading-snug text-[#9BA3B4]">
+                <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
                   {pinnedGuide.whenToUse}
                 </p>
               </div>
 
               {/* Fleet Plan & Hard Cap Guardrail */}
-              <div className="space-y-2 rounded-[2px] border border-[#282D3A] bg-[#181B22] p-2.5">
-                <div className="grid grid-cols-3 divide-x divide-[#282D3A] rounded-[2px] border border-[#282D3A] bg-[#111318] font-mono-tech tabular-nums">
+              <div className="space-y-2 rounded-[2px] border border-line bg-card p-2.5">
+                <div className="grid grid-cols-3 divide-x divide-line rounded-[2px] border border-line bg-panel font-mono-tech tabular-nums">
                   <div className="px-2 py-1.5">
-                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
+                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-muted">
                       Placed
                     </div>
                     <div
                       className={`mt-0.5 text-xs font-bold ${
-                        !pinnedCap.allowed ? 'text-[#FF2E4C]' : 'text-[#F4F6F9]'
+                        !pinnedCap.allowed ? 'text-danger' : 'text-ink'
                       }`}
                     >
                       {pinnedCap.currentCount}
                     </div>
                   </div>
                   <div className="px-2 py-1.5">
-                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
+                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-muted">
                       Suggested
                     </div>
                     <div
@@ -602,9 +666,9 @@ export function BuildDock({
                         (pinnedRec?.expectedCount ?? 0) > 0
                           ? pinnedCap.currentCount ===
                             (pinnedRec?.expectedCount ?? 0)
-                            ? 'text-[#22E584]'
-                            : 'text-[#FFD000]'
-                          : 'text-[#9BA3B4]'
+                            ? 'text-ok'
+                            : 'text-warn'
+                          : 'text-ink-secondary'
                       }`}
                     >
                       {(pinnedRec?.expectedCount ?? 0) > 0
@@ -613,17 +677,17 @@ export function BuildDock({
                     </div>
                   </div>
                   <div className="px-2 py-1.5">
-                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
+                    <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-muted">
                       Max Limit
                     </div>
-                    <div className="mt-0.5 text-xs font-bold text-[#F4F6F9]">
+                    <div className="mt-0.5 text-xs font-bold text-ink">
                       max {pinnedCap.maxCount}
                     </div>
                   </div>
                 </div>
 
-                <div className="text-[11px] leading-snug text-[#9BA3B4]">
-                  <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#FFD000]">
+                <div className="text-[11px] leading-snug text-ink-secondary">
+                  <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] text-warn">
                     Recommended ({pinnedGuide.sweetSpot}):{' '}
                   </span>
                   {pinnedGuide.scalingRule}
@@ -633,15 +697,15 @@ export function BuildDock({
                 <div
                   className={`rounded-[2px] border px-2.5 py-2 ${
                     !pinnedCap.allowed
-                      ? 'border-[#FF2E4C] bg-[#111318]'
-                      : 'border-[#282D3A] border-l-2 border-l-[#FF6B1A] bg-[#111318]'
+                      ? 'border-danger bg-danger-surface'
+                      : 'border-line border-l-2 border-l-orange bg-panel'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9]">
+                  <div className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.08em] text-ink">
                     {!pinnedCap.allowed ? (
-                      <Lock className="h-3 w-3 shrink-0 text-[#FF2E4C]" />
+                      <Lock className="h-3 w-3 shrink-0 text-danger" />
                     ) : (
-                      <AlertTriangle className="h-3 w-3 shrink-0 text-[#FF6B1A]" />
+                      <AlertTriangle className="h-3 w-3 shrink-0 text-orange" />
                     )}
                     <span>
                       {!pinnedCap.allowed
@@ -649,10 +713,10 @@ export function BuildDock({
                         : `Why limited to ${pinnedCap.maxCount}?`}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-snug text-[#9BA3B4]">
+                  <p className="mt-1 text-[11px] leading-snug text-ink-secondary">
                     {pinnedGuide.capReason}
                   </p>
-                  <p className="mt-1 text-[10.5px] leading-snug text-[#FFD000]">
+                  <p className="mt-1 text-[10.5px] leading-snug text-warn">
                     <span className="font-mono-tech text-[9px] font-bold uppercase tracking-[0.08em]">
                       Try instead:{' '}
                     </span>
@@ -665,11 +729,11 @@ export function BuildDock({
               {pinnedGuide.variants && pinnedGuide.variants.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#00E5FF]">
+                    <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em] text-cyan">
                       <Sliders className="h-3 w-3" />
                       {pinnedGuide.variantGroupLabel ?? 'Options'}
                     </span>
-                    <span className="font-mono-tech text-[9px] text-[#6E778B]">
+                    <span className="font-mono-tech text-[9px] text-ink-muted">
                       Click building after placing
                     </span>
                   </div>
@@ -681,57 +745,57 @@ export function BuildDock({
                       return (
                         <div
                           key={variant.value}
-                          className="rounded-[2px] border border-[#282D3A] bg-[#181B22] p-2.5"
+                          className="rounded-[2px] border border-line bg-card p-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate font-display text-[13px] font-semibold text-[#F4F6F9]">
+                              <span className="truncate font-display text-[13px] font-semibold text-ink">
                                 {variant.label}
                               </span>
                               {isDefault && (
-                                <span className="shrink-0 rounded-[2px] border border-[#282D3A] bg-[#111318] px-1 py-[1px] font-mono-tech text-[8px] font-bold uppercase tracking-[0.08em] text-[#9BA3B4]">
+                                <span className="shrink-0 rounded-[2px] border border-line bg-panel px-1 py-[1px] font-mono-tech text-[8px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
                                   Default
                                 </span>
                               )}
                             </div>
-                            <span className="shrink-0 rounded-[2px] border border-[#282D3A] bg-[#111318] px-1.5 py-[1px] font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#00E5FF]">
+                            <span className="shrink-0 rounded-[2px] border border-line bg-panel px-1.5 py-[1px] font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-cyan">
                               {variant.shortTag}
                             </span>
                           </div>
 
-                          <p className="mt-1 text-[11px] leading-snug text-[#9BA3B4]">
+                          <p className="mt-1 text-[11px] leading-snug text-ink-secondary">
                             {variant.summary}
                           </p>
 
                           <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10.5px] leading-snug">
-                            <div className="rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5">
-                              <div className="font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#22E584]">
+                            <div className="rounded-[2px] border border-line bg-panel p-1.5">
+                              <div className="font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-ok">
                                 Pros
                               </div>
-                              <ul className="mt-1 space-y-0.5 text-[#D5DAE5]">
+                              <ul className="mt-1 space-y-0.5 text-ink-body">
                                 {variant.pros.map((pro) => (
                                   <li
                                     key={pro}
                                     className="flex items-start gap-1"
                                   >
-                                    <Check className="mt-0.5 h-2.5 w-2.5 shrink-0 text-[#22E584]" />
+                                    <Check className="mt-0.5 h-2.5 w-2.5 shrink-0 text-ok" />
                                     <span>{pro}</span>
                                   </li>
                                 ))}
                               </ul>
                             </div>
 
-                            <div className="rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5">
-                              <div className="font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-[#FF6B1A]">
+                            <div className="rounded-[2px] border border-line bg-panel p-1.5">
+                              <div className="font-mono-tech text-[8.5px] font-bold uppercase tracking-[0.08em] text-orange">
                                 Trade-offs
                               </div>
-                              <ul className="mt-1 space-y-0.5 text-[#D5DAE5]">
+                              <ul className="mt-1 space-y-0.5 text-ink-body">
                                 {variant.cons.map((con) => (
                                   <li
                                     key={con}
                                     className="flex items-start gap-1"
                                   >
-                                    <span className="mt-[1px] shrink-0 font-mono-tech text-[10px] font-bold leading-none text-[#FF6B1A]">
+                                    <span className="mt-[1px] shrink-0 font-mono-tech text-[10px] font-bold leading-none text-orange">
                                       −
                                     </span>
                                     <span>{con}</span>
@@ -741,14 +805,14 @@ export function BuildDock({
                             </div>
                           </div>
 
-                          <div className="mt-2 flex flex-col gap-0.5 border-t border-[#282D3A] pt-1.5 text-[10.5px]">
-                            <div className="text-[#9BA3B4]">
-                              <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.08em] text-[#FFD000]">
+                          <div className="mt-2 flex flex-col gap-0.5 border-t border-line pt-1.5 text-[10.5px]">
+                            <div className="text-ink-secondary">
+                              <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.08em] text-warn">
                                 Best for:{' '}
                               </span>
                               {variant.bestFor}
                             </div>
-                            <div className="font-mono-tech text-[9.5px] text-[#00E5FF]">
+                            <div className="font-mono-tech text-[9.5px] text-cyan">
                               Effect: {variant.simEffect}
                             </div>
                           </div>
@@ -760,33 +824,33 @@ export function BuildDock({
               )}
 
               {/* Compact Hardware Spec Strip */}
-              <div className="grid grid-cols-3 divide-x divide-[#282D3A] rounded-[2px] border border-[#282D3A] bg-[#181B22]">
+              <div className="grid grid-cols-3 divide-x divide-line rounded-[2px] border border-line bg-card">
                 <div className="px-2.5 py-1.5">
-                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#6E778B]">
-                    <Gauge className="h-2.5 w-2.5 text-[#00E5FF]" />
+                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-ink-muted">
+                    <Gauge className="h-2.5 w-2.5 text-cyan" />
                     Max Traffic
                   </div>
-                  <div className="mt-0.5 font-mono-tech text-xs font-semibold text-[#F4F6F9] tabular-nums">
+                  <div className="mt-0.5 font-mono-tech text-xs font-semibold text-ink tabular-nums">
                     {pinnedEntry.baseCapacityQps}{' '}
-                    <span className="text-[10px] font-normal text-[#6E778B]">
+                    <span className="text-[10px] font-normal text-ink-muted">
                       req/s
                     </span>
                   </div>
                 </div>
 
                 <div className="px-2.5 py-1.5">
-                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#6E778B]">
-                    <Timer className="h-2.5 w-2.5 text-[#22E584]" />
+                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-ink-muted">
+                    <Timer className="h-2.5 w-2.5 text-ok" />
                     Delay
                   </div>
-                  <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-xs font-semibold text-[#F4F6F9] tabular-nums">
+                  <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-xs font-semibold text-ink tabular-nums">
                     <span>{pinnedMeta.effectiveLatency}ms</span>
                     {pinnedLatencyDelta !== 0 && (
                       <span
                         className={`text-[9px] ${
                           pinnedLatencyDelta < 0
-                            ? 'text-[#22E584]'
-                            : 'text-[#FF6B1A]'
+                            ? 'text-ok'
+                            : 'text-orange'
                         }`}
                       >
                         {pinnedLatencyDelta > 0
@@ -798,13 +862,13 @@ export function BuildDock({
                 </div>
 
                 <div className="px-2.5 py-1.5">
-                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#6E778B]">
-                    <DollarSign className="h-2.5 w-2.5 text-[#FFD000]" />
+                  <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-ink-muted">
+                    <DollarSign className="h-2.5 w-2.5 text-warn" />
                     Cost
                   </div>
-                  <div className="mt-0.5 font-mono-tech text-xs font-semibold text-[#FFD000] tabular-nums">
+                  <div className="mt-0.5 font-mono-tech text-xs font-semibold text-warn tabular-nums">
                     {formatHourlyCost(pinnedMeta.effectiveCost)}
-                    <span className="text-[10px] font-normal text-[#6E778B]">
+                    <span className="text-[10px] font-normal text-ink-muted">
                       /hr
                     </span>
                   </div>
@@ -813,25 +877,25 @@ export function BuildDock({
 
               {/* DDIA Concept & Staff Note */}
               <div className="space-y-1.5">
-                <div className="flex items-start gap-2 rounded-[2px] border border-[#282D3A] border-l-2 border-l-[#00E5FF] bg-[#181B22] px-2.5 py-1.5">
-                  <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
+                <div className="flex items-start gap-2 rounded-[2px] border border-line border-l-2 border-l-cyan bg-card px-2.5 py-1.5">
+                  <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan" />
                   <div className="min-w-0">
-                    <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#6E778B]">
+                    <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                       Core Concept
                     </span>
-                    <p className="text-[11px] font-medium leading-snug text-[#F4F6F9]">
+                    <p className="text-[11px] font-medium leading-snug text-ink">
                       {pinnedEntry.ddiaConcept}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-2 rounded-[2px] border border-[#282D3A] border-l-2 border-l-[#FFD000] bg-[#181B22] px-2.5 py-1.5">
-                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
+                <div className="flex items-start gap-2 rounded-[2px] border border-line border-l-2 border-l-warn bg-card px-2.5 py-1.5">
+                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" />
                   <div className="min-w-0">
-                    <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FFD000]">
+                    <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-warn">
                       Pro Tip · {providerProfile.name}
                     </span>
-                    <p className="mt-0.5 text-[11px] leading-snug text-[#9BA3B4]">
+                    <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
                       {pinnedMeta.staffNote}
                     </p>
                   </div>
@@ -840,8 +904,8 @@ export function BuildDock({
             </div>
 
             {/* Footer Action Strip */}
-            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#282D3A] bg-[#181B22] px-3 py-2">
-              <span className="font-mono-tech text-[9.5px] text-[#6E778B]">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-card px-3 py-2">
+              <span className="font-mono-tech text-[9.5px] text-ink-muted">
                 {pinnedCap.allowed
                   ? pinnedGuide.variants && pinnedGuide.variants.length > 0
                     ? 'Place on map, then click to switch options.'
@@ -856,7 +920,7 @@ export function BuildDock({
                     onSetTool({ mode: 'place', kind: pinnedKind });
                     setPinnedKind(null);
                   }}
-                  className="shrink-0 rounded-[2px] border border-[#D8FF00] bg-[#D8FF00] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
+                  className="shrink-0 rounded-[2px] border border-line-strong/30 bg-volt px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-volt-on transition-colors hover:bg-volt-hover cursor-pointer"
                 >
                   Place {pinnedEntry.name}
                 </button>
@@ -867,7 +931,7 @@ export function BuildDock({
                     setPinnedKind(null);
                     onCapBlocked?.(pinnedKind);
                   }}
-                  className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#FF2E4C] bg-[#FF2E4C] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:bg-[#E02440] cursor-pointer"
+                  className="flex shrink-0 items-center gap-1 rounded-[2px] border border-danger bg-danger px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-white transition-colors hover:bg-danger/90 cursor-pointer"
                 >
                   <Lock className="h-3 w-3" />
                   Limit Reached ({pinnedCap.currentCount}/{pinnedCap.maxCount})
@@ -880,7 +944,7 @@ export function BuildDock({
       {/* 2-Row Compact Mobile (< sm) -> Single-Row Tablet/Desktop (sm+) Marathon Build Dock */}
       <nav
         aria-label="Building Dock"
-        className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5 sm:px-2 sm:py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+        className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-[2px] border border-line bg-panel p-1.5 sm:px-2 sm:py-1.5 shadow-[var(--t-shadow-panel)]"
       >
         {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
         <div
@@ -897,7 +961,7 @@ export function BuildDock({
             >
               {groupIndex > 0 && (
                 <div
-                  className="h-5 w-px shrink-0 bg-[#282D3A]"
+                  className="h-5 w-px shrink-0 bg-line"
                   aria-hidden="true"
                 />
               )}
@@ -905,6 +969,7 @@ export function BuildDock({
               <div className="flex shrink-0 items-center gap-1">
                 {group.kinds.map((kind) => {
                   const entry = NODE_CATALOG[kind];
+                  const accent = getAccentDisplay(entry.accentColor);
                   const meta = getNodeDisplayMeta(kind, cloudProvider);
                   const cap = checkPlacementCap(kind, safeNodes);
                   const rec = fleetPlanByKind.get(kind);
@@ -928,14 +993,14 @@ export function BuildDock({
                   const Icon = NODE_ICONS[kind];
 
                   const tileClass = isPlacing
-                    ? 'border-[#D8FF00] bg-[#D8FF00] text-[#090A0D]'
+                    ? 'border-line-strong/30 bg-volt text-volt-on'
                     : isCapped
-                      ? 'border-[#5A232D] bg-[#181B22] text-[#9BA3B4] hover:border-[#FF2E4C]'
+                      ? 'border-danger/45 bg-card text-ink-secondary hover:border-danger'
                       : isPinned
-                        ? 'border-[#00E5FF] bg-[#181B22] text-[#F4F6F9]'
+                        ? 'border-cyan bg-card text-ink'
                         : isGuided
-                          ? 'border-[#22E584] bg-[#181B22] text-[#F4F6F9] hover:bg-[#1E222B]'
-                          : 'border-[#282D3A] bg-[#181B22] text-[#F4F6F9] hover:border-[#3D4457] hover:bg-[#1E222B]';
+                          ? 'border-ok bg-card text-ink hover:bg-hover'
+                          : 'border-line bg-card text-ink hover:border-line-strong hover:bg-hover';
 
                   return (
                     <button
@@ -962,37 +1027,45 @@ export function BuildDock({
                         }
                       }}
                       onBlur={scheduleHoverClose}
-                      className={`group relative flex h-10 2xl:h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-[2px] border px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00] ${tileClass}`}
+                      className={`group relative flex h-10 2xl:h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-[2px] border px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-volt-ink ${tileClass}`}
                     >
                       {/* Flush 2px top color bar */}
                       <span
-                        className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-                        style={{
-                          backgroundColor: isCapped
-                            ? '#FF2E4C'
-                            : entry.accentColor,
-                        }}
+                        className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
+                          isCapped ? 'bg-danger' : (accent.barClass ?? '')
+                        }`}
+                        style={
+                          !isCapped && accent.styleColor
+                            ? { backgroundColor: accent.styleColor }
+                            : undefined
+                        }
                         aria-hidden="true"
                       />
 
                       {isCapped ? (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-danger" />
                       ) : isPlacing ? (
-                        <Icon className="h-3.5 w-3.5 shrink-0 text-[#090A0D]" />
+                        <Icon className="h-3.5 w-3.5 shrink-0 text-volt-on" />
                       ) : (
                         <Icon
-                          className="h-3.5 w-3.5 shrink-0"
-                          style={{ color: entry.accentColor }}
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            accent.textClass ?? ''
+                          }`}
+                          style={
+                            accent.styleColor
+                              ? { color: accent.styleColor }
+                              : undefined
+                          }
                         />
                       )}
 
                       <span
                         className={`font-mono-tech text-[11px] uppercase leading-none tracking-[0.04em] ${
                           isPlacing
-                            ? 'font-bold text-[#090A0D]'
+                            ? 'font-bold text-volt-on'
                             : isCapped
-                              ? 'font-semibold text-[#9BA3B4]'
-                              : 'font-semibold text-[#F4F6F9]'
+                              ? 'font-semibold text-ink-secondary'
+                              : 'font-semibold text-ink'
                         }`}
                       >
                         {meta.shortLabel}
@@ -1000,7 +1073,7 @@ export function BuildDock({
 
                       {isGuided && (
                         <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-[#22E584]"
+                          className="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-ok"
                           aria-hidden="true"
                         />
                       )}
@@ -1032,8 +1105,8 @@ export function BuildDock({
               aria-pressed={tool.mode === 'select'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'select'
-                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
-                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                  ? 'border-line-strong/30 bg-volt font-bold text-volt-on'
+                  : 'border-line bg-card font-medium text-ink-secondary hover:border-line-strong hover:bg-hover hover:text-ink'
               }`}
             >
               <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
@@ -1043,8 +1116,8 @@ export function BuildDock({
               <span
                 className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
                   tool.mode === 'select'
-                    ? 'text-[#090A0D]/60'
-                    : 'text-[#5C6475]'
+                    ? 'text-volt-on/60'
+                    : 'text-ink-muted'
                 }`}
               >
                 V
@@ -1059,15 +1132,15 @@ export function BuildDock({
               aria-pressed={tool.mode === 'connect'}
               className={`relative flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'connect'
-                  ? 'border-[#D8FF00] bg-[#D8FF00] font-bold text-[#090A0D]'
+                  ? 'border-line-strong/30 bg-volt font-bold text-volt-on'
                   : highlightWire
-                    ? 'border-[#22E584] bg-[#181B22] font-medium text-[#F4F6F9] hover:bg-[#1E222B]'
-                    : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#3D4457] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                    ? 'border-ok bg-card font-medium text-ink hover:bg-hover'
+                    : 'border-line bg-card font-medium text-ink-secondary hover:border-line-strong hover:bg-hover hover:text-ink'
               }`}
             >
               {highlightWire && tool.mode !== 'connect' && (
                 <span
-                  className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 rounded-[1px] border border-[#111318] bg-[#22E584]"
+                  className="pointer-events-none absolute -top-1 -right-1 h-2 w-2 rounded-[1px] border border-panel bg-ok"
                   aria-hidden="true"
                 />
               )}
@@ -1078,10 +1151,10 @@ export function BuildDock({
               <span
                 className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
                   tool.mode === 'connect'
-                    ? 'text-[#090A0D]/60'
+                    ? 'text-volt-on/60'
                     : highlightWire
-                      ? 'text-[#22E584]'
-                      : 'text-[#5C6475]'
+                      ? 'text-ok'
+                      : 'text-ink-muted'
                 }`}
               >
                 W
@@ -1096,8 +1169,8 @@ export function BuildDock({
               aria-pressed={tool.mode === 'delete'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'delete'
-                  ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9]'
-                  : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF2E4C] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                  ? 'border-danger bg-danger font-bold text-white'
+                  : 'border-line bg-card font-medium text-ink-secondary hover:border-danger hover:bg-hover hover:text-ink'
               }`}
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" />
@@ -1107,8 +1180,8 @@ export function BuildDock({
               <span
                 className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
                   tool.mode === 'delete'
-                    ? 'text-[#F4F6F9]/75'
-                    : 'text-[#5C6475]'
+                    ? 'text-white/75'
+                    : 'text-ink-muted'
                 }`}
               >
                 X
@@ -1124,8 +1197,8 @@ export function BuildDock({
                 aria-expanded={pinnedKind === tool.kind}
                 className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                   pinnedKind === tool.kind
-                    ? 'border-[#00E5FF] bg-[#00E5FF] font-bold text-[#090A0D]'
-                    : 'border-[#00E5FF]/55 bg-[#181B22] font-medium text-[#00E5FF] hover:border-[#00E5FF] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                    ? 'border-cyan bg-cyan font-bold text-panel'
+                    : 'border-cyan/55 bg-card font-medium text-cyan hover:border-cyan hover:bg-hover hover:text-ink'
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" />
@@ -1138,7 +1211,7 @@ export function BuildDock({
 
           {/* Left Hairline Divider (sm+ only) */}
           <div
-            className="hidden sm:block sm:order-2 h-5 w-px shrink-0 bg-[#282D3A]"
+            className="hidden sm:block sm:order-2 h-5 w-px shrink-0 bg-line"
             aria-hidden="true"
           />
 
@@ -1146,7 +1219,7 @@ export function BuildDock({
           {(showChaos || activeChaosCount > 0) && (
             <>
               <div
-                className="hidden sm:block sm:order-4 h-5 w-px shrink-0 bg-[#282D3A]"
+                className="hidden sm:block sm:order-4 h-5 w-px shrink-0 bg-line"
                 aria-hidden="true"
               />
 
@@ -1167,22 +1240,22 @@ export function BuildDock({
                 title="Open Stress Tests & Traffic Controls"
                 className={`flex h-10 2xl:h-11 flex-auto sm:order-5 sm:flex-none sm:min-w-[40px] shrink-0 items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                   activeChaosCount > 0
-                    ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
+                    ? 'border-danger bg-danger font-bold text-white hover:bg-danger/90'
                     : chaosOpen
-                      ? 'border-[#FF6B1A] bg-[#181B22] font-medium text-[#F4F6F9]'
-                      : 'border-[#282D3A] bg-[#181B22] font-medium text-[#9BA3B4] hover:border-[#FF6B1A] hover:bg-[#1E222B] hover:text-[#F4F6F9]'
+                      ? 'border-orange bg-card font-medium text-ink'
+                      : 'border-line bg-card font-medium text-ink-secondary hover:border-orange hover:bg-hover hover:text-ink'
                 }`}
               >
                 <Flame
                   className={`h-3.5 w-3.5 shrink-0 ${
-                    activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
+                    activeChaosCount > 0 ? 'text-white' : 'text-orange'
                   }`}
                 />
                 <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none whitespace-nowrap">
                   Stress Test
                 </span>
                 {activeChaosCount > 0 && (
-                  <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">
+                  <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-white">
                     {activeChaosCount}
                   </span>
                 )}
