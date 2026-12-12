@@ -24,10 +24,10 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         ],
       },
       {
-        lead: 'DNS is optional in Lesson 1',
+        lead: 'DNS returns an IP to your device (optional in Lesson 1)',
         details: [
-          'In real life, **DNS Lookup** turns a name like example.com into a server’s **IP address** so your phone knows where to connect.',
-          'You can place **DNS** before the App Server if you want, or wire **Public Internet → App Server** directly — both pass this lesson.',
+          'In real life, **DNS Lookup** turns a name like example.com into a server’s **IP address** and hands it back to your browser or phone—your **Client** (not DNS) then connects directly to the server.',
+          'You can place **DNS** before the App Server if you want (you will see a **CLIENT** handoff marker right after DNS), or wire **Public Internet → App Server** directly — both pass this lesson.',
         ],
       },
       {
@@ -639,6 +639,13 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       'A video can take minutes to process. Viewers should not have to wait for that work to finish before opening the next page.',
     guidePoints: [
       {
+        lead: 'Where does the frontend run? (Browser + Edge CDN)',
+        details: [
+          'Your website UI (HTML/JS/CSS) downloads from **Edge CDN** and runs directly on the user’s phone or browser — **DNS** only returns the IP address so the **Client** knows where to connect.',
+          'When a user hits Upload, their frontend makes a tiny API call to an **App Server** for auth and an upload ticket (**Control Plane**), then streams the heavy video bytes down the separate upload lane (**Data Plane**).',
+        ],
+      },
+      {
         lead: 'Why giant uploads break request-response servers',
         details: [
           'Think of dragging giant luggage through an express checkout lane',
@@ -1113,8 +1120,8 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       {
         lead: 'Separate the Media Plane from the Metadata Plane',
         details: [
-          'A 2-hour 4K upload is gigabytes (storage & CDN egress); its title, comments, and views are kilobytes (API & DB)',
-          'Never route raw video bytes through regular **App Servers** — keep media and metadata on independent lanes',
+          'The web/mobile frontend loads from **Edge CDN** and runs on the user’s **Client** device; **DNS** only hands back IP addresses so the Client connects to CDN vs. API directly.',
+          'A 2-hour 4K upload is gigabytes (storage & CDN egress), while its title, upload ticket, and comments are kilobytes (API & DB) — keep heavy media bytes off regular **App Servers**.',
         ],
       },
       {

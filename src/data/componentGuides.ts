@@ -84,13 +84,13 @@ function formatNodeNoun(kind: NodeKind, count: number): string {
 export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
   internet: {
     kind: 'internet',
-    headline: 'Simulated User Traffic Source',
+    headline: 'User Clients & Public Internet Traffic',
     whatIsIt:
-      'Generates the lesson’s incoming traffic mix—reads, writes, static files, uploads, chat, payments, or bot attacks.',
+      'Represents user browsers and mobile apps sending this lesson’s traffic mix—reads, writes, frontend/static files, uploads, chat, payments, or bot attacks.',
     whenToUse:
       'Placed automatically at the start of each lesson. Wire it into your front-door layer (DNS Lookup, Edge CDN, API Gateway, Load Balancer, or App Server).',
     scalingRule:
-      'Set by the lesson (limit: 2). Split traffic early using a CDN for static files, a Gateway for attacks, and a Load Balancer for servers.',
+      'Set by the lesson (limit: 2). Split traffic early using a CDN for frontend/static files, a Gateway for attacks, and a Load Balancer for servers.',
     maxCount: 2,
     sweetSpot: '1 entry point',
     capTitle: 'Simulation limit: 2 Public Internet sources',
@@ -122,7 +122,7 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     kind: 'dns',
     headline: 'Domain Name Lookup (DNS)',
     whatIsIt:
-      'DNS finds the IP address for a name like example.com. The diagram shows DNS in the request path, but real devices look up the address before connecting.',
+      'DNS turns a domain name like example.com into an IP address and returns it to the user’s Client (browser or phone). The Client—not DNS—then opens the direct connection to your CDN, API Gateway, or Load Balancer (shown by the CLIENT handoff chip after DNS).',
     whenToUse:
       'Optional in Lesson 1. Place at the front of public architectures to model name resolution and health-checked failover into your CDN, Gateway, or Load Balancer.',
     scalingRule:
@@ -138,11 +138,11 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
 
   cdn: {
     kind: 'cdn',
-    headline: 'Edge Caching for Static Files (CDN)',
+    headline: 'Edge Caching for Frontend & Static Files (CDN)',
     whatIsIt:
-      'Caches static assets—images, scripts, and video segments—closer to users. In this simulation, healthy CDNs offload 86–92% of static traffic by tier; real hit rates vary with cache keys, TTLs, and content popularity.',
+      'Serves your frontend app bundle (HTML, JS, CSS) plus images and video segments from edge servers near users. In this simulation, healthy CDNs offload 86–92% of static traffic by tier; real hit rates vary with cache keys, TTLs, and content popularity.',
     whenToUse:
-      'When serving images, web bundles, or video chunks. Offloads bandwidth and lowers latency before requests reach your origin.',
+      'When serving your web frontend, images, or video chunks. Offloads bandwidth and lowers latency before requests reach your origin.',
     scalingRule:
       'Usually 1–2 components in this simulation (2 models multi-CDN redundancy). Wire Object Storage behind it to serve cache misses.',
     maxCount: 2,
@@ -359,7 +359,7 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     kind: 'chunker',
     headline: 'Resumable Large-Upload Splitter',
     whatIsIt:
-      'Breaks large uploads (such as 4K video) into smaller resumable chunks so flaky networks resume cleanly and slow uploads do not tie up App Servers.',
+      'Breaks large uploads (such as 4K video) into smaller resumable chunks. In real apps, the user’s frontend asks an App Server for a short-lived upload ticket (presigned URL) first, then streams heavy file bytes straight through the upload path so App Servers stay fast.',
     whenToUse:
       'For large media or file uploads. Route heavy upload traffic here (in reality often via direct-to-storage presigned multipart uploads), then into Object Storage and a Message Queue.',
     scalingRule:

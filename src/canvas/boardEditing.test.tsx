@@ -12,6 +12,7 @@ import {
   recalculateLiveMetrics,
 } from '../engine/simulation';
 import { BoardMenu } from './BoardMenu';
+import { IsoCityCanvas } from './IsoCityCanvas';
 import { gridToScreen } from './isoMath';
 import {
   canMoveBuilding,
@@ -352,5 +353,30 @@ describe('Board editing', () => {
     );
     expect(dockHtml).toContain('cursor-grab');
     expect(dockHtml).toContain('Drag onto the grid or click to place');
+  });
+
+  it('renders the frontend Grid Size selector button showing current columns x rows', () => {
+    const canvasHtml = renderToStaticMarkup(
+      <IsoCityCanvas
+        state={state}
+        mission={mission}
+        tool={{ mode: 'select' }}
+        selectedNodeId={null}
+        showGhostBlueprint={false}
+        minGridSize={{ cols: 14, rows: 8 }}
+        onChangeGridSize={vi.fn()}
+        onSelectNode={vi.fn()}
+        onMoveNode={vi.fn()}
+        onStartConnect={vi.fn()}
+        onUpgradeNode={vi.fn()}
+        onPlaceNode={vi.fn()}
+        onConnectNodes={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onDeleteEdge={vi.fn()}
+        onCancelTool={vi.fn()}
+      />
+    );
+    expect(canvasHtml).toContain('Change grid size');
+    expect(canvasHtml).toContain('50×20');
   });
 });

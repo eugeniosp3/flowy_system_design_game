@@ -77,11 +77,11 @@ describe('computeAutoFitCamera across Fold 8 / 8 Ultra, iPad Mini, and iPad Ultr
   }
 });
 
-describe('100x40 expansive grid and computeSmartFitCamera', () => {
-  it('sets every mission grid to 100 columns wide by 40 rows tall', () => {
+describe('50x20 default grid and computeSmartFitCamera', () => {
+  it('sets every mission default grid to 50 columns wide by 20 rows tall', () => {
     for (const mission of ALL_MISSIONS) {
-      expect(mission.gridCols).toBe(100);
-      expect(mission.gridRows).toBe(40);
+      expect(mission.gridCols).toBe(50);
+      expect(mission.gridRows).toBe(20);
     }
   });
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Pause, Plus, Minus, Unplug, Trash2, Layers, X } from 'lucide-react';
+import { Grid3X3, Maximize2, Pause, Plus, Minus, Unplug, Trash2, Layers, X } from 'lucide-react';
 import type {
   BlueprintNodeSpec,
   CityEdge,
@@ -17,6 +17,18 @@ import { NODE_CATALOG } from '../data/nodeCatalog';
 import { canMoveBuilding, resolveCanvasDropTile } from './movement';
 import { BoardMenu, type BoardTarget } from './BoardMenu';
 import { routeTraffic, trafficColors, type Flow } from './traffic';
+import {
+  computeDnsHandoffSignals,
+  type DnsClientBadge,
+  type DnsLookupBadge,
+} from './dnsHandoff';
+import {
+  GRID_SIZE_PRESETS,
+  MAX_GRID_COLS,
+  MAX_GRID_ROWS,
+  MIN_GRID_COLS,
+  MIN_GRID_ROWS,
+} from '../engine/designPersistence';
 import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { getNodeDisplayMeta } from '../data/cloudProviders';
 import {
@@ -39,6 +51,8 @@ export interface IsoCityCanvasProps {
   showGhostBlueprint: boolean;
   theme?: ThemeMode;
   dockDrag?: DockDragState | null;
+  minGridSize?: { cols: number; rows: number };
+  onChangeGridSize?: (cols: number, rows: number) => void;
   dropTileResolverRef?: React.MutableRefObject<
     ((clientX: number, clientY: number) => { gx: number; gy: number } | null) | null
   >;
@@ -117,6 +131,13 @@ interface HoverState {
   edgeId: string | null;
   repairPillNodeId: string | null;
   wireHandleNodeId: string | null;
+  clientBadgeDnsId: string | null;
+}
+
+interface ClientBadgeHitArea {
+  dnsNodeId: string;
+  badge: DnsClientBadge;
+  box: RectBox;
 }
 
 interface BeltPolyline {
@@ -943,6 +964,157 @@ function renderTrafficRoad(
     ctx.lineWidth = 1.6;
     ctx.stroke();
   }
+}
+
+/**
+ * Draws a razor-sharp minimalist Client device (browser/screen + base stand) vector glyph
+ * inside the post-DNS Client handoff pill.
+ */
+function renderClientDeviceIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  strokeColor: string,
+): void {
+  const sw = 10 * scale;
+  const sh = 7 * scale;
+  const sx = cx - sw * 0.5;
+  const sy = cy - sh * 0.5 - 1.1 * scale;
+
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.fillStyle = hexWithAlpha(strokeColor, P.isLight ? 0.14 : 0.2);
+  ctx.lineWidth = Math.max(1.05, 1.25 * scale);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Screen frame
+  drawRoundedRectPath(ctx, sx, sy, sw, sh, 1.5 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Monitor stand + base
+  ctx.beginPath();
+  ctx.moveTo(cx, sy + sh);
+  ctx.lineTo(cx, sy + sh + 2.2 * scale);
+  ctx.moveTo(cx - 3.2 * scale, sy + sh + 2.2 * scale);
+  ctx.lineTo(cx + 3.2 * scale, sy + sh + 2.2 * scale);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Draws the `⇄ IP` lookup cues before DNS nodes and the `CLIENT` / `CLIENT → IP`
+ * handoff chips right after DNS nodes so the diagram clearly signals that the user's
+ * browser/phone—not DNS itself—connects to the CDN, Gateway, Load Balancer, or App Server.
+ */
+function renderDnsHandoffBadges(
+  ctx: CanvasRenderingContext2D,
+  lookupBadges: readonly DnsLookupBadge[],
+  clientBadges: readonly DnsClientBadge[],
+  zoom: number,
+  hoveredDeleteEdgeId: string | null,
+  hoveredClientDnsId: string | null,
+  selectedNodeId: string | null,
+): ClientBadgeHitArea[] {
+  const scale = Math.max(0.74, Math.min(1.12, zoom));
+  const nextClientHits: ClientBadgeHitArea[] = [];
+
+  // 1. Incoming `⇄ IP` lookup micro-pills on wires into DNS
+  for (let i = 0; i < lookupBadges.length; i += 1) {
+    const b = lookupBadges[i];
+    if (hoveredDeleteEdgeId && b.edgeId === hoveredDeleteEdgeId) {
+      continue;
+    }
+    const px = b.x - b.width * 0.5;
+    const py = b.y - b.height * 0.5;
+    const accent = b.isDown ? P.red : P.cyan;
+
+    ctx.save();
+    drawRoundedRectPath(ctx, px, py + 1.5, b.width, b.height, 3 * scale);
+    ctx.fillStyle = P.plaqueShadow;
+    ctx.fill();
+
+    drawRoundedRectPath(ctx, px, py, b.width, b.height, 3 * scale);
+    ctx.fillStyle = P.plaqueBg;
+    ctx.fill();
+    ctx.strokeStyle = hexWithAlpha(accent, P.isLight ? 0.72 : 0.65);
+    ctx.lineWidth = Math.max(1, 1.15 * scale);
+    ctx.stroke();
+
+    ctx.font = `700 ${9 * scale}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.label, b.x, b.y + 0.5 * scale, b.width - 4 * scale);
+    ctx.restore();
+  }
+
+  // 2. Post-DNS Client handoff chips (`CLIENT` / `CLIENT → IP`)
+  for (let i = 0; i < clientBadges.length; i += 1) {
+    const b = clientBadges[i];
+    const isHovered = hoveredClientDnsId === b.dnsNodeId;
+    const isDnsSelected = selectedNodeId === b.dnsNodeId;
+    const accent = b.isDown ? P.red : isHovered || isDnsSelected ? P.volt : P.cyan;
+
+    ctx.save();
+    // Optional leader stem when lifted above/below a tight 1-tile adjacent gap
+    if (b.anchorX !== undefined && b.anchorY !== undefined) {
+      const stemStartY = b.y < b.anchorY ? b.y + b.height * 0.5 : b.y - b.height * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(b.anchorX, stemStartY);
+      ctx.lineTo(b.anchorX, b.anchorY);
+      ctx.strokeStyle = hexWithAlpha(accent, 0.8);
+      ctx.lineWidth = Math.max(1.1, 1.35 * scale);
+      ctx.setLineDash([3 * scale, 2.5 * scale]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(b.anchorX, b.anchorY, Math.max(2.5, 3 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+
+    const px = b.x - b.width * 0.5;
+    const py = b.y - b.height * 0.5;
+    const radius = 4 * scale;
+
+    // Grounded opaque drop shadow (zero shadowBlur)
+    drawRoundedRectPath(ctx, px, py + 2, b.width, b.height, radius);
+    ctx.fillStyle = P.plaqueShadow;
+    ctx.fill();
+
+    // Crisp opaque badge chassis
+    drawRoundedRectPath(ctx, px, py, b.width, b.height, radius);
+    ctx.fillStyle = P.plaqueBg;
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(1.1, (isHovered || isDnsSelected ? 1.65 : 1.25) * scale);
+    ctx.stroke();
+
+    // Tiny Client monitor glyph on the left
+    const iconCenterX = px + 11 * scale;
+    renderClientDeviceIcon(ctx, iconCenterX, b.y, scale, accent);
+
+    // Label text
+    ctx.font = `700 ${9.2 * scale}px "JetBrains Mono", monospace`;
+    ctx.fillStyle = P.plaqueInk;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const textX = px + 19.5 * scale;
+    ctx.fillText(b.label, textX, b.y + 0.5 * scale, Math.max(16, b.width - 24 * scale));
+    ctx.restore();
+
+    nextClientHits.push({
+      dnsNodeId: b.dnsNodeId,
+      badge: b,
+      box: { x: px - 2, y: py - 2, w: b.width + 4, h: b.height + 4 },
+    });
+  }
+
+  return nextClientHits;
 }
 
 /**
@@ -2102,6 +2274,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   showGhostBlueprint,
   theme = 'dark',
   dockDrag = null,
+  minGridSize,
+  onChangeGridSize,
   dropTileResolverRef,
   onSelectNode,
   onMoveNode,
@@ -2173,6 +2347,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     edgeId: null,
     repairPillNodeId: null,
     wireHandleNodeId: null,
+    clientBadgeDnsId: null,
   });
 
   const dragRef = useRef<DragState>({
@@ -2191,6 +2366,41 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
   const nodeHitsRef = useRef<NodeHitArea[]>([]);
   const edgeHitsRef = useRef<EdgeHitSegment[]>([]);
+  const clientBadgeHitsRef = useRef<ClientBadgeHitArea[]>([]);
+
+  const [gridMenuOpen, setGridMenuOpen] = useState(false);
+  const [draftCols, setDraftCols] = useState<string>(String(mission.gridCols));
+  const [draftRows, setDraftRows] = useState<string>(String(mission.gridRows));
+  const gridControlRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDraftCols(String(mission.gridCols));
+    setDraftRows(String(mission.gridRows));
+  }, [mission.gridCols, mission.gridRows]);
+
+  useEffect(() => {
+    if (!gridMenuOpen) return;
+    const handleOutside = (event: PointerEvent) => {
+      if (
+        gridControlRef.current &&
+        event.target instanceof Node &&
+        !gridControlRef.current.contains(event.target)
+      ) {
+        setGridMenuOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setGridMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [gridMenuOpen]);
 
   const localConnectFromRef = useRef<string | null>(
     tool.mode === 'connect' ? tool.fromNodeId : null,
@@ -2208,6 +2418,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     hoverRef.current.edgeId = null;
     hoverRef.current.repairPillNodeId = null;
     hoverRef.current.wireHandleNodeId = null;
+    hoverRef.current.clientBadgeDnsId = null;
   }, []);
 
   const resolveDropAtClient = useCallback((clientX: number, clientY: number) => {
@@ -2550,6 +2761,17 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
     }
 
+    let clientBadgeDnsId: string | null = null;
+    if (!nodeId && !edgeId) {
+      const clientHits = clientBadgeHitsRef.current;
+      for (let i = clientHits.length - 1; i >= 0; i -= 1) {
+        if (pointInRect(sx, sy, clientHits[i].box)) {
+          clientBadgeDnsId = clientHits[i].dnsNodeId;
+          break;
+        }
+      }
+    }
+
     hoverRef.current.mouseX = sx;
     hoverRef.current.mouseY = sy;
     hoverRef.current.tile = tile;
@@ -2557,6 +2779,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     hoverRef.current.edgeId = edgeId;
     hoverRef.current.repairPillNodeId = repairPillNodeId;
     hoverRef.current.wireHandleNodeId = wireHandleNodeId;
+    hoverRef.current.clientBadgeDnsId = clientBadgeDnsId;
 
     let nextCursor = 'default';
     if (dragRef.current.active) {
@@ -2573,6 +2796,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       nextCursor = nodeId || edgeId ? 'pointer' : 'crosshair';
     } else if (nodeId) {
       nextCursor = 'grab';
+    } else if (clientBadgeDnsId) {
+      nextCursor = 'help';
     } else {
       nextCursor = 'grab';
     }
@@ -3892,6 +4117,28 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       }
 
       // =========================================================================
+      // DNS LOOKUP (`⇄ IP`) & POST-DNS CLIENT HANDOFF (`CLIENT` / `CLIENT → IP`)
+      // =========================================================================
+      const dnsSignals = computeDnsHandoffSignals(
+        displayNodes,
+        curState.edges,
+        beltRoutes,
+        cam,
+        NODE_HALF_W,
+        NODE_HALF_H,
+      );
+      const hoveredDeleteEdgeId = curTool.mode === 'delete' ? hover.edgeId : null;
+      clientBadgeHitsRef.current = renderDnsHandoffBadges(
+        ctx,
+        dnsSignals.lookupBadges,
+        dnsSignals.clientBadges,
+        cam.zoom,
+        hoveredDeleteEdgeId,
+        hover.clientBadgeDnsId,
+        curSelectedId,
+      );
+
+      // =========================================================================
       // VISUAL BURSTS — Coalesced to MAX 1 burst per tile by priority,
       // suppressing routine text tags on tiles with Red/Yellow alert pointer badges
       // =========================================================================
@@ -4072,7 +4319,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
                 ? `Rebooting ${Math.round(node.repairProgress * 100)}%`
                 : `${loadPct}%`;
         const tierSuffix = node.tier > 1 ? ` · Lv ${node.tier}` : '';
-        const fullText = `${displayTitle}${tierSuffix} · ${statusSuffix}`;
+        const dnsHint = node.kind === 'dns' ? ' · Returns IP to Client' : '';
+        const fullText = `${displayTitle}${tierSuffix}${dnsHint} · ${statusSuffix}`;
 
         ctx.font = '600 14px "IBM Plex Sans", sans-serif';
         const tw = ctx.measureText(fullText).width;
@@ -4120,6 +4368,49 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             px + pw * 0.5,
             Math.min(height - 74, py + ph + 9),
           );
+        }
+      }
+
+      if (hover.clientBadgeDnsId && !hover.nodeId) {
+        const hit = clientBadgeHitsRef.current.find(
+          (item) => item.dnsNodeId === hover.clientBadgeDnsId,
+        );
+        if (hit) {
+          const tipText =
+            hit.badge.targetCount > 1
+              ? 'Client (Browser / Phone) · Uses IP from DNS to connect to each lane'
+              : 'Client (Browser / Phone) · Connects directly using the IP returned by DNS';
+          ctx.font = '600 12.5px "IBM Plex Sans", sans-serif';
+          const tw = ctx.measureText(tipText).width;
+          const maxPlaqueW = Math.max(120, width - 16);
+          const pw = Math.min(tw + 20, maxPlaqueW);
+          const ph = 25;
+          const clampedTip = clampPlaquePos(
+            hit.badge.x - pw * 0.5,
+            hit.badge.y + hit.badge.height * 0.5 + 8,
+            pw,
+            ph,
+            width,
+            height,
+          );
+          drawRoundedRectPath(ctx, clampedTip.x, clampedTip.y + 2, pw, ph, 2.5);
+          ctx.fillStyle = P.plaqueShadow;
+          ctx.fill();
+
+          drawRoundedRectPath(ctx, clampedTip.x, clampedTip.y, pw, ph, 2.5);
+          ctx.fillStyle = P.plaqueBg;
+          ctx.fill();
+          ctx.strokeStyle = hit.badge.isDown ? P.red : P.cyan;
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+
+          ctx.fillStyle = hit.badge.isDown ? P.red : P.cyan;
+          ctx.fillRect(clampedTip.x + 4, clampedTip.y + 3.5, 2.5, ph - 7);
+
+          ctx.fillStyle = P.plaqueInk;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tipText, clampedTip.x + 11, clampedTip.y + ph * 0.5 + 0.5, Math.max(20, pw - 16));
         }
       }
 
@@ -4275,8 +4566,35 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         )}
       </div>
 
-      {/* Quiet Marathon Corner Zoom / Fit Controls (top-right, clear of TrafficLegend & NodeInspector) */}
-      <div className="pointer-events-auto absolute top-2.5 right-3 z-20 flex h-9 items-center rounded-[2px] border border-line bg-panel px-0.5 shadow-[var(--t-shadow-panel)] 2xl:h-10">
+      {/* Quiet Marathon Corner Grid Size + Zoom / Fit Controls (top-right, clear of TrafficLegend & NodeInspector) */}
+      <div
+        ref={gridControlRef}
+        className="pointer-events-auto absolute top-2.5 right-3 z-20 flex h-9 items-center rounded-[2px] border border-line bg-panel px-0.5 shadow-[var(--t-shadow-panel)] 2xl:h-10"
+      >
+        {onChangeGridSize && (
+          <>
+            <button
+              type="button"
+              onClick={() => setGridMenuOpen((open) => !open)}
+              aria-label="Change grid size"
+              aria-expanded={gridMenuOpen}
+              title={`Grid size: ${mission.gridCols} × ${mission.gridRows}`}
+              className={`flex h-8 items-center justify-center gap-1 rounded-[2px] px-2 font-mono-tech text-[10px] font-semibold tracking-wider tabular-nums transition cursor-pointer 2xl:h-9 ${
+                gridMenuOpen
+                  ? 'bg-volt text-volt-on'
+                  : 'text-ink-secondary hover:bg-hover hover:text-volt-ink'
+              }`}
+            >
+              <Grid3X3 className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {mission.gridCols}×{mission.gridRows}
+              </span>
+            </button>
+
+            <div className="mx-0.5 h-4 border-l border-line" />
+          </>
+        )}
+
         <button
           type="button"
           onClick={handleZoomOut}
@@ -4313,6 +4631,119 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <Maximize2 className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden @[460px]:inline">Fit</span>
         </button>
+
+        {gridMenuOpen && onChangeGridSize && (
+          <div
+            role="dialog"
+            aria-label="Grid size settings"
+            className="absolute top-[calc(100%+6px)] right-0 z-30 w-[264px] max-w-[calc(100vw-1.5rem)] rounded-[2px] border border-line-strong bg-panel p-3 shadow-[var(--t-shadow-panel)]"
+          >
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Grid3X3 className="h-3.5 w-3.5 text-volt-ink" />
+                <span className="font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink">
+                  Grid Size
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGridMenuOpen(false)}
+                aria-label="Close grid size menu"
+                className="flex h-6 w-6 items-center justify-center rounded-[2px] text-ink-secondary transition hover:bg-hover hover:text-ink cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {GRID_SIZE_PRESETS.map((preset) => {
+                const isActive =
+                  mission.gridCols === preset.cols && mission.gridRows === preset.rows;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      onChangeGridSize(preset.cols, preset.rows);
+                      setGridMenuOpen(false);
+                    }}
+                    className={`flex flex-col items-start rounded-[2px] border px-2.5 py-1.5 text-left transition cursor-pointer ${
+                      isActive
+                        ? 'border-volt-ink bg-volt text-volt-on'
+                        : 'border-line bg-card text-ink hover:border-volt-ink/60'
+                    }`}
+                  >
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em]">
+                      {preset.label}
+                    </span>
+                    <span
+                      className={`font-mono-tech text-[11px] tabular-nums ${
+                        isActive ? 'text-volt-on/90' : 'text-ink-secondary'
+                      }`}
+                    >
+                      {preset.cols} × {preset.rows}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <form
+              className="mt-3 border-t border-line pt-2.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const parsedCols = Number.parseInt(draftCols, 10);
+                const parsedRows = Number.parseInt(draftRows, 10);
+                onChangeGridSize(
+                  Number.isFinite(parsedCols) ? parsedCols : mission.gridCols,
+                  Number.isFinite(parsedRows) ? parsedRows : mission.gridRows,
+                );
+                setGridMenuOpen(false);
+              }}
+            >
+              <div className="mb-1.5 font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.1em] text-ink-secondary">
+                Custom (Cols × Rows)
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label className="flex flex-1 flex-col gap-0.5">
+                  <span className="sr-only">Columns</span>
+                  <input
+                    type="number"
+                    min={minGridSize?.cols ?? MIN_GRID_COLS}
+                    max={MAX_GRID_COLS}
+                    value={draftCols}
+                    onChange={(e) => setDraftCols(e.target.value)}
+                    aria-label="Grid columns"
+                    className="h-8 w-full rounded-[2px] border border-line bg-card px-2 font-mono-tech text-[11.5px] text-ink tabular-nums focus:border-volt-ink focus:outline-none"
+                  />
+                </label>
+                <span className="font-mono-tech text-[11px] text-ink-secondary">×</span>
+                <label className="flex flex-1 flex-col gap-0.5">
+                  <span className="sr-only">Rows</span>
+                  <input
+                    type="number"
+                    min={minGridSize?.rows ?? MIN_GRID_ROWS}
+                    max={MAX_GRID_ROWS}
+                    value={draftRows}
+                    onChange={(e) => setDraftRows(e.target.value)}
+                    aria-label="Grid rows"
+                    className="h-8 w-full rounded-[2px] border border-line bg-card px-2 font-mono-tech text-[11.5px] text-ink tabular-nums focus:border-volt-ink focus:outline-none"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="h-8 shrink-0 rounded-[2px] bg-volt px-2.5 font-mono-tech text-[10.5px] font-bold uppercase tracking-[0.08em] text-volt-on transition hover:bg-volt-hover cursor-pointer"
+                >
+                  Apply
+                </button>
+              </div>
+              <p className="mt-1.5 font-mono-tech text-[9.5px] text-ink-secondary tabular-nums">
+                Range: {minGridSize?.cols ?? MIN_GRID_COLS}–{MAX_GRID_COLS} cols ·{' '}
+                {minGridSize?.rows ?? MIN_GRID_ROWS}–{MAX_GRID_ROWS} rows
+              </p>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

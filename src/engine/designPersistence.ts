@@ -25,7 +25,30 @@ export const APP_STORAGE_KEYS = {
   currentMissionId: 'strata.currentMissionId.v1',
   soundEnabled: 'strata.soundEnabled.v1',
   theme: 'strata.theme.v1',
+  gridSize: 'strata.gridSize.v1',
 } as const;
+
+export interface GridDimensions {
+  cols: number;
+  rows: number;
+}
+
+export const DEFAULT_GRID_SIZE: GridDimensions = { cols: 50, rows: 20 };
+export const MIN_GRID_COLS = 14;
+export const MAX_GRID_COLS = 120;
+export const MIN_GRID_ROWS = 8;
+export const MAX_GRID_ROWS = 60;
+
+export const GRID_SIZE_PRESETS: ReadonlyArray<{
+  label: string;
+  cols: number;
+  rows: number;
+}> = [
+  { label: 'Compact', cols: 24, rows: 12 },
+  { label: 'Standard', cols: 50, rows: 20 },
+  { label: 'Large', cols: 75, rows: 30 },
+  { label: 'Mega', cols: 100, rows: 40 },
+];
 
 const MAX_NODE_ID_LENGTH = 128;
 const MAX_NODE_LABEL_LENGTH = 120;
@@ -821,6 +844,92 @@ export function createRestoredSimulationState(
   }
 
   return { state: applied, restored: true };
+}
+
+export function computeMinGridForNodes(
+  nodes: ReadonlyArray<{ gridX: number; gridY: number }>,
+  mission?: Pick<MissionDefinition, 'starterNodes' | 'referenceBlueprint'>,
+): GridDimensions {
+  let maxX = MIN_GRID_COLS - 1;
+  let maxY = MIN_GRID_ROWS - 1;
+
+  for (let i = 0; i < nodes.length; i += 1) {
+    if (nodes[i].gridX > maxX) maxX = nodes[i].gridX;
+    if (nodes[i].gridY > maxY) maxY = nodes[i].gridY;
+  }
+  if (mission) {
+    for (let i = 0; i < mission.starterNodes.length; i += 1) {
+      if (mission.starterNodes[i].gridX > maxX) maxX = mission.starterNodes[i].gridX;
+      if (mission.starterNodes[i].gridY > maxY) maxY = mission.starterNodes[i].gridY;
+    }
+    for (let i = 0; i < mission.referenceBlueprint.nodes.length; i += 1) {
+      if (mission.referenceBlueprint.nodes[i].gridX > maxX) {
+        maxX = mission.referenceBlueprint.nodes[i].gridX;
+      }
+      if (mission.referenceBlueprint.nodes[i].gridY > maxY) {
+        maxY = mission.referenceBlueprint.nodes[i].gridY;
+      }
+    }
+  }
+
+  return {
+    cols: Math.min(MAX_GRID_COLS, Math.max(MIN_GRID_COLS, maxX + 1)),
+    rows: Math.min(MAX_GRID_ROWS, Math.max(MIN_GRID_ROWS, maxY + 1)),
+  };
+}
+
+export function clampGridDimensions(
+  cols: number,
+  rows: number,
+  minBounds?: Partial<GridDimensions>,
+): GridDimensions {
+  const minCols = Math.max(MIN_GRID_COLS, Math.floor(minBounds?.cols ?? MIN_GRID_COLS));
+  const minRows = Math.max(MIN_GRID_ROWS, Math.floor(minBounds?.rows ?? MIN_GRID_ROWS));
+  const safeCols = Number.isFinite(cols) ? Math.round(cols) : DEFAULT_GRID_SIZE.cols;
+  const safeRows = Number.isFinite(rows) ? Math.round(rows) : DEFAULT_GRID_SIZE.rows;
+  return {
+    cols: Math.max(minCols, Math.min(MAX_GRID_COLS, safeCols)),
+    rows: Math.max(minRows, Math.min(MAX_GRID_ROWS, safeRows)),
+  };
+}
+
+export function loadGridSize(storage?: StorageLike | null): GridDimensions {
+  const target = resolveStorage(storage);
+  if (!target) {
+    return { ...DEFAULT_GRID_SIZE };
+  }
+  try {
+    const raw = target.getItem(APP_STORAGE_KEYS.gridSize);
+    if (!raw) {
+      return { ...DEFAULT_GRID_SIZE };
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainRecord(parsed)) {
+      return { ...DEFAULT_GRID_SIZE };
+    }
+    if (typeof parsed.cols !== 'number' || typeof parsed.rows !== 'number') {
+      return { ...DEFAULT_GRID_SIZE };
+    }
+    return clampGridDimensions(parsed.cols, parsed.rows);
+  } catch {
+    return { ...DEFAULT_GRID_SIZE };
+  }
+}
+
+export function saveGridSize(
+  size: GridDimensions,
+  storage?: StorageLike | null,
+): void {
+  const target = resolveStorage(storage);
+  if (!target) {
+    return;
+  }
+  try {
+    const clean = clampGridDimensions(size.cols, size.rows);
+    target.setItem(APP_STORAGE_KEYS.gridSize, JSON.stringify(clean));
+  } catch {
+    // Gracefully ignore storage failures
+  }
 }
 
 export function loadMobileLessonSeen(storage?: StorageLike | null): boolean {

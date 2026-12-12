@@ -9,17 +9,22 @@ import {
 } from './simulation';
 import {
   APP_STORAGE_KEYS,
+  clampGridDimensions,
   clearAllAppStorage,
   clearAllSavedDesigns,
   clearMissionDesign,
+  computeMinGridForNodes,
   createRestoredSimulationState,
+  DEFAULT_GRID_SIZE,
   extractMissionDesign,
   hasAnySavedDesign,
+  loadGridSize,
   loadMissionDesign,
   loadMobileLessonSeen,
   MOBILE_LESSON_SEEN_STORAGE_KEY,
   SAVED_DESIGNS_SCHEMA_VERSION,
   SAVED_DESIGNS_STORAGE_KEY,
+  saveGridSize,
   saveMissionDesign,
   saveMobileLessonSeen,
   shouldStartLessonRailCollapsed,
@@ -896,5 +901,30 @@ describe('Design Persistence', () => {
         mobileLessonSeen: loadMobileLessonSeen(enumerableStorage),
       })
     ).toBe(false);
+  });
+
+  it('persists, clamps, and resets user-selected grid dimensions safely around placed nodes', () => {
+    const storage = new MemoryStorage();
+    expect(loadGridSize(storage)).toEqual(DEFAULT_GRID_SIZE);
+    expect(DEFAULT_GRID_SIZE).toEqual({ cols: 50, rows: 20 });
+
+    saveGridSize({ cols: 75, rows: 30 }, storage);
+    expect(loadGridSize(storage)).toEqual({ cols: 75, rows: 30 });
+
+    // Clamps extreme inputs into valid ranges
+    expect(clampGridDimensions(5, 2)).toEqual({ cols: 14, rows: 8 });
+    expect(clampGridDimensions(500, 200)).toEqual({ cols: 120, rows: 60 });
+
+    // Respects minimum bounds required by existing nodes on the board
+    const minForPlaced = computeMinGridForNodes([
+      { gridX: 1, gridY: 3 },
+      { gridX: 31, gridY: 14 },
+    ]);
+    expect(minForPlaced).toEqual({ cols: 32, rows: 15 });
+    expect(clampGridDimensions(24, 12, minForPlaced)).toEqual({ cols: 32, rows: 15 });
+
+    // Full app reset clears saved grid size back to 50x20 default
+    clearAllAppStorage(storage);
+    expect(loadGridSize(storage)).toEqual({ cols: 50, rows: 20 });
   });
 });

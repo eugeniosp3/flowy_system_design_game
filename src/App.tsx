@@ -21,14 +21,22 @@ import {
 } from './engine/simulation';
 import {
   APP_STORAGE_KEYS,
+  clampGridDimensions,
   clearAllAppStorage,
   clearMissionDesign,
+  computeMinGridForNodes,
   createRestoredSimulationState,
+  DEFAULT_GRID_SIZE,
   hasAnySavedDesign,
+  loadGridSize,
   loadMobileLessonSeen,
+  MAX_GRID_COLS,
+  MAX_GRID_ROWS,
+  saveGridSize,
   saveMissionDesign,
   saveMobileLessonSeen,
   shouldStartLessonRailCollapsed,
+  type GridDimensions,
 } from './engine/designPersistence';
 import { soundEngine } from './engine/sound';
 import { createWorkedExample } from './engine/workedExample';
@@ -231,16 +239,42 @@ export function App() {
   const [currentMissionId, setCurrentMissionId] = useState<string>(loadCurrentMissionId);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(loadSoundEnabled);
   const [theme, setTheme] = useState<ThemeMode>(loadTheme);
+  const [gridSize, setGridSize] = useState<GridDimensions>(loadGridSize);
 
-  const currentMission: MissionDefinition = useMemo(
+  const baseMission: MissionDefinition = useMemo(
     () => getMissionById(currentMissionId),
     [currentMissionId]
   );
 
   // Core simulation state (mirrored in ref for glitch-free fixed-timestep RAF ticking)
-  const [simState, setSimState] = useState<SimulationState>(
-    () => createRestoredSimulationState(currentMission, cloudProvider).state
+  const [simState, setSimState] = useState<SimulationState>(() => {
+    const restoreMission: MissionDefinition = {
+      ...baseMission,
+      gridCols: Math.max(baseMission.gridCols, gridSize.cols, MAX_GRID_COLS),
+      gridRows: Math.max(baseMission.gridRows, gridSize.rows, MAX_GRID_ROWS),
+    };
+    return createRestoredSimulationState(restoreMission, cloudProvider).state;
+  });
+
+  const minGridSize = useMemo(
+    () => computeMinGridForNodes(simState.nodes, baseMission),
+    [simState.nodes, baseMission]
   );
+
+  const effectiveGridSize = useMemo(
+    () => clampGridDimensions(gridSize.cols, gridSize.rows, minGridSize),
+    [gridSize.cols, gridSize.rows, minGridSize]
+  );
+
+  const currentMission: MissionDefinition = useMemo(
+    () => ({
+      ...baseMission,
+      gridCols: effectiveGridSize.cols,
+      gridRows: effectiveGridSize.rows,
+    }),
+    [baseMission, effectiveGridSize.cols, effectiveGridSize.rows]
+  );
+
   const simStateRef = useRef<SimulationState>(simState);
   const missionRef = useRef<MissionDefinition>(currentMission);
   missionRef.current = currentMission;
@@ -347,6 +381,11 @@ export function App() {
     soundEngine.setEnabled(soundEnabled);
     saveToStorage(STORAGE_KEYS.soundEnabled, String(soundEnabled));
   }, [soundEnabled]);
+
+  // Persist user-selected board grid size
+  useEffect(() => {
+    saveGridSize(gridSize);
+  }, [gridSize]);
 
   // Sync theme attribute, meta theme-color, and localStorage
   useEffect(() => {
@@ -598,28 +637,40 @@ export function App() {
   // Mission switching
   const handleSelectMission = useCallback(
     (missionId: string) => {
-      const nextMission = getMissionById(missionId);
+      const nextBaseMission = getMissionById(missionId);
+      const restoreMission: MissionDefinition = {
+        ...nextBaseMission,
+        gridCols: Math.max(nextBaseMission.gridCols, gridSize.cols, MAX_GRID_COLS),
+        gridRows: Math.max(nextBaseMission.gridRows, gridSize.rows, MAX_GRID_ROWS),
+      };
       practiceRef.current = null;
       setInSolution(false);
       setShowTriangleOverlay(false);
-      missionRef.current = nextMission;
-      setCurrentMissionId(nextMission.id);
+      setCurrentMissionId(nextBaseMission.id);
       historyRef.current = [];
       setSelectedNodeId(null);
       setTool({ mode: 'select' });
       setDockDrag(null);
       setShowGhostBlueprint(false);
-      setChaosOpen(nextMission.act === 'sandbox');
-      setRailCollapsed(!isDesktopDock && nextMission.act === 'sandbox');
+      setChaosOpen(nextBaseMission.act === 'sandbox');
+      setRailCollapsed(!isDesktopDock && nextBaseMission.act === 'sandbox');
       setCampaignOpen(false);
       setIacOpen(false);
       setDebriefOpen(false);
       dismissCapAlert();
 
       const { state: nextState, restored } = createRestoredSimulationState(
-        nextMission,
+        restoreMission,
         cloudProvider
       );
+      const nextMin = computeMinGridForNodes(nextState.nodes, nextBaseMission);
+      const nextDims = clampGridDimensions(gridSize.cols, gridSize.rows, nextMin);
+      const nextMission: MissionDefinition = {
+        ...nextBaseMission,
+        gridCols: nextDims.cols,
+        gridRows: nextDims.rows,
+      };
+      missionRef.current = nextMission;
       syncSeenTrackers(nextState);
       simStateRef.current = nextState;
       setSimState(nextState);
@@ -631,7 +682,7 @@ export function App() {
         'info'
       );
     },
-    [cloudProvider, dismissCapAlert, isDesktopDock, showToast, syncSeenTrackers]
+    [cloudProvider, dismissCapAlert, gridSize.cols, gridSize.rows, isDesktopDock, showToast, syncSeenTrackers]
   );
 
   const currentMissionIndex = useMemo(
@@ -715,6 +766,23 @@ export function App() {
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
+
+  const handleChangeGridSize = useCallback(
+    (cols: number, rows: number) => {
+      const requested = clampGridDimensions(cols, rows);
+      const clamped = clampGridDimensions(cols, rows, minGridSize);
+      setGridSize(clamped);
+      const wasClampedForNodes =
+        clamped.cols > requested.cols || clamped.rows > requested.rows;
+      showToast(
+        wasClampedForNodes
+          ? `Grid set to ${clamped.cols}×${clamped.rows} (expanded to keep placed nodes on board)`
+          : `Grid size set to ${clamped.cols}×${clamped.rows}`,
+        'info'
+      );
+    },
+    [minGridSize, showToast]
+  );
 
   // Topology editing handlers
   const handleMoveNode = useCallback((nodeId: string, gridX: number, gridY: number) => {
@@ -1111,6 +1179,7 @@ export function App() {
     setSoundEnabled(true);
     soundEngine.setEnabled(true);
     setTheme('dark');
+    setGridSize({ ...DEFAULT_GRID_SIZE });
     setInSolution(false);
     setTool({ mode: 'select' });
     setDockDrag(null);
@@ -1576,6 +1645,8 @@ export function App() {
             showGhostBlueprint={showGhostBlueprint}
             theme={theme}
             dockDrag={dockDrag}
+            minGridSize={minGridSize}
+            onChangeGridSize={handleChangeGridSize}
             dropTileResolverRef={dropTileResolverRef}
             onSelectNode={handleSelectNode}
             onPlaceNode={handlePlaceNode}
