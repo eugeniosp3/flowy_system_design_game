@@ -29,6 +29,7 @@ const ARCHITECTURE_FLOW_ORDER: readonly NodeKind[] = [
   'cache',
   'sql_db',
   'read_replica',
+  'shard_router',
   'sharded_db',
   'object_storage',
   'monitor',
@@ -50,6 +51,7 @@ export const PLAIN_BUILDING_LABELS: Readonly<Record<NodeKind, string>> = {
   cache: 'Memory Cache',
   sql_db: 'SQL Database',
   read_replica: 'Read Replica',
+  shard_router: 'Shard Router',
   sharded_db: 'Sharded Database',
   object_storage: 'Object Storage',
   monitor: 'Health Monitor',
@@ -71,6 +73,7 @@ const NODE_NOUN_FORMS: Record<NodeKind, { singular: string; plural: string }> = 
   cache: { singular: 'Memory Cache', plural: 'Memory Caches' },
   sql_db: { singular: 'SQL Database', plural: 'SQL Databases' },
   read_replica: { singular: 'Read Replica', plural: 'Read Replicas' },
+  shard_router: { singular: 'Shard Router', plural: 'Shard Routers' },
   sharded_db: { singular: 'Sharded Database', plural: 'Sharded Databases' },
   object_storage: { singular: 'Object Storage', plural: 'Object Storage vaults' },
   monitor: { singular: 'Health Monitor', plural: 'Health Monitors' },
@@ -672,6 +675,67 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
       'Add a Memory Cache for frequent reads.',
   },
 
+  shard_router: {
+    kind: 'shard_router',
+    headline: 'Database Shard Router & Query Proxy (Vitess / Citus / ProxySQL)',
+    whatIsIt:
+      'Sits in front of your sharded databases, hashes each query’s partition key (like user_id or tenant_id), and routes reads and writes straight to the exact shard that owns that record.',
+    whenToUse:
+      'Place right between your App Servers / Memory Cache and your Sharded Databases whenever you partition data across multiple database clusters. Also supports zero-downtime dual-write migrations.',
+    scalingRule:
+      'Usually 1–2 stateless routers in front of your shard fleet (limit: 3). Run 2 for zero-SPOF high availability.',
+    maxCount: 3,
+    sweetSpot: '1–2 routers',
+    capTitle: 'Simulation limit: 3 shard routers',
+    capReason:
+      'Each stateless shard router already handles 1,200+ req/s of key hashing and routing.',
+    recommendedAlternative:
+      'Add more Sharded Database nodes behind the router if writes are backing up.',
+    configField: 'shardRouterMode',
+    variantGroupLabel: 'Routing Architecture (Proxy vs. Smart Client)',
+    defaultVariant: 'proxy-router',
+    variants: [
+      {
+        value: 'proxy-router',
+        label: 'Dedicated Shard Proxy (Vitess VTGate / Citus / ProxySQL)',
+        shortTag: 'PROXY',
+        summary:
+          'Stateless routing tier speaking native SQL/wire protocol—hides shard topology, pools connections, and lets you split or migrate shards without redeploying app services.',
+        pros: [
+          'App services connect to one logical endpoint—zero shard-map logic in every microservice',
+          'Centralized connection pooling protects shard primaries from connection storms',
+          'Enables clean zero-downtime resharding and dual-write cutovers',
+        ],
+        cons: [
+          'Adds +3ms extra network hop in this simulation',
+          'Must run 2+ stateless proxy instances so the router is not a SPOF',
+          'Extra proxy infrastructure layer to monitor and tune',
+        ],
+        bestFor: 'Polyglot microservice fleets, MySQL (Vitess), and PostgreSQL (Citus) sharding',
+        simEffect: '1.0x cost · base capacity · +3ms proxy hop',
+      },
+      {
+        value: 'smart-client',
+        label: 'App-Side Smart Driver (Hash-Ring Library)',
+        shortTag: 'LIBRARY',
+        summary:
+          'Embeds the shard routing ring directly inside your app’s DB driver—eliminating the extra proxy hop at the cost of coupling every service to the shard map.',
+        pros: [
+          '-2ms lower routing latency (no middle proxy network hop)',
+          '15% lower hourly infrastructure cost and +10% routing throughput',
+          'Fewer network hops to fail during regional incidents',
+        ],
+        cons: [
+          'Every app language/service must upgrade and stay synced on the shard map',
+          'Resharding requires careful config distribution and client rollouts',
+          'No shared connection pooler—app fleets can exhaust DB connections',
+        ],
+        bestFor: 'Single-language latency-critical services and managed SDKs (DynamoDB / Cassandra)',
+        simEffect: '-2ms delay · -15% cost · +10% routing cap',
+      },
+    ],
+  },
+
   sharded_db: {
     kind: 'sharded_db',
     headline: 'Horizontally Partitioned Database',
@@ -967,6 +1031,7 @@ const BOSS_DATA_RESILIENCE_KINDS: readonly NodeKind[] = [
   'cache',
   'sql_db',
   'read_replica',
+  'shard_router',
   'sharded_db',
   'object_storage',
   'monitor',
@@ -1779,56 +1844,82 @@ export function getMissionGuidedSteps(
 
     case 'L8': {
       const expectedShards = Math.max(2, countBlueprintNodesOfKind(mission, 'sharded_db'));
+      const routerCount = countNodesOfKind(nodes, 'shard_router');
       const shardCount = countNodesOfKind(nodes, 'sharded_db');
-      const step1Passed =
+      const step1Passed = routerCount >= 1 || objSummary.allPassed;
+      const step2Passed =
         shardCount >= expectedShards || (shardCount >= 1 && objSummary.allPassed);
 
-      const appToShard = hasDirectEdgeKinds(kindById, edges, 'app_server', 'sharded_db');
-      const cacheToShard = hasDirectEdgeKinds(kindById, edges, 'cache', 'sharded_db');
+      const appToRouter = hasDirectEdgeKinds(kindById, edges, 'app_server', 'shard_router');
+      const cacheToRouter = hasDirectEdgeKinds(kindById, edges, 'cache', 'shard_router');
+      const routerToShard = hasDirectEdgeKinds(kindById, edges, 'shard_router', 'sharded_db');
       const hasOverloadedSql = countNodesOfKind(nodes, 'sql_db') > 0;
-      const step2Passed =
-        (shardCount >= 1 && appToShard && cacheToShard && !hasOverloadedSql) ||
+      const step3Passed =
+        (routerCount >= 1 &&
+          shardCount >= 1 &&
+          appToRouter &&
+          cacheToRouter &&
+          routerToShard &&
+          !hasOverloadedSql) ||
         objSummary.allPassed;
 
-      const needsDeleteOnly = appToShard && cacheToShard && hasOverloadedSql;
+      const needsDeleteOnly = appToRouter && cacheToRouter && routerToShard && hasOverloadedSql;
 
       return [
+        {
+          id: 'l8-router',
+          title: 'Place a Shard Router (Vitess / Citus / ProxySQL)',
+          instruction:
+            'Place a Shard Router in front of your data tier so every query’s partition key (user_id) is hashed to the exact shard that owns that row.',
+          passed: step1Passed,
+          progressText: step1Passed ? undefined : `${routerCount}/1 placed`,
+          cta: step1Passed
+            ? undefined
+            : {
+                label: getPlaceCtaLabel('shard_router', cloudProvider),
+                action: 'place',
+                kind: 'shard_router',
+              },
+          highlightKinds: step1Passed ? undefined : ['shard_router'],
+        },
         {
           id: 'l8-place',
           title: 'Place 2 Sharded Databases',
           instruction:
-            'Place 2 Sharded Databases on the right side to spread 260 writes/sec across multiple database clusters.',
-          passed: step1Passed,
-          progressText: step1Passed ? undefined : `${shardCount}/${expectedShards} placed`,
-          cta: step1Passed
+            'Place 2 Sharded Databases behind your Shard Router to spread 260 writes/sec across independent database clusters.',
+          passed: step2Passed,
+          progressText: step2Passed ? undefined : `${shardCount}/${expectedShards} placed`,
+          cta: step2Passed
             ? undefined
             : {
                 label: getPlaceCtaLabel('sharded_db', cloudProvider),
                 action: 'place',
                 kind: 'sharded_db',
               },
-          highlightKinds: step1Passed ? undefined : ['sharded_db'],
+          highlightKinds: step2Passed ? undefined : ['sharded_db'],
         },
         {
           id: 'l8-wire',
-          title: 'Connect App Servers & Cache → Sharded Database',
+          title: 'Wire App & Cache → Shard Router → Shards',
           instruction: needsDeleteOnly
-            ? 'Select Delete below and remove the overloaded SQL Database so writes route straight to your Sharded Databases.'
-            : 'Select Wire below to connect App Servers and Memory Cache to the Sharded Databases, then select Delete to remove the overloaded SQL Database.',
-          passed: step2Passed,
-          progressText: step2Passed
+            ? 'Select Delete below and remove the overloaded SQL Database (and idle Read Replica) so writes stop hitting the single primary.'
+            : 'Wire App Servers and Memory Cache into your Shard Router, wire Shard Router into both Sharded Databases, then delete the overloaded SQL Database.',
+          passed: step3Passed,
+          progressText: step3Passed
             ? undefined
             : needsDeleteOnly
               ? 'Remove overloaded SQL DB'
-              : !appToShard
-                ? 'App → Sharded DB missing'
-                : 'Cache → Sharded DB missing',
-          cta: step2Passed
+              : !appToRouter
+                ? 'App → Shard Router missing'
+                : !cacheToRouter
+                  ? 'Cache → Shard Router missing'
+                  : 'Shard Router → Sharded DB missing',
+          cta: step3Passed
             ? undefined
             : needsDeleteOnly
               ? { label: 'Delete SQL DB', action: 'delete' }
               : { label: 'Select Wire', action: 'wire' },
-          highlightWire: !step2Passed && !needsDeleteOnly ? true : undefined,
+          highlightWire: !step3Passed && !needsDeleteOnly ? true : undefined,
         },
       ];
     }

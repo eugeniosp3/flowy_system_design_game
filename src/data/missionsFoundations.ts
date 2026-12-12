@@ -2238,12 +2238,12 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 4,
     conceptTitle: 'Horizontal Sharding (Splitting Data Across Multiple Databases)',
     conceptBrief:
-      'Write traffic has exploded to 260 writes/sec alongside 260 reads/sec and 60 static files/sec. Caches and Read Replicas only scale reads—every write still hits your single Main SQL Database (130 req/s limit)! Fix this with Sharding (splitting data into slices across multiple databases) using Consistent Hashing (an even key-to-shard map) and append-fast LSM-tree storage so many databases accept writes at once.',
-    ddiaReference: 'DDIA Ch. 6 (Sharding/Partitioning) & Ch. 3 (LSM-Trees)',
+      'Write traffic has exploded to 260 writes/sec alongside 260 reads/sec and 60 static files/sec. Caches and Read Replicas only scale reads—every write still hits your single Main SQL Database (130 req/s limit)! Fix this by putting a Shard Router (Vitess / Citus / ProxySQL) in front of multiple Sharded Databases using Consistent Hashing and append-fast LSM-tree storage so each request hashes its key to the right shard.',
+    ddiaReference: 'DDIA Ch. 6 (Sharding & Request Routing) & Ch. 3 (LSM-Trees)',
     interviewRule:
-      'Caches and Read Replicas scale reads, never writes. Once writes outgrow one main database, split data across Sharded Databases using a well-chosen partition key.',
+      'Caches and Read Replicas scale reads, never writes. Once writes outgrow one main database, put a Shard Router in front of Sharded Databases and route every query by partition key.',
     sqlBoltChecklistTip:
-      'Watch the Main SQL Database melt under 260 writes/sec while the Read Replica sits idle! Replace the single SQL tier with Sharded NoSQL DB nodes wired behind your App Servers and Cache.',
+      'Watch the Main SQL Database melt under 260 writes/sec while the Read Replica sits idle! Place a Shard Router (Vitess/Citus/ProxySQL) + 2 Sharded Databases, wire App/Cache -> Shard Router -> Sharded DBs, and remove the overloaded SQL DB.',
     unlockedKinds: [
       'dns',
       'cdn',
@@ -2256,6 +2256,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       'cache',
       'sql_db',
       'read_replica',
+      'shard_router',
       'sharded_db',
       'object_storage',
     ],
@@ -2494,9 +2495,18 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           config: { cacheStrategy: 'cache-aside' },
         },
         {
+          id: 'l8-shard-router',
+          kind: 'shard_router',
+          gridX: 11,
+          gridY: 4,
+          tier: 1,
+          label: 'Shard Router (Vitess / Citus)',
+          config: { shardRouterMode: 'proxy-router' },
+        },
+        {
           id: 'l8-shard1',
           kind: 'sharded_db',
-          gridX: 11,
+          gridX: 13,
           gridY: 2,
           tier: 1,
           label: 'Shard Group A (Keys 0–50%)',
@@ -2505,7 +2515,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         {
           id: 'l8-shard2',
           kind: 'sharded_db',
-          gridX: 11,
+          gridX: 13,
           gridY: 6,
           tier: 1,
           label: 'Shard Group B (Keys 50–100%)',
@@ -2527,34 +2537,47 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         { from: 'l8-app3', to: 'l8-cache' },
         { from: 'l8-app4', to: 'l8-cache' },
         { from: 'l8-app5', to: 'l8-cache' },
-        { from: 'l8-app1', to: 'l8-shard1' },
-        { from: 'l8-app2', to: 'l8-shard1' },
-        { from: 'l8-app3', to: 'l8-shard1' },
-        { from: 'l8-app4', to: 'l8-shard2' },
-        { from: 'l8-app5', to: 'l8-shard2' },
-        { from: 'l8-cache', to: 'l8-shard1' },
-        { from: 'l8-cache', to: 'l8-shard2' },
+        { from: 'l8-app1', to: 'l8-shard-router' },
+        { from: 'l8-app2', to: 'l8-shard-router' },
+        { from: 'l8-app3', to: 'l8-shard-router' },
+        { from: 'l8-app4', to: 'l8-shard-router' },
+        { from: 'l8-app5', to: 'l8-shard-router' },
+        { from: 'l8-cache', to: 'l8-shard-router' },
+        { from: 'l8-shard-router', to: 'l8-shard1' },
+        { from: 'l8-shard-router', to: 'l8-shard2' },
       ],
     },
     objectives: [
       {
         id: 'l8-sharded-db',
-        label: 'Switch to Sharded Databases',
+        label: 'Route Through a Shard Router to Shards',
         detail:
-          'Wire at least 1 Sharded NoSQL DB behind your App Servers and Cache to absorb the write surge.',
+          'Place a Shard Router (Vitess/Citus/ProxySQL) in front of your Sharded DBs and wire App/Cache -> Shard Router -> Sharded DB.',
         evaluate: ({ nodes, edges }) => {
-          const wired =
-            hasEdgeBetweenKinds(nodes, edges, 'app_server', 'sharded_db') ||
-            hasEdgeBetweenKinds(nodes, edges, 'cache', 'sharded_db');
-          const passed = hasKind(nodes, 'sharded_db') && wired;
+          const hasRouter = hasKind(nodes, 'shard_router');
+          const hasShards = hasKind(nodes, 'sharded_db');
+          const upstreamWired =
+            hasEdgeBetweenKinds(nodes, edges, 'app_server', 'shard_router') ||
+            hasEdgeBetweenKinds(nodes, edges, 'cache', 'shard_router');
+          const downstreamWired = hasEdgeBetweenKinds(
+            nodes,
+            edges,
+            'shard_router',
+            'sharded_db',
+          );
+          const passed = hasRouter && hasShards && upstreamWired && downstreamWired;
           return {
             passed,
             currentText: passed
-              ? `${countKind(nodes, 'sharded_db')} shard group(s) live`
-              : hasKind(nodes, 'sharded_db')
-                ? 'Wire App/Cache -> Sharded DB'
-                : 'No Sharded DB',
-            targetText: 'App/Cache -> Sharded DB',
+              ? `Router -> ${countKind(nodes, 'sharded_db')} shard group(s) live`
+              : !hasRouter
+                ? 'No Shard Router'
+                : !hasShards
+                  ? 'No Sharded DB'
+                  : !upstreamWired
+                    ? 'Wire App/Cache -> Shard Router'
+                    : 'Wire Shard Router -> Sharded DB',
+            targetText: 'App/Cache -> Shard Router -> Sharded DB',
           };
         },
       },
@@ -2607,8 +2630,8 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     ],
     hints: [
       '260 writes/sec is double what one Main SQL Database (130 req/s) can handle, and Read Replicas cannot process writes at all.',
-      'Delete the overloaded Main Database and idle Read Replica (press X), then place one or two Sharded NoSQL DB nodes (650 req/s each!) at (11, 2) and (11, 6).',
-      'Wire your App Servers to BOTH Memory Cache (for reads) and your Sharded NoSQL DBs (for writes), and wire Memory Cache -> Sharded NoSQL DBs for uncached reads.',
+      'Delete the overloaded Main Database and idle Read Replica (press X), place 1 Shard Router (Vitess/Citus/ProxySQL) at (11, 4), and place 2 Sharded Databases at (13, 2) and (13, 6).',
+      'Wire your App Servers to BOTH Memory Cache (reads) and Shard Router (writes), wire Memory Cache -> Shard Router (cache misses), and wire Shard Router -> both Sharded Databases.',
     ],
     staffProbes: [
       {
@@ -2670,6 +2693,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       'cache',
       'sql_db',
       'read_replica',
+      'shard_router',
       'sharded_db',
       'object_storage',
       'monitor',

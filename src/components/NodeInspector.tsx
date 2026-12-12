@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   Lock,
   Radio,
+  Route,
   Scissors,
   Share2,
   ShieldCheck,
@@ -78,6 +79,7 @@ const NODE_ICONS: Record<NodeKind, LucideIcon> = {
   cache: Zap,
   sql_db: Database,
   read_replica: Copy,
+  shard_router: Route,
   sharded_db: LayoutGrid,
   object_storage: HardDrive,
   monitor: Activity,
@@ -228,6 +230,11 @@ function buildVariantConfigPatch(
         return { gatewayMode: value };
       }
       return null;
+    case 'shardRouterMode':
+      if (value === 'proxy-router' || value === 'smart-client') {
+        return { shardRouterMode: value };
+      }
+      return null;
     case 'shardMode':
       if (value === 'consistent-hash' || value === 'key-range') {
         return { shardMode: value };
@@ -316,7 +323,13 @@ function resolveDefaultTab(
   kind: NodeKind,
   preferOverviewDefault: boolean
 ): InspectorTab {
-  if (preferOverviewDefault && kind !== 'load_balancer' && kind !== 'sql_db' && kind !== 'sharded_db') {
+  if (
+    preferOverviewDefault &&
+    kind !== 'load_balancer' &&
+    kind !== 'sql_db' &&
+    kind !== 'shard_router' &&
+    kind !== 'sharded_db'
+  ) {
     return 'overview';
   }
   const entry = COMPONENT_GUIDES[kind];

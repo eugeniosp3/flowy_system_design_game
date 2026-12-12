@@ -102,6 +102,11 @@ const VALID_SHARD_MODES = new Set<NonNullable<NodeConfig['shardMode']>>([
   'key-range',
 ]);
 
+const VALID_SHARD_ROUTER_MODES = new Set<NonNullable<NodeConfig['shardRouterMode']>>([
+  'proxy-router',
+  'smart-client',
+]);
+
 const VALID_GATEWAY_MODES = new Set<NonNullable<NodeConfig['gatewayMode']>>([
   'token-bucket',
   'sliding-window',
@@ -295,6 +300,20 @@ function validateNodeConfig(raw: unknown): NodeConfig | null {
       return null;
     }
     clean.shardMode = raw.shardMode as NonNullable<NodeConfig['shardMode']>;
+  }
+
+  if (raw.shardRouterMode !== undefined) {
+    if (
+      typeof raw.shardRouterMode !== 'string' ||
+      !VALID_SHARD_ROUTER_MODES.has(
+        raw.shardRouterMode as NonNullable<NodeConfig['shardRouterMode']>
+      )
+    ) {
+      return null;
+    }
+    clean.shardRouterMode = raw.shardRouterMode as NonNullable<
+      NodeConfig['shardRouterMode']
+    >;
   }
 
   if (raw.gatewayMode !== undefined) {

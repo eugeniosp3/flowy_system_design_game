@@ -167,4 +167,16 @@ describe('Multi-cloud Infrastructure as Code generator', () => {
     expect(yamlBool.some(t => t.kind === 'literal' && t.text === 'true')).toBe(true);
     expect(yamlBool.some(t => t.kind === 'comment' && t.text === '# zero RPO')).toBe(true);
   });
+
+  it('emits Shard Router resources across all 4 stacks and 5 cloud providers', () => {
+    const l8 = getMissionById('L8');
+    for (const cloud of CLOUD_PROVIDER_LIST.map((p) => p.id)) {
+      const state = createInitialSimulationState(l8, cloud, true);
+      for (const stackId of stackIds) {
+        const result = generateIacForSetup(l8, state, stackId);
+        expect(result.code).toContain('Shard Router');
+        expect(result.code.toLowerCase()).toContain('shard_router'.replace('_', stackId === 'kubernetes' || cloud === 'gcp' || cloud === 'azure' ? '-' : '_').slice(0, 5));
+      }
+    }
+  });
 });

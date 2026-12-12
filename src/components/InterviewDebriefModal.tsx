@@ -178,6 +178,7 @@ const SPOF_REMEDIATION: Readonly<Record<NodeKind, string>> = {
   cache: 'Add a second Cache (or a Read Replica backup) so the database does not get flooded.',
   sql_db: 'Add a Read Replica or standby database and move repeat reads to a Cache.',
   read_replica: 'Add a second Read Replica so read traffic survives if one goes down.',
+  shard_router: 'Add a second stateless Shard Router behind App Servers so routing survives a proxy crash.',
   sharded_db: 'Add a second Sharded Database node so data stays reachable if one crashes.',
   object_storage: 'Pair File Storage with an Edge CDN for reads and a queue for uploads.',
   monitor: 'Health Monitor — make sure your traffic and data components also have backups.',

@@ -1636,6 +1636,45 @@ function renderMachineIcon(
       break;
     }
 
+    case 'shard_router': {
+      // Partition-key router glyph: left input stem -> central hash diamond -> 3 shard target routes
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = lw;
+      // Input stem from left
+      ctx.beginPath();
+      ctx.moveTo(-7.2 * u, 0);
+      ctx.lineTo(-3.6 * u, 0);
+      ctx.stroke();
+
+      // Central hash-key diamond
+      ctx.beginPath();
+      ctx.moveTo(-3.6 * u, 0);
+      ctx.lineTo(0, -3.6 * u);
+      ctx.lineTo(3.6 * u, 0);
+      ctx.lineTo(0, 3.6 * u);
+      ctx.closePath();
+      ctx.fillStyle = hexWithAlpha(rawAccent, isDown ? 0.08 : 0.18);
+      ctx.fill();
+      ctx.stroke();
+
+      // Three clean output branches to shard targets
+      const branchYs = [-5.0 * u, 0, 5.0 * u];
+      for (const by of branchYs) {
+        ctx.beginPath();
+        ctx.moveTo(3.6 * u, 0);
+        ctx.lineTo(6.6 * u, by);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = thinLw;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(6.8 * u, by, 1.15 * u, 0, Math.PI * 2);
+        ctx.fillStyle = hexWithAlpha(primaryInk, 0.9);
+        ctx.fill();
+      }
+      break;
+    }
+
     case 'sharded_db': {
       // 2x2 precision grid of 4 rounded #7A5CFF shard cells with subtle inner dot highlights
       const cell = 6.0 * u;
@@ -1722,7 +1761,7 @@ const compactNames: Record<NodeKind, string> = {
   internet: 'Web', celebrity_source: 'Viral', dns: 'DNS', cdn: 'CDN',
   gateway: 'API', load_balancer: 'Balance', app_server: 'App', ws_gateway: 'Socket',
   chunker: 'Split', transcoder: 'Encode', fanout_worker: 'Feed', queue: 'Queue',
-  cache: 'Cache', sql_db: 'SQL', read_replica: 'Replica', sharded_db: 'Shards',
+  cache: 'Cache', sql_db: 'SQL', read_replica: 'Replica', shard_router: 'Router', sharded_db: 'Shards',
   object_storage: 'Files', monitor: 'Health',
 };
 

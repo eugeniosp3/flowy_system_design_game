@@ -60,6 +60,7 @@ const KIND_ORDER: readonly NodeKind[] = [
   'cache',
   'sql_db',
   'read_replica',
+  'shard_router',
   'sharded_db',
   'object_storage',
   'monitor',
@@ -333,6 +334,10 @@ function describeNodeConfigs(node: CityNode): string[] {
   if (node.kind === 'sql_db') {
     const rep = c.replicationMode ?? 'async';
     notes.push(`Replication: ${rep === 'sync' ? 'Synchronous (zero RPO)' : 'Asynchronous (low write latency)'}`);
+  }
+  if (node.kind === 'shard_router') {
+    const mode = c.shardRouterMode ?? 'proxy-router';
+    notes.push(`Routing layer: ${mode === 'smart-client' ? 'App-Side Smart Driver (in-process hash ring)' : 'Dedicated Proxy (Vitess VTGate / Citus / ProxySQL)'}`);
   }
   if (node.kind === 'sharded_db') {
     const shard = c.shardMode ?? 'consistent-hash';
@@ -706,6 +711,15 @@ function terraformResourceForNode(item: IndexedNode, cloud: CloudProviderId): st
           `  instance_class      = "${tierSku('aws', node.tier, 'db')}"`,
           `}`,
         ];
+      case 'shard_router':
+        return [
+          ...header,
+          `resource "aws_ecs_service" "${slug}" {`,
+          `  name          = "${slug}"`,
+          `  launch_type   = "FARGATE" # ${node.config.shardRouterMode === 'smart-client' ? 'Smart-client sidecar/library config' : 'Vitess VTGate / ProxySQL shard proxy'}`,
+          `  desired_count = ${Math.max(2, node.tier)}`,
+          `}`,
+        ];
       case 'sharded_db':
         return [
           ...header,
@@ -784,6 +798,14 @@ function terraformResourceForNode(item: IndexedNode, cloud: CloudProviderId): st
           `  settings { tier = "${tierSku('gcp', node.tier, 'db')}" }`,
           `}`,
         ];
+      case 'shard_router':
+        return [
+          ...header,
+          `resource "google_cloud_run_v2_service" "${slug}" {`,
+          `  name     = "${slug.replaceAll('_', '-')}"`,
+          `  location = var.gcp_region # Shard proxy (${node.config.shardRouterMode ?? 'proxy-router'})`,
+          `}`,
+        ];
       case 'sharded_db':
         return [
           ...header,
@@ -838,6 +860,15 @@ function terraformResourceForNode(item: IndexedNode, cloud: CloudProviderId): st
           node.kind === 'read_replica'
             ? `  create_mode         = "Replica"`
             : `  # Replication: ${node.config.replicationMode ?? 'async'} · Engine: ${node.config.storageEngine ?? 'b-tree'}`,
+          `}`,
+        ];
+      case 'shard_router':
+        return [
+          ...header,
+          `resource "azurerm_container_app" "${slug}" {`,
+          `  name                = "${slug.replaceAll('_', '-')}"`,
+          `  resource_group_name = azurerm_resource_group.stack.name`,
+          `  revision_mode       = "Single" # Citus Coordinator / Proxy (${node.config.shardRouterMode ?? 'proxy-router'})`,
           `}`,
         ];
       case 'sharded_db':
@@ -911,6 +942,7 @@ function terraformResourceForNode(item: IndexedNode, cloud: CloudProviderId): st
     cache: 'valkey/valkey:8-alpine',
     sql_db: 'postgres:17-alpine',
     read_replica: 'postgres:17-alpine',
+    shard_router: 'vitess/vtgate:v21',
     sharded_db: 'cockroachdb/cockroach:v24.2',
     object_storage: 'minio/minio:latest',
     monitor: 'prom/prometheus:v3.0',
@@ -1065,6 +1097,7 @@ function pulumiResourceLine(item: IndexedNode, cloud: CloudProviderId): string[]
       cache: `new aws.elasticache.Cluster("${slug}", { engine: "valkey", nodeType: "${tierSku('aws', node.tier, 'cache')}" }, providerOpts)`,
       sql_db: `new aws.rds.Instance("${slug}", { engine: "${(node.config.storageEngine ?? 'b-tree') === 'lsm-tree' ? 'mysql' : 'postgres'}", instanceClass: "${tierSku('aws', node.tier, 'db')}", multiAz: ${(node.config.replicationMode ?? 'async') === 'sync'} }, providerOpts)`,
       read_replica: `new aws.rds.Instance("${slug}", { replicateSourceDb: "sql_db", instanceClass: "${tierSku('aws', node.tier, 'db')}" }, providerOpts)`,
+      shard_router: `new aws.ecs.Service("${slug}", { launchType: "FARGATE", desiredCount: ${Math.max(2, node.tier)} }, providerOpts) // Vitess VTGate / Shard Proxy`,
       sharded_db: `new aws.dynamodb.Table("${slug}", { billingMode: "PAY_PER_REQUEST", hashKey: "pk" }, providerOpts)`,
       object_storage: `new aws.s3.BucketV2("${slug}", {}, providerOpts)`,
       monitor: `new aws.cloudwatch.MetricAlarm("${slug}", { comparisonOperator: "GreaterThanThreshold", threshold: 85 }, providerOpts)`,
@@ -1089,6 +1122,7 @@ function pulumiResourceLine(item: IndexedNode, cloud: CloudProviderId): string[]
       cache: `new gcp.redis.Instance("${slug}", { memorySizeGb: ${node.tier === 3 ? 16 : node.tier === 2 ? 4 : 1}, tier: "${node.tier >= 2 ? 'STANDARD_HA' : 'BASIC'}" }, providerOpts)`,
       sql_db: `new gcp.sql.DatabaseInstance("${slug}", { databaseVersion: "POSTGRES_16", settings: { tier: "${tierSku('gcp', node.tier, 'db')}", availabilityType: "${(node.config.replicationMode ?? 'async') === 'sync' ? 'REGIONAL' : 'ZONAL'}" } }, providerOpts)`,
       read_replica: `new gcp.sql.DatabaseInstance("${slug}", { masterInstanceName: "sql-db", settings: { tier: "${tierSku('gcp', node.tier, 'db')}" } }, providerOpts)`,
+      shard_router: `new gcp.cloudrunv2.Service("${slug}", { location: "us-central1" }, providerOpts) // Vitess / Spanner Shard Router`,
       sharded_db: `new gcp.spanner.Instance("${slug}", { config: "regional-us-central1", processingUnits: ${node.tier * 1000} }, providerOpts)`,
       object_storage: `new gcp.storage.Bucket("${slug}", { location: "US" }, providerOpts)`,
       monitor: `new gcp.monitoring.AlertPolicy("${slug}", { combiner: "OR", displayName: "${slug}" }, providerOpts)`,
@@ -1396,7 +1430,7 @@ function generateCloudNative(
         `  # ${item.plainLabel} · ${item.configNotes.join(' | ')}`,
         `  # Wiring: ${formatWiringComment(item)}`,
         `  ${item.slug}:`,
-        `    image: ${item.node.kind === 'sql_db' || item.node.kind === 'read_replica' ? 'postgres:17-alpine' : item.node.kind === 'cache' ? 'valkey/valkey:8-alpine' : item.node.kind === 'object_storage' ? 'minio/minio:latest' : 'node:22-alpine'}`,
+        `    image: ${item.node.kind === 'sql_db' || item.node.kind === 'read_replica' ? 'postgres:17-alpine' : item.node.kind === 'shard_router' ? 'vitess/vtgate:v21' : item.node.kind === 'sharded_db' ? 'cockroachdb/cockroach:v24.2' : item.node.kind === 'cache' ? 'valkey/valkey:8-alpine' : item.node.kind === 'object_storage' ? 'minio/minio:latest' : 'node:22-alpine'}`,
         `    restart: unless-stopped`,
         ...(item.downstreamSlugs.length > 0
           ? ['    depends_on:', ...item.downstreamSlugs.map(dep => `      - ${dep}`)]

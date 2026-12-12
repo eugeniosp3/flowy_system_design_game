@@ -88,6 +88,7 @@ const ALL_NODE_KINDS: ReadonlyArray<NodeKind> = [
   'cache',
   'sql_db',
   'read_replica',
+  'shard_router',
   'sharded_db',
   'object_storage',
   'monitor',
@@ -152,6 +153,10 @@ function getDefaultNodeConfig(kind: NodeKind): NodeConfig {
         storageEngine: 'b-tree',
         replicationMode: 'async',
       };
+    case 'shard_router':
+      return {
+        shardRouterMode: 'proxy-router',
+      };
     case 'sharded_db':
       return {
         storageEngine: 'lsm-tree',
@@ -210,6 +215,8 @@ export function getNodeHourlyCost(
     variantCostMult = 0.9;
   } else if (node.kind === 'app_server' && node.config.computeMode === 'serverless') {
     variantCostMult = 0.9;
+  } else if (node.kind === 'shard_router' && node.config.shardRouterMode === 'smart-client') {
+    variantCostMult = 0.85;
   }
 
   return (
@@ -236,6 +243,8 @@ export function getNodeEffectiveCapacity(node: CityNode): number {
     cap *= 1.12;
   } else if (node.kind === 'chunker' && node.config.chunkMode === 'gop-video') {
     cap *= 1.2;
+  } else if (node.kind === 'shard_router' && node.config.shardRouterMode === 'smart-client') {
+    cap *= 1.1;
   }
 
   if (node.kind === 'sharded_db' && node.config.shardCount) {
@@ -275,6 +284,8 @@ export function getNodeEffectiveLatency(
     raw += 2;
   } else if (node.kind === 'gateway' && node.config.gatewayMode === 'sliding-window') {
     raw += 2;
+  } else if (node.kind === 'shard_router' && node.config.shardRouterMode === 'smart-client') {
+    raw -= 2;
   }
 
   return Math.max(1, raw);
@@ -1569,7 +1580,10 @@ function selectOutgoingRoutes(
             (c) => c.target.kind === 'queue' || c.target.kind === 'fanout_worker'
           );
           const directDb = durableRoutes.filter(
-            (c) => c.target.kind === 'sharded_db' || c.target.kind === 'sql_db'
+            (c) =>
+              c.target.kind === 'shard_router' ||
+              c.target.kind === 'sharded_db' ||
+              c.target.kind === 'sql_db'
           );
           if (asyncToDb.length > 0 && directDb.length === 0) {
             return weightByCapacity(asyncToDb);
@@ -1581,7 +1595,11 @@ function selectOutgoingRoutes(
             return [...aW, ...dW];
           }
           if (directDb.length > 0) {
-            // Isolate high-scale writes onto sharded_db when both sharded_db & sql_db are present
+            // Prefer shard_router (Vitess/Citus/ProxySQL) when present, else direct sharded_db over single sql_db
+            const viaRouter = directDb.filter((c) => c.target.kind === 'shard_router');
+            if (viaRouter.length > 0) {
+              return weightByCapacity(viaRouter);
+            }
             const directSharded = directDb.filter((c) => c.target.kind === 'sharded_db');
             if (directSharded.length > 0) {
               return weightByCapacity(directSharded);
@@ -1640,7 +1658,11 @@ function selectOutgoingRoutes(
             const cacheRoutes = weightByCapacity(healthyCaches);
             const cacheW = cacheRoutes.reduce((s, r) => s + r.weight, 0) || 1;
             const dbRoutes = weightByCapacity(dbCandidates, (t) =>
-              t.kind === 'read_replica' ? 3.2 : t.kind === 'sharded_db' ? 1.8 : 1.0
+              t.kind === 'read_replica'
+                ? 3.2
+                : t.kind === 'sharded_db' || t.kind === 'shard_router'
+                  ? 1.8
+                  : 1.0
             );
             const dbW = dbRoutes.reduce((s, r) => s + r.weight, 0) || 1;
 
@@ -1668,19 +1690,27 @@ function selectOutgoingRoutes(
         // Direct DB routing: strongly prefer read_replica over primary sql_db
         if (dbCandidates.length > 0) {
           return weightByCapacity(dbCandidates, (t) =>
-            t.kind === 'read_replica' ? 6.0 : t.kind === 'sharded_db' ? 2.8 : 1.0
+            t.kind === 'read_replica'
+              ? 6.0
+              : t.kind === 'sharded_db' || t.kind === 'shard_router'
+                ? 2.8
+                : 1.0
           );
         }
       }
 
-      // From cache (cache miss path): prefer read_replica -> sharded_db -> sql_db
+      // From cache (cache miss path): prefer read_replica -> shard_router/sharded_db -> sql_db
       if (node.kind === 'cache') {
         const dbs = candidates.filter((c) =>
           canReachAny(ctx, c.target.id, READ_DB_KINDS)
         );
         if (dbs.length > 0) {
           return weightByCapacity(dbs, (t) =>
-            t.kind === 'read_replica' ? 3.2 : t.kind === 'sharded_db' ? 1.8 : 1.0
+            t.kind === 'read_replica'
+              ? 3.2
+              : t.kind === 'sharded_db' || t.kind === 'shard_router'
+                ? 1.8
+                : 1.0
           );
         }
       }
@@ -1862,7 +1892,9 @@ function getCapacityWeightForPacket(
       const hasCache = hasDirectTargetKind(ctx, node.id, 'cache');
       const hasReplica = hasDirectTargetKind(ctx, node.id, 'read_replica');
       const hasQueue = hasDirectTargetKind(ctx, node.id, 'queue');
-      const hasShard = hasDirectTargetKind(ctx, node.id, 'sharded_db');
+      const hasShard =
+        hasDirectTargetKind(ctx, node.id, 'sharded_db') ||
+        hasDirectTargetKind(ctx, node.id, 'shard_router');
 
       if (packetKind === 'read' || packetKind === 'celebrity') {
         if (hasCache) w *= 0.46;
@@ -1894,6 +1926,11 @@ function getCapacityWeightForPacket(
       }
       return w;
     }
+
+    case 'shard_router':
+      if (packetKind === 'freight_truck') return 2.5;
+      if (packetKind === 'attack') return 1.4;
+      return 1.0;
 
     case 'sharded_db': {
       let w = 1.0;

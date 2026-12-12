@@ -304,7 +304,7 @@ describe('Board editing', () => {
     expect(railHtml).toContain('Lab procedure');
     expect(railHtml).toContain('Config settings to think about');
     expect(railHtml).toContain('Ask AI tutor about this lesson');
-    expect(railHtml).toContain('Download 2-page study PDF');
+    expect(railHtml).toContain('Download 3-page study playbook (PDF)');
     expect(railHtml).toContain('/guides/01-your-first-web-app.pdf');
     expect(railHtml).toContain('Resize lesson panel');
     expect(railHtml).not.toContain('Step 1 of');

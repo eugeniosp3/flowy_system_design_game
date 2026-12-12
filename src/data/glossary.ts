@@ -40,6 +40,7 @@ const entries: [string, string, string][] = [
   ['API Gateway|gateway|API Gateway & Firewall', 'A single entry point that checks and routes requests.', 'Send a photo upload to storage and a login to the account service.'],
   ['Firewall|WAF', 'Filters traffic using security rules.', 'Block requests from a source that is not allowed to connect.'],
   ['Rate limiting|rate limit|rate limiter', 'A rule that limits how often someone can make requests.', 'Allow five password reset requests per hour.'],
+  ['Shard Router|shard routers|shard proxy|Vitess|Citus|ProxySQL', 'Hashes a partition key and forwards each query to the exact database shard that owns it.', 'Vitess checks user_id and routes the write straight to Shard 2 instead of scanning every shard.'],
   ['Sharded Database|sharding|database sharding|shards|shard', 'Splitting data across databases so each handles a smaller share.', 'Store some users on database A and the rest on database B.'],
   ['Partition key|shard key', 'The value used to decide where to store a record.', 'Use a customer ID to keep all their orders together.'],
   ['B-tree', 'Keeps keys sorted so the database can quickly find a value or a range.', 'Look up every booking between Monday and Friday.'],

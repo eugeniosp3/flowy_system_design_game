@@ -2124,4 +2124,75 @@ describe('Database Level Upgrades & B-Tree vs LSM-Tree Live Numbers', () => {
     expect(afterReboot.status).toBe('healthy');
     expect(afterReboot.health).toBe(100);
   });
+
+  it('routes reads and writes cleanly through Shard Router and honors proxy-router vs smart-client trade-offs', () => {
+    const routerMission = makeTestMission({
+      id: 'shard-router-test',
+      traffic: { read: 240, write: 260 },
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 4, locked: true },
+        { id: 'lb', kind: 'load_balancer', gridX: 2, gridY: 4, tier: 1 },
+        { id: 'app1', kind: 'app_server', gridX: 4, gridY: 2, tier: 2 },
+        { id: 'app2', kind: 'app_server', gridX: 4, gridY: 6, tier: 2 },
+        { id: 'cache', kind: 'cache', gridX: 6, gridY: 2, tier: 1 },
+        {
+          id: 'router',
+          kind: 'shard_router',
+          gridX: 8,
+          gridY: 4,
+          tier: 1,
+          config: { shardRouterMode: 'proxy-router' },
+        },
+        { id: 's1', kind: 'sharded_db', gridX: 10, gridY: 2, tier: 1 },
+        { id: 's2', kind: 'sharded_db', gridX: 10, gridY: 6, tier: 1 },
+      ],
+      edges: [
+        { from: 'net', to: 'lb' },
+        { from: 'lb', to: 'app1' },
+        { from: 'lb', to: 'app2' },
+        { from: 'app1', to: 'cache' },
+        { from: 'app2', to: 'cache' },
+        { from: 'app1', to: 'router' },
+        { from: 'app2', to: 'router' },
+        { from: 'cache', to: 'router' },
+        { from: 'router', to: 's1' },
+        { from: 'router', to: 's2' },
+      ],
+    });
+
+    const proxyState = advance(
+      createInitialSimulationState(routerMission, 'generic'),
+      routerMission,
+      4,
+      0.1
+    );
+    const proxyRouter = proxyState.nodes.find((n) => n.id === 'router')!;
+    const shard1 = proxyState.nodes.find((n) => n.id === 's1')!;
+    const shard2 = proxyState.nodes.find((n) => n.id === 's2')!;
+
+    expect(proxyState.telemetry.availabilityPct).toBeGreaterThanOrEqual(99);
+    expect(proxyRouter.loadRatio).toBeGreaterThan(0.15);
+    expect(shard1.loadRatio).toBeGreaterThan(0.1);
+    expect(shard2.loadRatio).toBeGreaterThan(0.1);
+
+    const smartState = advance(
+      {
+        ...createInitialSimulationState(routerMission, 'generic'),
+        nodes: createInitialSimulationState(routerMission, 'generic').nodes.map((n) =>
+          n.id === 'router'
+            ? { ...n, config: { ...n.config, shardRouterMode: 'smart-client' as const } }
+            : n
+        ),
+      },
+      routerMission,
+      4,
+      0.1
+    );
+
+    expect(smartState.telemetry.costPerHour).toBeLessThan(proxyState.telemetry.costPerHour);
+    expect(smartState.telemetry.p50LatencyMs).toBeLessThan(proxyState.telemetry.p50LatencyMs);
+    expect(smartState.nodes.find((n) => n.id === 'router')!.loadRatio).toBeLessThan(
+      proxyRouter.loadRatio
+    );
+  });
 });

@@ -488,6 +488,8 @@ function getBottleneckSuggestion(kind: NodeKind): string {
       return 'Upgrade your Memory Cache or add a second Cache node to absorb hot feed reads.';
     case 'cdn':
       return 'Upgrade your Edge CDN or add a second CDN node for heavy media fetches.';
+    case 'shard_router':
+      return 'Add a second stateless Shard Router behind your App Servers or switch to Smart-Client driver mode to remove the proxy hop.';
     case 'sharded_db':
       return 'Increase shard count or switch to LSM-tree in Node Inspector for higher write throughput.';
     case 'chunker':

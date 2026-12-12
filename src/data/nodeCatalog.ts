@@ -183,6 +183,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
       'cache',
       'sql_db',
       'read_replica',
+      'shard_router',
       'sharded_db',
       'queue',
       'object_storage',
@@ -205,7 +206,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
       'Keeps live two-way connections open so chat messages, online status, and live updates arrive instantly.',
     ddiaConcept: 'Always-Open Live Channels (WebSockets)',
     handles: ['realtime'],
-    typicalDownstream: ['queue', 'cache', 'sharded_db', 'fanout_worker'],
+    typicalDownstream: ['queue', 'cache', 'shard_router', 'sharded_db', 'fanout_worker'],
   },
 
   chunker: {
@@ -259,7 +260,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
       'Prepares social feeds in the background and blends viral celebrity posts smartly so databases never melt.',
     ddiaConcept: 'Building Social Feeds at Scale (Hybrid Fan-Out)',
     handles: ['celebrity', 'write', 'realtime'],
-    typicalDownstream: ['cache', 'sharded_db', 'read_replica', 'ws_gateway'],
+    typicalDownstream: ['cache', 'shard_router', 'sharded_db', 'read_replica', 'ws_gateway'],
   },
 
   queue: {
@@ -281,6 +282,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
       'transcoder',
       'fanout_worker',
       'app_server',
+      'shard_router',
       'sharded_db',
       'sql_db',
       'object_storage',
@@ -302,7 +304,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
       'Ultra-fast memory storage (RAM) in front of your database that answers repeat reads in just a few milliseconds.',
     ddiaConcept: 'Speeding Up Repeat Reads (In-Memory Caching)',
     handles: ['read', 'celebrity'],
-    typicalDownstream: ['read_replica', 'sql_db', 'sharded_db'],
+    typicalDownstream: ['read_replica', 'sql_db', 'shard_router', 'sharded_db'],
   },
 
   sql_db: {
@@ -339,6 +341,24 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     ddiaConcept: 'Sharing Read Traffic (Leader-Follower Replication)',
     handles: ['read', 'celebrity'],
     typicalDownstream: ['cache'],
+  },
+
+  shard_router: {
+    kind: 'shard_router',
+    category: 'data',
+    name: 'Shard Router',
+    shortName: 'S-RT',
+    accentColor: '#A78BFA',
+    heightUnits: 1.7,
+    baseCapacityQps: 1200,
+    baseLatencyMs: 3,
+    costPerHour: 12,
+    maxQueue: 160,
+    description:
+      'Hashes each query’s partition key (like user_id) and routes reads and writes to the exact database shard that owns that record.',
+    ddiaConcept: 'Routing Queries Across Shards (Vitess / Citus / ProxySQL)',
+    handles: ['write', 'read', 'realtime', 'celebrity', 'payment'],
+    typicalDownstream: ['sharded_db', 'sql_db', 'read_replica'],
   },
 
   sharded_db: {
@@ -410,6 +430,7 @@ export const BUILDABLE_KINDS: NodeKind[] = [
   'cache',
   'sql_db',
   'read_replica',
+  'shard_router',
   'sharded_db',
   'object_storage',
   'monitor',

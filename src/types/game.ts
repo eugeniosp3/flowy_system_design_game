@@ -31,6 +31,7 @@ export type NodeKind =
   | 'cache'
   | 'sql_db'
   | 'read_replica'
+  | 'shard_router'
   | 'sharded_db'
   | 'object_storage'
   | 'monitor';
@@ -69,6 +70,8 @@ export interface NodeConfig {
   queueMode?: 'task-queue' | 'event-log';
   /** Sharding strategy: consistent hashing + vnodes vs key-range partitioning */
   shardMode?: 'consistent-hash' | 'key-range';
+  /** Shard router deployment style: dedicated proxy (Vitess/Citus/ProxySQL) vs app-side library */
+  shardRouterMode?: 'proxy-router' | 'smart-client';
   /** Rate limiter algorithm: token bucket vs sliding window + idempotency */
   gatewayMode?: 'token-bucket' | 'sliding-window';
   /** Compute runtime style: steady stateless containers vs scale-to-zero serverless */
@@ -463,6 +466,15 @@ export interface PlaybookInterviewQA {
   keyPoints: string[];
 }
 
+export interface PlaybookSimulatorReality {
+  /** What the interactive simulator board simplifies or bundles together */
+  boardShows: string;
+  /** What the actual production infrastructure looks like under the hood */
+  prodReality: string;
+  /** The #1 production caveat / gotcha the board hides that teams regret */
+  biggestCaveat: string;
+}
+
 export interface LessonPlaybook {
   missionId: string;
   code: string;
@@ -471,16 +483,22 @@ export interface LessonPlaybook {
   pdfFilename: string;
   /** Crisp single-line architecture flow shown in the Page 1 header strip */
   architectureFlow: string;
-  /** Page 1 · Section 1: Straight plain-English mechanics (3 bullets, 2 nested details each) */
+  /** Multi-line ASCII production anatomy & routing diagram (printed in monospace blueprint card) */
+  topologyDiagram: string;
+  /** Explicit "What the Board Simplifies vs. Production Reality" callout */
+  simulatorVsProd: PlaybookSimulatorReality;
+  /** Page 1 · Section 1: Blunt, myth-busting plain-English mechanics (3-4 bullets) */
   straightAnswer: LessonGuideBullet[];
-  /** Page 1 · Section 2: Step-by-step operational & migration reality (4 bullets) */
+  /** Page 2 · Section 2: Step-by-step zero-downtime operational & migration runbook (5-6 steps) */
   operationalSteps: LessonGuideBullet[];
-  /** Page 1 · Section 3: Compact comparison table (3-4 rows) */
+  /** Page 2 · Section 3: Workload & config decision matrix (4 rows) */
   tradeoffTable: PlaybookTradeoffRow[];
-  /** Page 2 · Section 4: Where this pattern stops & what takes over at extreme scale (3 bullets) */
+  /** Page 2 · Crisp Staff-level rules of thumb you can recite in interviews (3-4 one-liners) */
+  rulesOfThumb: string[];
+  /** Page 3 · Section 4: Where this pattern stops & what takes over at extreme scale (3 bullets) */
   scaleBoundaries: LessonGuideBullet[];
-  /** Page 2 · Section 5: Production failure modes & exact guardrails (3 items) */
+  /** Page 3 · Section 5: Real production failure modes & exact guardrails (3 items) */
   failureModes: PlaybookFailureMode[];
-  /** Page 2 · Section 6: Tough interview questions with direct plain-English answers (3 Q&As) */
+  /** Page 3 · Section 6: Deep-dive interview questions with blunt plain-English answers (4 Q&As) */
   interviewQA: PlaybookInterviewQA[];
 }

@@ -305,7 +305,7 @@ export function LearningRail(props: LearningRailProps) {
             className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-1.5 font-mono-tech text-xs font-semibold text-ink transition hover:border-volt-ink hover:text-volt-ink"
           >
             <FileDown size={14} className="shrink-0 text-cyan" aria-hidden="true" />
-            <span>Download 2-page study PDF</span>
+            <span>Download 3-page study playbook (PDF)</span>
           </a>
         </div>
         {inSolution ? <>

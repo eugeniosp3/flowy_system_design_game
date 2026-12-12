@@ -1,6 +1,9 @@
 import type { LessonPlaybook } from '../types/game';
 
 export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
+  // =========================================================================
+  // L6 — BIG VIDEO UPLOADS
+  // =========================================================================
   L6: {
     missionId: 'L6',
     code: '06',
@@ -8,146 +11,198 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
     subtitle: 'Control vs. Data Plane, Presigned Chunks, Queues & Workers',
     pdfFilename: '06-big-video-uploads.pdf',
     architectureFlow:
-      'Client (CDN) → App Server (Presigned URL) | Client → S3 Multipart → Event → SQS/Kafka → Workers → CDN',
+      'Client ─> App Server [Control] | Client ═> S3 Multipart [Data] ─> Event ─> SQS/Kafka ─> FFmpeg ─> CDN',
+    topologyDiagram: [
+      'CONTROL PLANE: Client ─(Auth)─> ALB ──> App Server ──> SQL (PENDING)',
+      '                 ▲                         │',
+      '                 └─ Presigned Part URLs ───┘',
+      'DATA PLANE:    Client ══(8-64 MB parts)══> S3 Raw Bucket (Direct)',
+      '                                                     │ (S3 Event)',
+      'ASYNC WORKERS: Edge CDN <── HLS/DASH <── FFmpeg <── SQS / Kafka',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'The board wires uploads through Load Balancer → Upload Chunker → Queue → Transcoder → Object Storage as one clean async lane separated from browsing.',
+      prodReality:
+        'Clients never stream raw gigabytes through your ALB or App Servers; compute only signs tiny Control Plane URLs while browsers push multipart chunks straight to S3.',
+      biggestCaveat:
+        'Proxying multi-GB uploads through ALB/App Servers pins worker threads for minutes, trips 60-second idle timeouts, doubles cloud egress bills, and starves millisecond browsing APIs.',
+    },
     straightAnswer: [
       {
-        lead: 'Split the Control Plane from the Data Plane',
+        lead: 'Split Control Plane from Data Plane—never proxy GBs through App Servers',
         details: [
-          'The web frontend loads from **Edge CDN**, then calls an **App Server** first for auth, metadata checks, and a **presigned multipart URL**.',
-          'Raw video gigabytes upload straight from the client to **Object Storage** (**Data Plane**), bypassing regular App Servers and load balancers completely.',
+          'Myth: adding RAM lets your **App Server** stream 4 GB uploads safely. Reality: long byte streams pin threads, trip ALB timeouts, and double cloud egress bills.',
+          'Keep **App Servers** strictly on the tiny **Control Plane** (auth, quota, signed URLs) so browsers upload raw video bytes directly to **S3** (**Data Plane**).',
         ],
       },
       {
-        lead: 'Chunk large files for parallel, resumable transfers',
+        lead: 'Chunk big files into 8–64 MB resumable parts via S3 Multipart or TUS',
         details: [
-          'Slicing multi-GB uploads into 8–64 MB chunks lets clients saturate bandwidth in parallel and retry one failed part on shaky Wi-Fi.',
-          'Keeping slow multi-minute byte streams off **App Servers** prevents worker thread starvation and protects millisecond browsing latency for everyone else.',
+          'Single HTTP `PUT` uploads restart from byte zero on shaky Wi-Fi and fail past 5 GB limits, wasting creator bandwidth and spiking retry failures.',
+          '**S3 Multipart** (or **TUS**) uploads chunks concurrently to saturate bandwidth and retries only one failed part using locally saved part **ETags**.',
         ],
       },
       {
-        lead: 'Decouple upload receipt from slow background transcoding',
+        lead: 'Decouple upload receipt from slow, CPU-heavy background transcoding',
         details: [
-          'Once the final chunk lands, **Object Storage** emits an **S3 event trigger** into a queue while your API confirms upload receipt immediately.',
-          'Autoscaled encoding workers pull jobs at a steady pace, turning raw footage into multi-bitrate **HLS/DASH** streams served later from **Edge CDN**.',
+          'Encoding 4K video takes minutes of saturated CPU/GPU; holding HTTP connections open guarantees timeouts and collapses live browsing during creator upload bursts.',
+          '**S3** emits an **ObjectCreated event** into **SQS** or **Kafka** while your API replies `HTTP 202`, letting autoscaled workers emit **HLS/DASH** to **CDN**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Issue short-lived presigned multipart URLs on the Control Plane',
+        lead: 'Authorize the upload and issue short-lived presigned part URLs',
         details: [
-          'Client calls `POST /uploads/init`; your **App Server** checks auth and quota, inserts a `PENDING` DB row, and signs **S3 multipart part URLs**.',
+          'Client calls `POST /uploads/init`; your **App Server** verifies auth, MIME type, and quota, inserts a `PENDING` SQL row, and signs **S3 multipart URLs**.',
         ],
       },
       {
-        lead: 'Stream chunks directly to Object Storage via Multipart or TUS',
+        lead: 'Stream 8–64 MB chunks directly from client to Object Storage',
         details: [
-          'Client uploads 8–64 MB parts concurrently straight to **S3** (or a **TUS** ingest endpoint), saving each part ETag locally for clean resumes.',
-          'When all parts finish, the client calls `CompleteMultipartUpload` so **Object Storage** commits the assembled raw master file atomically.',
+          'Browser uploads parts concurrently straight to **S3** (or a **TUS** ingest endpoint), saving each part number and **ETag** locally for clean Wi-Fi resumes.',
         ],
       },
       {
-        lead: 'Trigger encoding jobs via S3 events and a durable broker',
+        lead: 'Commit the assembled raw master and fire an S3 event pointer',
         details: [
-          'An **S3 ObjectCreated event** pushes a tiny pointer message (bucket, key, `video_id`) onto **Amazon SQS** or a **Kafka** media topic—never raw bytes.',
+          'Client calls `CompleteMultipartUpload`; **S3** commits the object atomically and emits a tiny pointer (bucket, key, `video_id`)—never raw bytes—into **SQS/Kafka**.',
         ],
       },
       {
-        lead: 'Process jobs with idempotent workers and a Dead-Letter Queue',
+        lead: 'Transcode idempotently with autoscaled workers and a Dead-Letter Queue',
         details: [
-          '**FFmpeg** workers split video on **GOP keyframes**, write outputs to deterministic S3 paths for **idempotency**, and route poison files to a **DLQ**.',
+          '**FFmpeg** workers split video on **GOP keyframes**, write **HLS/DASH** outputs to deterministic S3 keys for **idempotency**, and route poison files to a **DLQ**.',
+        ],
+      },
+      {
+        lead: 'Attach abort-multipart lifecycle cleanup and flip playback live',
+        details: [
+          'Set an **S3 Lifecycle rule** purging incomplete multipart parts after 24–72 hours, then atomically flip SQL to `READY` so viewers stream via **Edge CDN**.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Multipart/TUS vs. GOP Keyframe Chunks',
-        whenItWins: 'Multipart/TUS works for any file; GOP chunks enable immediate parallel per-scene transcoding.',
-        watchOut: 'GOP splitting requires client-side demuxing or a lightweight ingest splitter before parallel encoding.',
+        option: 'Direct-to-S3 Presigned vs. Upload Proxy',
+        whenItWins:
+          'Direct S3 removes 2x VPC/NAT egress costs and lets Object Storage absorb massive bandwidth bursts natively.',
+        watchOut:
+          'Upload proxies only pay off when inline malware scanning or byte inspection must run before storage lands.',
       },
       {
-        option: 'Job Queue (SQS) vs. Event Log (Kafka)',
-        whenItWins: 'SQS fits simple competing worker pools; Kafka wins when multiple consumers replay upload events.',
-        watchOut: 'SQS deletes messages on ack; Kafka adds partition sizing, consumer-group ops, and retention tuning.',
+        option: 'S3 Multipart vs. TUS Resumable Protocol',
+        whenItWins:
+          'S3 Multipart needs zero ingest servers; TUS wins for cross-cloud resumable uploads over flaky mobile links.',
+        watchOut:
+          'S3 caps uploads at 10,000 parts (size chunks wisely); TUS adds an ingest proxy tier and offset store.',
       },
       {
-        option: 'Direct-to-S3 vs. Custom Upload Proxy',
-        whenItWins: 'Direct presigned S3 removes API egress bills; proxies help when validating bytes inline.',
-        watchOut: 'Direct S3 needs strict signed size/MIME rules and lifecycle cleanup for abandoned parts.',
+        option: 'Amazon SQS vs. Apache Kafka',
+        whenItWins:
+          'SQS fits competing transcoder pools with per-message visibility timeouts, native DLQs, and zero broker operations.',
+        watchOut:
+          'SQS deletes acked messages; Kafka wins when moderation, search, and analytics must replay the same upload stream.',
       },
+      {
+        option: 'Single-Worker vs. Parallel GOP Encoding',
+        whenItWins:
+          'Single-worker FFmpeg stays simple for short clips; GOP-keyframe splitting shrinks 4K turnaround from hours to minutes.',
+        watchOut:
+          'Parallel GOP encoding requires a keyframe splitter, workflow orchestrator (**Temporal**), and final manifest stitcher.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Never proxy multi-GB uploads through App Servers**—keep compute on the tiny Control Plane and stream raw bytes straight to Object Storage.',
+      '**Always attach an S3 abort-incomplete-multipart lifecycle rule (24–72h)** or abandoned uploads will silently hoard terabytes of ghost storage.',
+      '**Put tiny S3 pointers in queues, never video bytes**—keep SQS/Kafka payloads to bucket, key, and `video_id` under a few KB.',
+      '**Pick SQS for competing worker pools; pick Kafka for multi-consumer replay** across transcoding, moderation, search, and analytics.',
     ],
     scaleBoundaries: [
       {
         lead: 'Single-region S3 ingest stalls for distant global creators',
         details: [
-          'Uploading 10 GB across continents over TCP suffers packet loss and throughput collapse even with concurrent multipart connections.',
-          'At YouTube or TikTok scale, terminate **QUIC/HTTP3** at nearby **edge ingest PoPs** (or **S3 Transfer Acceleration**) and backfill over private backbone.',
+          'Uploading 10 GB across oceans over raw TCP suffers packet loss and throughput collapse even across parallel multipart connections.',
+          'Terminate **QUIC/HTTP3** at nearby **edge ingest PoPs** (or **S3 Transfer Acceleration**) and backfill raw masters over private cloud backbone.',
         ],
       },
       {
         lead: 'Single-worker sequential encoding misses 4K turnaround targets',
         details: [
-          'Transcoding a two-hour 4K HDR master on one machine takes hours and risks spot-instance preemption halfway through.',
-          'Large media platforms split raw masters on 4-second **GOP keyframe** boundaries, encode segments in parallel across dozens of workers, then stitch manifests.',
+          'Transcoding a two-hour 4K HDR master on one host takes hours and risks spot-instance preemption halfway through the job.',
+          'Split masters on 4-second **GOP keyframe** boundaries, encode segments concurrently across dozens of spot workers, then stitch **HLS/DASH** manifests.',
         ],
       },
       {
-        lead: 'One linear queue breaks down on multi-stage media pipelines',
+        lead: 'One linear queue breaks down on multi-stage media DAGs',
         details: [
-          'Real uploads need parallel thumbnailing, captions, audio normalization, content moderation, and DRM packaging rather than one encode step.',
-          'Adopt a workflow orchestrator (**Temporal**, **AWS Step Functions**) or multi-consumer **Kafka** topics with dedicated priority lanes for live or VIP creators.',
+          'Production uploads need parallel thumbnailing, captions, audio loudness, content moderation, and DRM packaging—not one flat encoding step.',
+          'Graduate to a DAG orchestrator (**Temporal**, **AWS Step Functions**) or multi-consumer **Kafka** topics with priority lanes for live creators.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Corrupt poison-pill video crashes workers in an infinite retry loop',
+        failure: 'Corrupt poison-pill video crashes FFmpeg workers in an infinite loop',
         guardrail:
-          'Cap `maxReceiveCount` at 3–5 retries routing failures to a **Dead-Letter Queue (DLQ)**, and enforce hard per-job FFmpeg wall-clock timeouts.',
+          'Cap `maxReceiveCount` at 3–5 retries routing to a **Dead-Letter Queue (DLQ)**, and enforce hard per-job FFmpeg wall-clock and memory timeouts.',
       },
       {
-        failure: 'At-least-once queue redelivery encodes the same video twice',
-        guardrail:
-          'Make workers **idempotent** via deterministic S3 output keys, atomic `PROCESSING→READY` DB updates, and visibility-timeout heartbeats longer than max encode duration.',
-      },
-      {
-        failure: 'Abandoned multipart uploads silently hoard terabytes of orphaned storage',
+        failure: 'Abandoned multipart uploads silently hoard terabytes of invisible storage',
         guardrail:
           'Attach an **S3 Lifecycle rule** aborting incomplete multipart uploads after 24–72 hours and lock presigned URLs to strict byte-range limits.',
+      },
+      {
+        failure: 'At-least-once queue redelivery double-encodes or corrupts live playback',
+        guardrail:
+          'Write **idempotent** outputs to deterministic S3 paths (`/{videoId}/{seg}.ts`), heartbeat SQS visibility timeouts, and guard SQL status with conditional updates.',
       },
     ],
     interviewQA: [
       {
-        question: 'Why not stream video uploads through your load balancer and App Servers?',
+        question: 'Why does proxying multi-GB uploads through ALB and App Servers kill your fleet?',
         shortAnswer:
-          'Proxying gigabytes through App Servers pins worker connections, doubles cloud egress bills, and starves normal browsing APIs.',
+          'Slow byte streams pin app workers, trip load-balancer idle timeouts, double egress bills, and starve millisecond browsing traffic.',
         keyPoints: [
-          'The frontend loads from **Edge CDN** and hits **App Servers** only for tiny **Control Plane** auth and presigned multipart URLs.',
-          'Clients upload raw bytes directly to **Object Storage** (**Data Plane**), isolating slow multi-minute streams from millisecond API pools.',
-          'Bypassing compute cuts VPC ingress/egress traffic in half and lets S3 absorb upload bandwidth spikes natively.',
+          'Multi-minute mobile uploads tie up worker threads and buffers, causing health checks to fail and regular API calls to queue behind uploads.',
+          'Routing gigabytes through ALB → App Server → NAT Gateway → S3 doubles cloud transfer bills while adding zero business value.',
+          'Separating **Control Plane** (signed URLs) from **Data Plane** (direct **S3 Multipart**) lets Object Storage absorb massive bandwidth spikes natively.',
         ],
       },
       {
-        question: 'When should you pick Amazon SQS over Apache Kafka for upload pipelines?',
+        question: 'How do you make a 10 GB upload resumable when a creator drops Wi-Fi halfway?',
         shortAnswer:
-          'Pick SQS for simple competing transcoding workers; pick Kafka when multiple independent services must replay upload events.',
+          'Split the file into 8–64 MB parts with S3 Multipart or TUS so clients retry only missing chunks, never byte zero.',
+        keyPoints: [
+          'Clients persist completed part numbers and **ETags** locally (or query the **TUS** server offset on reconnect) to skip finished chunks.',
+          'Your API mints fresh short-lived presigned URLs only for remaining parts, while **S3 Lifecycle** rules purge permanently abandoned uploads after 48 hours.',
+        ],
+      },
+      {
+        question: 'Amazon SQS vs. Apache Kafka for upload pipelines—how do you choose?',
+        shortAnswer:
+          'Pick SQS for simple competing transcoders; pick Kafka when multiple independent services need to replay the same upload stream.',
         keyPoints: [
           '**SQS** gives per-message visibility timeouts, native **DLQ** routing, and near-zero broker operations for classic background encoding pools.',
-          '**Kafka** retains an ordered **event log**, letting moderation, search indexing, analytics, and encoders consume the same upload stream independently.',
+          '**Kafka** preserves an ordered, replayable **event log**, letting encoding, moderation, search indexing, and analytics consume uploads independently.',
         ],
       },
       {
-        question: 'What happens when a creator loses Wi-Fi halfway through a 4 GB upload?',
+        question: 'A transcoder crashes 80% through a video—how do you prevent lost work or duplicates?',
         shortAnswer:
-          'Resumable Multipart or TUS uploads continue from the last acknowledged chunk instead of restarting from byte zero.',
+          'Let queue visibility timeouts trigger automatic retry, and design workers to be strictly idempotent with deterministic S3 output keys.',
         keyPoints: [
-          'The client persists completed part numbers and ETags locally, or queries the **TUS** server offset on reconnect.',
-          'Your API signs fresh short-lived URLs only for missing parts, while **S3 lifecycle** rules automatically purge permanently abandoned uploads.',
+          'Healthy workers extend **SQS visibility timeouts** via heartbeats; when a host dies, the message automatically reappears for another worker.',
+          'Deterministic output keys (`s3://media/{videoId}/{seg}_1080p.ts`) and conditional `PROCESSING→READY` SQL updates ensure retries overwrite identically.',
         ],
       },
     ],
   },
 
+  // =========================================================================
+  // L7 — BLOCKING BOT ATTACKS
+  // =========================================================================
   L7: {
     missionId: 'L7',
     code: '07',
@@ -155,145 +210,198 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
     subtitle: 'L3/L4 Anycast vs. L7 WAF, Rate Limiters & Load Shedding',
     pdfFilename: '07-blocking-bot-attacks.pdf',
     architectureFlow:
-      'Internet → Anycast L3/L4 Scrubbing → Edge WAF & API Gateway (429 Limits) → Private LB → App Servers',
+      'Internet ─> Anycast L3/L4 ─> Edge WAF ─> API Gateway (Redis Lua 429) ─> Private ALB ─> App Fleet',
+    topologyDiagram: [
+      '[L3/L4 Network]  Internet ──> Anycast Scrubbing (Cloudflare / Shield)',
+      '                                    │ (Clean TCP/TLS)',
+      '[L7 WAF Layer]                Edge WAF (SQLi, JA4/TLS, Challenges)',
+      '                                    │ (CDN IP Allowlist + mTLS)',
+      '[L7 Rate Limit]               API Gateway <──> Redis (Atomic Lua)',
+      '                                │       │',
+      '                       (429) <──┘       └──> Private ALB ──> App Fleet',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'The board collapses perimeter security into one API Gateway & WAF block between DNS and Load Balancer that filters all red attack traffic in one hop.',
+      prodReality:
+        'Real defense spans three layers: upstream Anycast L3/L4 scrubbing outside your VPC, Edge L7 WAF rules, and an API Gateway enforcing Redis Lua + local rate buckets.',
+      biggestCaveat:
+        'Keying authenticated limits by IP alone locks out entire offices (NAT) and mobile carriers (CGNAT), while a leaked origin IP lets bots bypass your WAF completely.',
+    },
     straightAnswer: [
       {
-        lead: 'Separate L3/L4 network floods from L7 application bots',
+        lead: 'An API Gateway cannot stop a volumetric L3/L4 DDoS flood',
         details: [
-          'Volumetric **L3/L4 DDoS** (SYN/UDP floods) fills pipes before HTTP starts, so upstream **Anycast** scrubbing (**Cloudflare**, **AWS Shield**) must absorb it outside your VPC.',
-          '**L7 HTTP bots** send valid TLS requests to scrape or credential-stuff; stop them at your **WAF** and **API Gateway** before touching app servers.',
-        ],
-      },
-      {
-        lead: 'Shed abusive load early with fast HTTP 429 responses',
-        details: [
-          'Dropping a bot at the edge costs microseconds and kilobytes, whereas letting it reach **App Servers** exhausts CPU and **SQL** connection pools.',
-          'Return **HTTP 429** with a jittered `Retry-After` header so well-behaved SDKs back off cleanly while hostile scrapers get zero backend work.',
+          'Myth: dropping **Nginx** or **AWS WAF** inside your VPC stops 500 Gbps floods. Reality: SYN/UDP floods clog upstream pipes before HTTP ever starts.',
+          'Absorb **L3/L4 floods** outside your VPC with **Anycast** scrubbing (**Cloudflare**, **AWS Shield**); stop **L7 HTTP bots** at your **WAF** and **API Gateway**.',
         ],
       },
       {
         lead: 'Never key logged-in rate limits on IP address alone',
         details: [
-          'Thousands of users behind corporate **NAT** gateways or mobile **CGNAT** carriers share one public IP, turning IP-only caps into mass lockouts.',
-          'Key authenticated limits by `user_id`, `tenant_id`, or **API key**; reserve IP plus **JA4/TLS** fingerprints for unauthenticated login and signup endpoints.',
+          'Thousands of real employees behind one corporate **NAT** or shoppers on mobile **CGNAT** share a single IP, turning IP caps into mass customer lockouts.',
+          'Key authenticated limits by `user_id`, `tenant_id`, or **API key**; reserve IP plus **JA4/TLS** fingerprints strictly for unauthenticated login and signup routes.',
+        ],
+      },
+      {
+        lead: 'Shed abusive load early with fast HTTP 429 and seal your origin IP',
+        details: [
+          'Rejecting a bot at the edge costs microseconds and kilobytes, whereas letting it reach **App Servers** burns CPU and exhausts **SQL** connection pools.',
+          'Return `HTTP 429` with jittered `Retry-After` headers, and firewall your origin **ALB** to CDN/WAF traffic only so leaked IPs never bypass your shield.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Lock origin access and enable upstream Anycast DDoS scrubbing',
+        lead: 'Front DNS with Anycast scrubbing and lock origin security groups',
         details: [
-          'Route public DNS through **Cloudflare**, **Fastly**, or **AWS Shield + CloudFront**, and restrict VPC security groups so origin LBs reject direct internet traffic.',
+          'Route public DNS through **Cloudflare**, **Fastly**, or **CloudFront + Shield**, allowlisting only edge IP ranges plus origin **mTLS** on your **ALB**.',
         ],
       },
       {
-        lead: 'Roll out WAF rules and bot signals in count mode first',
+        lead: 'Roll out Edge WAF and bot-scoring rules in count-only mode first',
         details: [
-          'Enable **AWS WAF** or **Cloudflare WAF** rules for SQLi/XSS, bad **ASNs**, and headless-browser signals in log-only mode before flipping to block.',
+          'Enable managed SQLi/XSS, bad-**ASN**, and **JA4/TLS** bot signatures in log-only mode for 48 hours to eliminate false positives before blocking.',
         ],
       },
       {
-        lead: 'Enforce per-route rate limits at the API Gateway',
+        lead: 'Enforce per-route, identity-keyed quotas via atomic Redis Lua scripts',
         details: [
-          'Configure **Envoy**, **Kong**, or **API Gateway** quotas using local token caches plus atomic **Redis Lua** counters keyed by `user_id` or API key.',
-          'Apply tighter limits to costly routes (login, search, checkout) and emit `HTTP 429` with jittered `Retry-After` headers when buckets empty.',
+          'Run **Token Bucket** or **Sliding Window** counters inside **Redis Lua** at **Envoy/Kong** keyed by `user_id`/API key, with tighter caps on login and search.',
         ],
       },
       {
-        lead: 'Add adaptive load shedding inside backend services',
+        lead: 'Configure explicit fail-open vs. fail-closed fallbacks on the limiter',
         details: [
-          'When distributed bots slip past edge rules, use concurrency limits (**Envoy adaptive concurrency**) to shed low-priority requests fast with `HTTP 503`.',
+          'Set a 15–20 ms Redis timeout paired with an in-memory per-gateway fallback bucket so a Redis hiccup never causes total downtime or blind flooding.',
+        ],
+      },
+      {
+        lead: 'Add backend adaptive concurrency limits for stealth distributed bots',
+        details: [
+          'When residential-proxy botnets slip past edge rules, use **Envoy adaptive concurrency** on app tiers to shed low-priority calls fast with `HTTP 503`.',
         ],
       },
     ],
     tradeoffTable: [
       {
         option: 'Token Bucket vs. Sliding Window Counter',
-        whenItWins: 'Token Bucket allows clean short user bursts; Sliding Window prevents 2x edge-of-minute spikes.',
-        watchOut: 'Token Bucket lets sudden bursts pass briefly; exact Sliding Window Logs burn heavy Redis RAM.',
+        whenItWins:
+          'Token Bucket absorbs natural page-load bursts cleanly; Sliding Window stops 2x spikes across minute edges.',
+        watchOut:
+          'Token Bucket allows brief bursts through; exact Sliding Window Logs burn heavy Redis RAM per caller key.',
       },
       {
-        option: 'Edge Local Limits vs. Centralized Redis',
-        whenItWins: 'Local memory adds zero latency and survives Redis outages; Redis enforces exact global quotas.',
-        watchOut: 'Local counters allow N-times-limit overages across N PoPs; central Redis adds an RTT per call.',
+        option: 'Flat RPS Cap vs. Cost-Based Token Bucket',
+        whenItWins:
+          'Flat RPS suits uniform REST calls; Cost-Based buckets charge heavy GraphQL or search queries 50–500x more tokens.',
+        watchOut:
+          'Cost-Based limits need upfront query-cost estimation before execution so expensive payloads cannot slip in cheaply.',
       },
       {
-        option: 'Fail-Open vs. Fail-Closed Limiter',
-        whenItWins: 'Fail-open preserves checkout uptime during Redis blips; fail-closed protects banking and paid AI APIs.',
-        watchOut: 'Fail-open leaves backends exposed to floods; fail-closed turns a Redis hiccup into total downtime.',
+        option: 'Edge Local Counters vs. Centralized Redis',
+        whenItWins:
+          'Local memory adds zero latency and survives Redis outages; central Redis enforces strict global billing or login caps.',
+        watchOut:
+          'Local counters allow up to Nx overage across N PoPs; cross-region Redis adds a painful RTT per call.',
       },
+      {
+        option: 'Fail-Open vs. Fail-Closed Rate Limiter',
+        whenItWins:
+          'Fail-open protects checkout uptime during Redis blips; fail-closed protects banking, SMS OTPs, and costly AI endpoints.',
+        watchOut:
+          'Fail-open exposes backends to floods if Redis crashes; fail-closed turns any limiter hiccup into 100% customer downtime.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Scrub L3/L4 floods at Anycast edges; rate-limit L7 bots at the gateway**—no single VPC firewall box stops both.',
+      '**Never rate-limit authenticated users by IP alone**—corporate NAT and mobile CGNAT turn IP caps into self-inflicted enterprise lockouts.',
+      '**If your origin IP leaks, your WAF is theater**—enforce CDN IP allowlists plus origin mTLS so direct-to-IP bots drop immediately.',
+      '**Execute Redis read-check-decrement inside one atomic Lua script**—separate GET and INCR commands race under concurrent bot bursts.',
     ],
     scaleBoundaries: [
       {
         lead: 'Central Redis rate limiters choke past ~100k global RPS',
         details: [
-          'Crossing regions to query one **Redis** cluster adds tens of milliseconds per request and turns the limiter into a fragile bottleneck.',
-          'Switch to **edge-local approximate counters** synced asynchronously across PoPs via gossip or regional batching, trading exact global precision for sub-millisecond speed.',
+          'Crossing regions to query one central **Redis** cluster adds tens of milliseconds per request and turns the limiter into a fragile bottleneck.',
+          'Switch to **edge-local token batches** synced asynchronously across PoPs (~200 ms), trading tiny burst overage for sub-millisecond edge speed.',
         ],
       },
       {
-        lead: 'Static IP rules fail against residential-proxy botnets',
+        lead: 'Residential-proxy botnets defeat every static IP threshold',
         details: [
-          'Modern scrapers rotate across millions of hijacked home IPs, sending one slow request per address to stay beneath every per-IP threshold.',
-          'Layer behavioral **bot management**: **TLS/JA4** fingerprinting, device attestation, non-intrusive proof-of-work challenges (**Turnstile**), and session-level ML anomaly scoring.',
+          'Modern scrapers rotate across millions of hijacked home IPs, firing one slow request per address to stay beneath every per-IP cap.',
+          'Layer **JA4/TLS** fingerprinting, device attestation, non-intrusive proof-of-work challenges (**Turnstile**), and session-level behavioral scoring.',
         ],
       },
       {
         lead: 'Flat request-per-second caps fail when query costs vary 1000x',
         details: [
-          'One heavy GraphQL query or uncached search consumes 500x more CPU than a profile lookup, bypassing naive request-count limits easily.',
-          'Adopt **cost-based token buckets** where expensive endpoints deduct weighted tokens (or CPU-ms budgets) and priority tiers protect paying tenants.',
+          'One uncached wildcard search or deep GraphQL query burns 500x more DB CPU than a profile lookup, bypassing naive count limits easily.',
+          'Adopt **cost-based token buckets** deducting weighted query cost (or CPU-ms budgets) with priority tiers that protect paying tenants.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Attacker leaks origin IP and bypasses Cloudflare WAF completely',
+        failure: 'Leaked origin IP lets attackers bypass Cloudflare WAF and hit ALB directly',
         guardrail:
-          'Allowlist only CDN IP ranges in origin security groups, validate a rotated secret header (or **mTLS**), and replace any leaked origin IP.',
+          'Lock origin security groups to CDN IP ranges, enforce origin **mTLS** (or a rotated secret header), and immediately rotate any leaked IP.',
       },
       {
-        failure: 'Shared office NAT IP trips rate limit, locking out an enterprise client',
+        failure: 'Shared office NAT or mobile CGNAT trips IP cap, locking out real buyers',
         guardrail:
-          'Key authenticated limits by `user_id`/API key, raise soft caps for verified enterprise ASNs, and alert on `429` spikes broken down by tenant.',
+          'Key logged-in limits by `user_id`/API key, alert on tenant-grouped `429` spikes, and raise soft caps for verified enterprise ASNs.',
       },
       {
-        failure: 'Rate-limiter Redis failure either blocks real users or floods the DB',
+        failure: 'Rate-limiter Redis brownout either blocks real users or floods the DB',
         guardrail:
-          'Set a 20 ms Redis timeout with an in-memory per-node fallback bucket so gateways still shed extreme floods without going blind.',
+          'Cap Redis calls at a 20 ms timeout and fall back to a per-gateway in-memory **Token Bucket** sized to shield backend capacity.',
       },
     ],
     interviewQA: [
       {
-        question: 'Can an API Gateway and WAF stop a 500 Gbps DDoS flood?',
+        question: 'Can your API Gateway and AWS WAF stop a 500 Gbps volumetric DDoS flood?',
         shortAnswer:
           'No—volumetric L3/L4 floods saturate upstream network pipes long before packets ever reach your VPC or API Gateway.',
         keyPoints: [
-          '**L3/L4 DDoS** (SYN, UDP amplification) requires upstream **Anycast** scrubbing networks (**Cloudflare**, **AWS Shield**) absorbing terabits across global edge PoPs.',
-          'Your **WAF** and **API Gateway** defend **L7 HTTP**, catching scrapers, credential stuffing, and expensive query floods after TLS terminates.',
+          '**L3/L4 DDoS** (SYN floods, UDP amplification) must be absorbed across global **Anycast** scrubbing networks (**Cloudflare**, **AWS Shield**) with terabits of headroom.',
+          'Your **WAF** and **API Gateway** defend **L7 HTTP**, blocking credential stuffing, scrapers, and abusive queries only after TLS terminates.',
         ],
       },
       {
-        question: 'Token Bucket vs. Sliding Window Counter: which rate limiter do you pick?',
+        question: 'Why do IP-only rate limits break in production, and how should you key quotas?',
         shortAnswer:
-          'Default to Token Bucket for smooth user bursts; choose Sliding Window Counter when strict boundary smoothing is required.',
+          'Corporate NAT and mobile CGNAT share one public IP across thousands of real users, turning IP-only caps into mass lockouts.',
         keyPoints: [
-          '**Token Bucket** needs just two fields (tokens + timestamp) and naturally accommodates bursts like a web page firing parallel API calls.',
-          'Fixed windows permit 2x spikes right across minute boundaries; **Sliding Window Counter** approximates rolling averages in O(1) memory without logging timestamps.',
+          'Key authenticated routes by `user_id`, `tenant_id`, or **API key** so one noisy user never locks out an entire office or carrier.',
+          'On unauthenticated login/signup routes, combine IP with **JA4/TLS** fingerprints and per-account lockout buckets to stop distributed credential stuffing.',
         ],
       },
       {
-        question: 'How do you stop rate limiting from blocking genuine shoppers during a flash sale?',
+        question: 'Token Bucket vs. Sliding Window vs. Cost-Based buckets—when do you pick each?',
         shortAnswer:
-          'Key quotas by authenticated identity, shed optional endpoints first, and return HTTP 429 with jittered Retry-After headers.',
+          'Default to Token Bucket for normal API bursts, Sliding Window for strict boundary smoothing, and Cost-Based buckets for variable-cost queries.',
         keyPoints: [
-          'Never rate-limit logged-in traffic purely by **IP** because mobile **CGNAT** and corporate NAT collapse thousands of real customers onto one IP.',
-          'Serve hot catalog pages from **Edge CDN** and degrade non-critical widgets (recommendations, reviews) before rejecting core checkout calls.',
+          '**Token Bucket** stores only two fields (tokens + timestamp) and absorbs natural multi-call page loads cleanly in O(1) memory.',
+          '**Sliding Window Counter** eliminates 2x minute-edge spikes; **Cost-Based buckets** charge weighted tokens when one GraphQL query equals 500 simple reads.',
+        ],
+      },
+      {
+        question: 'Should your rate limiter fail open or fail closed if Redis goes down?',
+        shortAnswer:
+          'Default to fail-open with a local in-memory fallback bucket for core UX, and fail-closed only on money, OTP, or costly AI routes.',
+        keyPoints: [
+          'Pure fail-closed turns a 30-second **Redis** failover into a 100% outage; pure fail-open leaves your SQL primary naked under a live flood.',
+          'A 20 ms Redis timeout falling back to local per-node buckets preserves real users while capping worst-case blast radius cleanly.',
         ],
       },
     ],
   },
 
+  // =========================================================================
+  // L8 — SPLITTING A GIANT DATABASE
+  // =========================================================================
   L8: {
     missionId: 'L8',
     code: '08',
@@ -301,147 +409,203 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
     subtitle: 'Zero-Downtime Shard Migration, Routing, Replicas & OLTP vs. Warehouse',
     pdfFilename: '08-splitting-a-giant-database.pdf',
     architectureFlow:
-      'App → Shard Router (Vitess/Citus/Ring) → N Shards [Primary + Replicas] | CDC → Kafka → Lakehouse',
+      'App ─> Shard Router (Vitess/Citus/ProxySQL) ─> N Shards [Primary+Replicas] | CDC ─> Lakehouse',
+    topologyDiagram: [
+      'App ──> Shard Router [shard = ring.lookup(hash(user_id))]',
+      '          ├─> Shard 1 (Primary) ──> Replica 1A / 1B',
+      '          └─> Shard 2 (Primary) ──> Replica 2A / 2B',
+      '          (1 request hits 1 shard; fleet traffic spans all N shards)',
+      '',
+      'OLTP Shards (point lookups) ──CDC/Kafka──> Warehouse/Lakehouse (scans)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'The board bundles each shard and its read replicas into one Sharded DB node and lights both router wires simultaneously because fleet-wide traffic hits both shards.',
+      prodReality:
+        'Each shard is a separate Primary + Read Replicas cluster; the Shard Router computes ring.lookup(hash(user_id)) so every single request hits exactly one shard.',
+      biggestCaveat:
+        'Once sharded by user_id, querying any non-shard key (like all orders for merchant_id) triggers scatter-gather across every shard—where p99 equals your slowest shard (#1 regret).',
+    },
     straightAnswer: [
       {
-        lead: 'Sharding is not a config toggle—you provision new clusters',
+        lead: 'Sharding is NOT a config toggle—you literally create new databases',
         details: [
-          'Read replicas never scale writes because every mutation still hits one Primary; sharding splits rows across **N independent database clusters**.',
-          'You do not flip a Postgres flag—you provision new shard clusters with an app router, adopt **Vitess/Citus**, or move to **CockroachDB/DynamoDB**.',
+          'Myth: you toggle sharding on your old DB. Reality: no `ALTER TABLE ... SHARD` exists—each shard is a separate DB process with its own disk, WAL, and RAM.',
+          'Real sharding needs three layers: `N` physical shard instances, a partition-key map, and a **Shard Router** (**Vitess VTGate**, **Citus**, **ProxySQL**, or app-side hash-ring library).',
         ],
       },
       {
-        lead: 'Every shard still runs its own Primary plus Read Replicas',
+        lead: 'Every shard still needs its own Read Replicas, and each request hits ONE shard',
         details: [
-          'Sharding never replaces replication: each shard is a mini-cluster (**1 Primary + Read Replicas**) providing high-availability failover and shard-local read scaling.',
-          'Your **Partition Key** (`user_id`, `tenant_id`) routes queries straight to one shard, avoiding multi-shard **scatter-gather** queries that wreck p99 latency.',
+          'Sharding scales writes and disk, never single-node HA—one level down, every shard is its own **Primary + Read Replicas** mini-cluster for failover and local read offload.',
+          'Routing runs `shard = ring.lookup(hash(user_id))`: each individual query hits ONE shard, even though aggregate traffic across your fleet lights every shard wire.',
         ],
       },
       {
-        lead: 'Shard last—cross-shard joins and hot keys add permanent cost',
+        lead: 'Shard last—and never confuse 5 trillion analytical rows with OLTP shards',
         details: [
-          'Exhaust query tuning, archiving, and vertical scaling first; once sharded, **cross-shard joins** and distributed transactions become slow and operationally brittle.',
-          '**Consistent hashing** balances write load evenly, while **LSM-Tree** engines boost sequential writes and **B-Tree** engines preserve fast point reads and row locking.',
+          'Exhaust indexing, archiving, and vertical scaling first; sharding breaks cross-shard joins and multi-row ACID transactions while adding permanent rebalancing overhead.',
+          '5 trillion rows alone never mandates shards: high-concurrency point writes belong in **OLTP shards**, while cross-row analytical scans belong in a **Warehouse/Lakehouse** fed by **CDC**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Provision N shard clusters and deploy the routing layer',
+        lead: 'Pick the shard key first from your write and lookup access patterns',
         details: [
-          'Provision N new clusters (each **Primary + Replica**) and ship a **routing layer**—app-level hash ring or **Vitess/Citus** proxy—initially routing to legacy.',
+          'Choose a high-cardinality key present on every write (`user_id`, `tenant_id`) and reject skewed keys like `created_at` that create a hot shard on "today".',
         ],
       },
       {
-        lead: 'Turn on dual-writes to legacy Primary and target shards',
+        lead: 'Put a Shard Router in front of your legacy database',
         details: [
-          'Write new mutations to both the legacy Primary (still source of truth) and the routed shard while logging dual-write discrepancies safely.',
+          'Ship **Vitess VTGate**, **Citus**, **ProxySQL**, or a smart hash-ring driver—your single biggest code change—initially routing 100% of queries to legacy.',
         ],
       },
       {
-        lead: 'Backfill historical rows via CDC and verify checksums',
+        lead: 'Keep the old DB as Shard 0 and enable dual-write or CDC',
         details: [
-          'Copy historical rows into new shards via throttled batch jobs or **CDC** (**Debezium**, **Vitess VReplication**) without starving legacy disk IOPS.',
-          'Run continuous row-count and column **checksum reconciliation** comparing legacy against shards until data drift hits strictly zero under live writes.',
+          'Provision new physical shard clusters (**Primary + Read Replicas**) and enable **dual-write** or **CDC** (**Debezium**, **VReplication**) so fresh writes land in both layouts.',
         ],
       },
       {
-        lead: 'Shadow-read, cut reads over, then stop legacy writes',
+        lead: 'Backfill historical rows into target shards under strict IOPS throttling',
         details: [
-          'Enable **shadow reads** diffing shard responses against legacy, ramp live reads 1%→100%, flip write authority, keep reverse-CDC briefly, then retire legacy.',
+          'Copy historical rows into the owning shard by partition key via throttled batches so legacy Primary disk IOPS and replication lag never melt.',
+        ],
+      },
+      {
+        lead: 'Verify per-shard checksums and flip live reads shard-by-shard',
+        details: [
+          'Run continuous row-count and column **checksum reconciliation** until drift is zero, validate shadow reads, then shift live reads through the router shard-by-shard.',
+        ],
+      },
+      {
+        lead: 'Flip writes to the router, hold reverse-CDC, then retire legacy',
+        details: [
+          'Cut write authority to the **Shard Router**, stream **reverse-CDC** briefly for instant rollback safety, then decommission the old Primary and Read Replica.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Consistent Hashing vs. Key-Range Sharding',
-        whenItWins: 'Consistent hashing + vnodes balances writes evenly; Key-Range enables fast ordered range scans.',
-        watchOut: 'Hashing breaks range queries; Key-Range creates hot shards on monotonically growing timestamps.',
+        option: '5T Rows: High-Concurrency OLTP Shards',
+        whenItWins:
+          'High-concurrency millisecond point reads and writes keyed by `user_id` on **DynamoDB**, **Cassandra**, **Citus**, or **Vitess**.',
+        watchOut:
+          'Scanning trillions of rows across shards triggers brutal **scatter-gather** latency that melts live transactional p99.',
       },
       {
-        option: 'B-Tree vs. LSM-Tree Engine',
-        whenItWins: 'B-Trees (Postgres/MySQL) win predictable point reads; LSM-Trees (RocksDB/Cassandra) absorb heavy sequential writes.',
-        watchOut: 'B-Trees hit random write amplification; LSM-Trees add read lookups and background compaction spikes.',
+        option: '5T Rows: Data Warehouse / Lakehouse',
+        whenItWins:
+          'Columnar analytical scans ("revenue by region last quarter") on **Snowflake**, **BigQuery**, **Redshift**, or **Iceberg + Athena**.',
+        watchOut:
+          'High per-query startup latency and poor row-level updates; never put a warehouse on a live user checkout path.',
       },
       {
-        option: 'Sharded OLTP vs. Columnar Warehouse',
-        whenItWins: 'Sharded OLTP serves millisecond single-key queries; Warehouses scan trillions of rows for analytics.',
-        watchOut: 'Analytical scans on OLTP destroy p99; warehouses are high-latency and bad for row updates.',
+        option: '5T Rows: Both (OLTP Shards + CDC → Lakehouse)',
+        whenItWins:
+          'CQRS-style split: OLTP shards stay source of truth while **CDC/Kafka** streams every mutation into a Warehouse/Lakehouse.',
+        watchOut:
+          'Adds async ETL lag and schema-drift upkeep; still strictly forbid ad-hoc BI scans against live OLTP shards.',
       },
+      {
+        option: 'Proxy Router (Vitess/Citus/ProxySQL) vs. App Ring',
+        whenItWins:
+          'Proxy routers keep polyglot services thin and centralize connection pooling; app-side rings shave 2–3 ms per hop.',
+        watchOut:
+          'Proxies add an HA tier to operate; app-side rings force every language SDK to track live topology updates.',
+      },
+    ],
+    rulesOfThumb: [
+      '**5 trillion rows alone isn’t the deciding factor—write rate × access pattern is** (OLTP point lookups vs. columnar scans).',
+      '**There is no ALTER TABLE SHARD flag**—you literally create N separate Primary+Replica DBs and place a Shard Router in front.',
+      '**Never run analytics on live OLTP shards**—stream changes via CDC/Kafka into a Data Warehouse or Lakehouse instead.',
+      '**Every query missing the shard key pays a scatter-gather tax** where p99 latency equals the slowest shard in your fleet.',
     ],
     scaleBoundaries: [
       {
-        lead: '5 trillion rows belong in a Lakehouse, not OLTP shards',
+        lead: '5 trillion rows demand lean OLTP shards plus a columnar Lakehouse',
         details: [
-          'Keep **OLTP shards** lean with hot, recent transactional rows keyed by `user_id`/`tenant_id` for low-latency single-key reads and writes—never run giant scans.',
-          'Feed OLTP changes asynchronously via **CDC + Kafka** (or **Airbyte**) into a **columnar Warehouse/Lakehouse** (**Snowflake**, **BigQuery**, **ClickHouse**, **Iceberg on S3**) for trillion-row analytics.',
+          'Keep **OLTP shards** compact with hot, recent transactional rows keyed by `user_id` so **B-Tree** or **LSM-Tree** indexes stay fast in memory.',
+          'Stream all shard writes via **CDC + Kafka** into **Snowflake**, **BigQuery**, **Redshift**, or **Iceberg + Athena**, then archive/TTL cold OLTP rows.',
         ],
       },
       {
         lead: 'Celebrity hot partitions defeat even consistent hashing',
         details: [
-          'Hashing maps every row for one viral tenant onto a single shard, maxing out one Primary’s CPU while 63 peer shards sit idle.',
-          'Mitigate hot keys with **key salting** (appending 0–9 suffixes with fan-in reads), dedicated **tenant-isolated shards**, or aggressive **Redis** caching upstream.',
+          'Consistent hashing still maps every row for one viral `tenant_id` onto one shard, maxing one Primary’s CPU while 63 peers sit idle.',
+          'Mitigate hot keys with **key salting** (0–9 suffix + fan-in read), dedicated **tenant-isolated shards**, or aggressive **Redis** caching upstream.',
         ],
       },
       {
-        lead: 'Static app-level sharding breaks; move to elastic distributed SQL',
+        lead: 'Static hand-rolled sharding breaks when resharding 16 → 64 clusters',
         details: [
-          'Resharding 16 hand-rolled Postgres clusters into 64 forces scary custom migrations every time write QPS or disk capacity doubles.',
-          'At extreme scale, adopt **Vitess** online shard-splitting, **CockroachDB/Spanner** Raft range splits, or **DynamoDB** auto-partitioning for hands-off live rebalancing.',
+          'Manual hash-ring fleets force risky custom backfills and dual-write campaigns every time write QPS or storage capacity doubles.',
+          'At extreme scale, adopt **Vitess** online shard-splitting, **CockroachDB/Spanner** Raft range splits, or **DynamoDB** auto-partitioning.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Querying a non-partition key triggers scatter-gather across all 64 shards',
+        failure: 'Querying a non-shard key ("orders by merchant_id") triggers scatter-gather across all shards',
         guardrail:
-          'Maintain secondary lookup tables (e.g., email→`user_id`) or index search fields in **Elasticsearch** so OLTP queries stay single-shard.',
+          'Project an async **CDC** lookup table sharded by `merchant_id` (or index search fields in **Elasticsearch**) so live OLTP stays single-shard.',
       },
       {
-        failure: 'Silent dual-write failure creates undetectable drift during shard migration',
+        failure: 'Silent dual-write failure creates undetectable row drift during shard migration',
         guardrail:
-          'Run continuous idempotent **checksum reconciliation** comparing legacy rows against shards and replay mismatches from **CDC** before cutting reads or writes.',
+          'Run continuous idempotent per-shard **checksum reconciliation** against legacy rows and replay **CDC** diffs until drift hits strictly zero before cutover.',
       },
       {
-        failure: 'Single-node shard Primary crashes and knocks 1/N of customers offline',
+        failure: 'One shard’s Primary crashes and takes 1/N of customers completely offline',
         guardrail:
-          'Deploy every shard as a multi-AZ **Primary + Read Replica(s)** mini-cluster with automated failover so no shard is ever a SPOF.',
+          'Deploy every physical shard as a multi-AZ **Primary + Read Replicas** mini-cluster with fenced automated failover so no shard is ever a SPOF.',
       },
     ],
     interviewQA: [
       {
-        question: 'How do you migrate a live 10 TB Postgres DB to shards with zero downtime?',
+        question: 'Do I configure my old DB as sharded, or literally create new database instances?',
         shortAnswer:
-          'Provision new shard clusters behind a router, dual-write, backfill via CDC with checksums, shadow-read, cut reads, then switch writes.',
+          'You literally create new database instances—sharding is never a toggle you flip on an existing Postgres or MySQL primary.',
         keyPoints: [
-          'It is not a config toggle—provision **N shard clusters** (each Primary + Replica) behind an app hash ring or **Vitess/Citus** proxy.',
-          'Enable **dual-writes**, backfill history via throttled **CDC/batch**, and verify zero row drift with automated **checksums** before switching reads.',
-          'Run **shadow reads**, cut live reads to 100%, flip write authority, and keep reverse-CDC briefly for instant rollback safety.',
+          'There is no `ALTER TABLE ... SHARD` command; each shard is an independent DB process with its own storage, WAL, CPU, and RAM.',
+          'You add a **Shard Router** (**Vitess VTGate**, **Citus**, **ProxySQL**, or smart driver), treat legacy as Shard 0, **dual-write/CDC**, backfill, checksum, then flip reads and writes.',
         ],
       },
       {
-        question: 'Do sharded databases still need read replicas?',
+        question: 'Do shards still need read replicas, and how does routing work per request?',
         shortAnswer:
-          'Yes—each shard runs its own Primary plus Read Replicas for HA failover and shard-local read scaling.',
+          'Yes—one level down, every shard runs Primary + Read Replicas, and each individual request routes to exactly ONE shard.',
         keyPoints: [
-          'Sharding scales **write capacity** and total storage horizontally, while replicas keep each individual shard alive when its Primary hardware dies.',
-          'Read-heavy shards can add extra local **read replicas** independently without resharding the entire fleet or touching cooler partitions.',
+          'Sharding scales writes and storage, while per-shard **read replicas** provide HA failover when a shard Primary crashes and absorb shard-local read bursts.',
+          'The **Shard Router** computes `shard = ring.lookup(hash(user_id))` so one request hits one shard; aggregate fleet traffic is why every shard stays active.',
         ],
       },
       {
-        question: 'We have 5 trillion records—sharded OLTP database or Data Warehouse/Lakehouse?',
+        question: 'We have 5 trillion records—should we use sharded databases or a data warehouse?',
         shortAnswer:
-          'Keep hot single-key transactional rows in sharded OLTP, and stream all 5 trillion records into a columnar Warehouse or Lakehouse.',
+          '5 trillion rows alone isn’t the deciding factor—write rate × access pattern decides: OLTP shards, a Warehouse/Lakehouse, or both.',
         keyPoints: [
-          '**OLTP shards** serve millisecond point lookups by `user_id`/`tenant_id`; scanning trillions of rows across shards triggers catastrophic **scatter-gather** latency.',
-          'Stream shard mutations via **CDC / Kafka / Airbyte** into **Snowflake**, **BigQuery**, **Databricks**, **ClickHouse**, or **Iceberg on S3** for fast columnar aggregations.',
-          'Archive or TTL cold OLTP records once landed in the lakehouse so transactional shard disks and **B-Tree** indexes remain compact.',
+          'High-concurrency point lookups/writes need **sharded OLTP** (**DynamoDB**, **Cassandra**, **Citus**, **Vitess**); cross-row analytical scans need **Snowflake**, **BigQuery**, **Redshift**, or **Iceberg + Athena**.',
+          'When you need both, run two systems (CQRS-style): **OLTP shards** as source of truth streaming via **CDC/Kafka** into a **Lakehouse**—never scan live shards.',
+        ],
+      },
+      {
+        question: 'We sharded orders by user_id, and Product now wants "all orders for merchant_id"—what breaks?',
+        shortAnswer:
+          'Queries missing the shard key become scatter-gather calls hitting every shard, where p99 latency equals the slowest shard.',
+        keyPoints: [
+          'Fanning one query across 64 shards multiplies connection load 64x and turns one shard’s compaction pause into a fleet-wide timeout.',
+          'Fix it by maintaining an async **CDC** global index table keyed by `merchant_id` or serving merchant dashboards from **Elasticsearch** or your **Lakehouse**.',
         ],
       },
     ],
   },
 
+  // =========================================================================
+  // L9 — SURVIVING CRASHES
+  // =========================================================================
   L9: {
     missionId: 'L9',
     code: '09',
@@ -449,94 +613,134 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
     subtitle: 'Multi-AZ N+1 Redundancy, Circuit Breakers, Retries & Failover',
     pdfFilename: '09-surviving-crashes.pdf',
     architectureFlow:
-      'Multi-AZ Edge → Active-Active LBs → N+1 App Fleet (Breakers) → Primary/Standby DB + Fencing → SLOs',
+      'Clients (Jitter + 10% Retry Cap) ─> 3-AZ Active-Active ALB & Apps ─> Sync DB + Raft Fencing',
+    topologyDiagram: [
+      'Clients (Jitter + 10% Retry Cap) ──> Multi-AZ Edge / Active-Active ALB',
+      '  ├─ AZ-1: App Pool (60% peak) ─┐',
+      '  ├─ AZ-2: App Pool (60% peak) ─┼─> DB Primary (Lease Epoch #42)',
+      '  └─ AZ-3: App Pool (60% peak) ─┘      │ (Sync WAL)     ▲',
+      '                                       ▼                │ Fence/STONITH',
+      '     Raft/etcd Quorum (3-AZ) ─────> Standby DB (Promotes Epoch #43)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'The board mirrors each tier into twin nodes plus an Auto-Healer Monitor and seamlessly reroutes traffic to the surviving twin when Chaos crashes a node.',
+      prodReality:
+        'Managed edges (Route 53, ALB, S3) are already multi-AZ; real HA runs 3-AZ Active-Active N+1 compute plus Raft/etcd quorum and fencing tokens on stateful databases.',
+      biggestCaveat:
+        'Failover is never zero-cost: probes take 5–30s, in-flight sockets drop, cold caches slam databases, and naive retries turn a 10% brownout into a 100% outage.',
+    },
     straightAnswer: [
       {
-        lead: 'N+1 active-active capacity math must absorb losing a full AZ',
+        lead: 'Failover is NEVER zero-cost, and cold standbys silently rot',
         details: [
-          'Spread stateless tiers across **3 Availability Zones** under 60–65% peak utilization so losing one entire zone never saturates surviving nodes.',
-          'Avoid cold standbys—idle backup servers routinely fail during real outages from config drift, cold caches, or untested schema changes.',
+          'Myth: a backup server makes crashes invisible. Reality: health probes take 5–30s, in-flight requests abort, and cold caches slam surviving tiers on switchover.',
+          'Idle **cold standbys** rot from config drift, expired certs, and missed migrations—run **3-AZ Active-Active N+1** under 60–65% peak load so every backup runs live.',
         ],
       },
       {
-        lead: 'Bound retries and fail fast before blips cascade into outages',
+        lead: 'Unbounded retries turn small slowdowns into self-inflicted 100% outages',
         details: [
-          'Instant retries multiply traffic 3–10x onto an overloaded dependency; control them with **exponential backoff**, **full jitter**, and a **10% retry budget**.',
-          'Wrap unstable dependencies in **circuit breakers** so callers fail fast and return **gracefully degraded** fallbacks instead of exhausting thread pools.',
+          'Three stacked services retrying 3x each multiply one slow request into **27 downstream calls**, burying a struggling dependency inside a permanent **retry storm**.',
+          'Bound retries with **exponential backoff + full jitter** and a **10% retry budget**, and trip **circuit breakers** to serve degraded fallbacks instead of exhausting threads.',
         ],
       },
       {
-        lead: 'Database failover needs consensus and fencing to stop split-brain',
+        lead: 'Database failover without quorum and fencing causes split-brain corruption',
         details: [
-          'Stateless web pods fail over in seconds, whereas a partitioned DB Primary can accept stale writes after a standby promotes (**split-brain**).',
-          'Use **Raft/Paxos** quorum (**Patroni + etcd**, **RDS Multi-AZ**) with strict **fencing tokens** or leases so deposed leaders cannot commit writes.',
+          'A GC pause or network glitch makes a live Primary look dead; blindly promoting a standby leaves two leaders accepting conflicting writes (**split-brain**).',
+          'Require **Raft/Paxos** majority quorum (**Patroni + etcd**, **RDS Multi-AZ**) plus **STONITH** or monotonic **fencing tokens** so storage rejects deposed leader writes.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Deploy stateless tiers active-active across 3 AZs with N+1 headroom',
+        lead: 'Size 3-AZ Active-Active stateless fleets for instant N+1 headroom',
         details: [
-          'Configure **Kubernetes** topology spread constraints or **AWS ASGs** across 3 AZs sized so remaining zones hold 100% peak QPS before autoscaling reacts.',
+          'Spread pods across **3 Availability Zones** under 60–65% peak load so two surviving zones absorb 100% QPS immediately—never rely on slow autoscaling mid-outage.',
         ],
       },
       {
-        lead: 'Keep health probes shallow and set load-balancer panic floors',
+        lead: 'Keep health probes shallow and enable load-balancer panic floors',
         details: [
-          'Separate **liveness** (process alive) from **readiness** probes—never let a slow DB make Kubernetes restart every healthy API pod at once.',
-          'Set **Envoy** or **ALB** panic thresholds (e.g., stop ejecting below 50% healthy hosts) to prevent cascading false-positive fleet ejections.',
+          'Separate local **liveness** checks from **readiness** (never query SQL in liveness), and set **Envoy/ALB** panic floors (e.g., 50%) to stop cascading fleet ejections.',
         ],
       },
       {
-        lead: 'Enforce deadlines, jittered retries, and circuit breakers in clients',
+        lead: 'Enforce deadlines, jittered backoff, retry budgets, and circuit breakers',
         details: [
-          'Propagate tight end-to-end deadlines, apply **exponential backoff + jitter** inside a **10% retry budget**, and isolate slow downstreams with **circuit breakers** and bulkheads.',
+          'Propagate strict deadlines, retry at one hop with **exponential backoff + full jitter** inside a **10% retry budget**, and wrap slow dependencies in **breakers**.',
         ],
       },
       {
-        lead: 'Automate fenced DB failover and test via SLOs and GameDays',
+        lead: 'Automate consensus-fenced database failover and guard cold caches',
         details: [
-          'Run **RDS Multi-AZ**, **Aurora**, or **Patroni** with automated **fencing**, page only on **SLO error-budget burn**, and rehearse failovers in quarterly **GameDays**.',
+          'Run **RDS Multi-AZ**, **Aurora**, or **Patroni + etcd** with **STONITH/fencing tokens**, and pair **singleflight** with stale-while-revalidate to blunt post-failover cache misses.',
+        ],
+      },
+      {
+        lead: 'Alert on SLO error-budget burn and rehearse live GameDays quarterly',
+        details: [
+          'Page on user-facing **SLO burn rate** rather than noisy CPU spikes, and deliberately kill DB leaders and evacuate AZs in business-hours **GameDays**.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Active-Active vs. Active-Passive Failover',
-        whenItWins: 'Active-Active stays continuously warm with near-zero switchover; Active-Passive simplifies single-writer relational databases.',
-        watchOut: 'Active-Active costs more and complicates multi-region writes; Active-Passive hides config drift until failover.',
+        option: '3-AZ Active-Active vs. Cold Standby',
+        whenItWins:
+          'Active-Active stays continuously warm at 50% headroom cost; cold standbys cut bills only for non-critical batch jobs.',
+        watchOut:
+          'Cold standbys silently rot from config drift and cold caches, routinely failing the exact night disaster hits.',
       },
       {
         option: 'Sync vs. Async Standby Replication',
-        whenItWins: 'Synchronous replication delivers RPO=0 zero data loss; Async preserves low normal write latency.',
-        watchOut: 'Sync stalls writes when standbys lag; Async drops recent commits during abrupt Primary crashes.',
+        whenItWins:
+          'Synchronous standby gives **RPO=0** zero committed data loss on failover; async protects normal write p99 speed.',
+        watchOut:
+          'Sync stalls writes whenever a standby lags; async drops recent un-replicated commits during abrupt Primary crashes.',
       },
       {
         option: 'Circuit Breaker vs. Deep Request Queue',
-        whenItWins: 'Circuit breakers protect caller thread pools and serve fallbacks; short queues smooth micro-bursts.',
-        watchOut: 'Hair-trigger breakers shed recoverable calls; deep queues push tail latency past client timeouts.',
+        whenItWins:
+          'Circuit breakers shield caller threads and serve degraded fallbacks fast; short queues smooth sub-second micro-bursts.',
+        watchOut:
+          'Hair-trigger breakers shed recoverable traffic; deep queues push tail latency past client timeouts and trigger retries.',
       },
+      {
+        option: 'Retry Budget + Jitter vs. Fixed Retries',
+        whenItWins:
+          'A **10% retry budget** with full jitter heals transient blips without amplifying load across multi-hop call graphs.',
+        watchOut:
+          'Fixed per-hop retries multiply exponentially (3³ = 27x load) across services and lock recovering hosts in death spirals.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Failover is never zero-cost**—budget for 5–30s detection lag, dropped in-flight calls, and a cold-cache herd on surviving nodes.',
+      '**An idle cold standby is a broken standby**—if it never serves live traffic or GameDay drills, assume config drift already killed it.',
+      '**Never promote a database on timeouts alone**—without quorum consensus plus STONITH or fencing tokens, partitions create split-brain.',
+      '**Cap retries at a 10% budget with full jitter at one hop only**—unbounded retries turn 10% brownouts into 100% outages.',
     ],
     scaleBoundaries: [
       {
         lead: 'Single-region Multi-AZ cannot survive a regional control-plane failure',
         details: [
-          'Shared regional control planes (IAM, DNS updates, bad global deploys) can take down all three AZs inside one cloud region simultaneously.',
-          'For 99.99%+ targets, move to **multi-region active-active** with **Anycast/DNS** failover and **cell-based architectures** capping blast radius per user cohort.',
+          'Shared regional IAM, DNS control planes, or bad global deploys can knock out all three AZs inside one cloud region simultaneously.',
+          'Above 99.99%, move to **multi-region active-active** with **Anycast/DNS** failover and **cell-based architectures** capping blast radius per cohort.',
         ],
       },
       {
-        lead: 'Cold caches after failover unleash thundering herds on databases',
+        lead: 'Cold caches after regional failover unleash database thundering herds',
         details: [
-          'Shifting 100% of a failed region’s traffic into a peer region with a cold **Redis** cluster slams the database with cache misses.',
-          'Pre-warm cross-region caches via async replication, collapse duplicate misses with **singleflight**, and shed non-essential reads while caches refill.',
+          'Shifting 100% of a failed region’s traffic onto a peer region with a cold **Redis** cluster slams the database with cache misses.',
+          'Pre-warm cross-region caches via async replication, collapse duplicate misses with **singleflight**, and shed optional widgets while caches refill.',
         ],
       },
       {
-        lead: 'Chasing five nines (99.999%) explodes cost and freezes velocity',
+        lead: 'Chasing five nines (99.999%) explodes cost and freezes product velocity',
         details: [
-          'Every extra nine cuts annual downtime 10x (52 minutes at 99.99% down to 5 minutes at 99.999%), demanding multi-region quorum complexity.',
-          'Govern reliability with **SLO error budgets**: ship fast when budget is healthy, and freeze risky features only when error burn spikes.',
+          'Each extra nine cuts annual downtime 10x (52 min at 99.99% down to 5 min at 99.999%), demanding multi-region quorum complexity.',
+          'Govern reliability with **SLO error budgets**: ship fast when budget is healthy, and freeze risky launches only when error burn spikes.',
         ],
       },
     ],
@@ -544,45 +748,54 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
       {
         failure: 'Synchronized retries create a retry storm that crushes a recovering service',
         guardrail:
-          'Combine **exponential backoff + full jitter**, cap retries at a **10% retry budget**, and retry only at the outermost hop to avoid amplification.',
-      },
-      {
-        failure: 'Deep health probe checks DB and ejects every healthy web server',
-        guardrail:
-          'Keep LB health checks local and shallow, enable **panic-mode ejection floors**, and return **gracefully degraded** fallbacks when the database stalls.',
+          'Combine **exponential backoff + full jitter**, enforce a **10% retry budget**, and retry only at the outermost hop to stop amplification.',
       },
       {
         failure: 'Network partition promotes standby while old Primary keeps writing (split-brain)',
         guardrail:
-          'Require majority **quorum consensus** before promotion, revoke the deposed leader’s **fencing token/lease**, and terminate stale connections before accepting new writes.',
+          'Require **Raft/etcd** majority quorum before promotion and enforce monotonic **fencing tokens** or **STONITH** cutoffs on the deposed leader.',
+      },
+      {
+        failure: 'Deep health probe queries SQL and makes Kubernetes/ALB eject every healthy pod',
+        guardrail:
+          'Keep liveness probes local and shallow, enable **LB panic-mode floors**, and serve **gracefully degraded** fallbacks when the database stalls.',
       },
     ],
     interviewQA: [
       {
-        question: 'How much spare capacity do you need to survive losing an Availability Zone?',
+        question: 'Why is failover never zero-cost, and why do cold standbys fail at 3 AM?',
         shortAnswer:
-          'In a 3-AZ active-active fleet, cap normal peak utilization at 60–65% so two surviving zones absorb full peak load.',
+          'Failover adds detection lag, dropped in-flight calls, and cold-cache herds—and idle cold standbys silently rot from config drift.',
         keyPoints: [
-          'With **2 AZs**, each zone must stay under **45–50%** peak load (100% overhead); **3 AZs** lowers spare headroom cost to **50%**.',
-          'Never rely on **autoscaling** to save you mid-outage—booting and warming new instances takes minutes while an AZ outage hits instantly.',
+          'Health checks wait 5–30 seconds to avoid flapping, active TCP sockets abort, and surviving zones absorb sudden cache misses while DNS drains.',
+          'Cold standbys drift on secrets, OS patches, and schema migrations—run **3-AZ Active-Active** under 60–65% peak load so backups prove themselves continuously.',
         ],
       },
       {
-        question: 'Why can adding retries make an outage worse, and how do you fix it?',
+        question: 'How do you stop split-brain when automatically promoting a database standby?',
         shortAnswer:
-          'Unbounded retries multiply traffic across every service hop, locking overloaded dependencies inside a self-inflicted retry storm.',
+          'Require majority quorum consensus to elect the new leader, and block the old leader with monotonic fencing tokens or STONITH.',
         keyPoints: [
-          'Three stacked services each retrying 3x amplify one slow request into **27 downstream calls** right when capacity is lowest.',
-          'Fix it with **exponential backoff + full jitter**, a **10% retry budget**, strict **deadlines**, and **circuit breakers** that fail fast during brownouts.',
+          'A long GC pause or asymmetric partition makes a live Primary look dead; simple heartbeat timers alone leave two leaders corrupting data.',
+          '**Patroni + etcd** (or **RDS Multi-AZ**) holds a quorum lease while storage checks incrementing **fencing tokens** (epoch #) or **STONITH** cuts the old host.',
         ],
       },
       {
-        question: 'How do you prove failover actually works before a 3 AM production crash?',
+        question: 'Why can adding retries turn a minor 10% slowdown into a 100% outage?',
         shortAnswer:
-          'Automate fenced failovers, manage risk with SLO error budgets, and rehearse real failure drills in regular GameDays.',
+          'Unbounded retries multiply traffic across every service hop, trapping overloaded dependencies inside a self-inflicted retry storm.',
         keyPoints: [
-          'Schedule **GameDays** (AZ evacuation, DB leader kill) during business hours to expose hidden SPOFs, sticky DNS TTLs, and missing **fencing**.',
-          'Alert on **SLO error-budget burn rate** instead of noisy CPU spikes so on-call engineers respond quickly and cut **MTTR**.',
+          'Three stacked microservices each retrying 3x turn one struggling request into **27 downstream calls** right when capacity is lowest.',
+          'Stop the spiral using **exponential backoff + full jitter**, a **10% retry budget**, tight deadlines, and **circuit breakers** that fail fast.',
+        ],
+      },
+      {
+        question: 'How much spare capacity does 3-AZ N+1 need, and why can’t autoscaling save you?',
+        shortAnswer:
+          'Cap 3-AZ peak utilization at 60–65% because an AZ outage hits instantly while autoscaling takes minutes to boot and warm.',
+        keyPoints: [
+          'With **2 AZs**, surviving a zone loss requires 100% spare capacity (<45–50% peak); **3 AZs** halves spare headroom overhead to ~50%.',
+          'Booting VMs, pulling container images, and warming pools takes 3–10 minutes—during which an under-provisioned fleet collapses under timeouts.',
         ],
       },
     ],

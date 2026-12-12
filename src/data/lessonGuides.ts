@@ -889,22 +889,26 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         ],
       },
       {
-        lead: 'Split data across independent Shards',
+        lead: 'Put a Shard Router in front of independent Shards',
         details: [
-          'Think of splitting one A–Z directory into A–G, H–N, and O–Z across separate clerks',
-          'Multiple database nodes (**shards**) store subsets of rows and accept writes in parallel — used by both **sharded SQL** (Vitess/Citus) and **NoSQL**',
+          'Shards are completely separate database machines — what turns them into a cluster is a **Shard Router** (**Vitess**, **Citus**, **ProxySQL**, or an app-side hash-ring driver)',
+          'For each query, the router hashes the **Partition Key** (`user_id`) and sends that single request to the exact shard that owns that record',
         ],
       },
       {
         lead: 'Pick your Partition Key from access patterns',
         details: [
-          'A **Partition Key** (such as **user_id**) maps each record to its owning shard',
-          '**Consistent Hashing** spreads keys evenly and minimizes data movement when adding shards',
+          'A good **Partition Key** (`user_id`, `tenant_id`) is high-cardinality, present on every write, and avoids skew',
+          '**Consistent Hashing** spreads keys evenly and moves only ~1/N of keys when you add a new shard',
         ],
       },
     ],
     guideParagraphs: [],
     guideTerms: [
+      {
+        term: 'Shard Router',
+        plainMeaning: 'Routing proxy (Vitess VTGate, Citus, ProxySQL) or smart client library that hashes the partition key and sends each query to the exact owning shard.',
+      },
       {
         term: 'Database Sharding',
         plainMeaning: 'Horizontal partitioning that splits rows across separate database nodes to scale writes and storage.',
@@ -923,14 +927,20 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'Writes spiked to **260/s** — far beyond a single **SQL Database**. Replace the single primary database with **Sharded Databases** while keeping your **Memory Cache** active within **$195/hr**.',
+      'Writes spiked to **260/s** — far beyond a single **SQL Database**. Put a **Shard Router** in front of **Sharded Databases** while keeping your **Memory Cache** active within **$195/hr**.',
     labProcedure: [
       'Observe the single **SQL Database** saturating under 260 writes/s (adding more **Read Replicas** cannot scale writes).',
-      'Place **2 Sharded Databases** on the data tier.',
-      'Wire your **App Servers** and **Memory Cache** into both **Sharded Databases** so reads and writes spread across independent partitions.',
-      'Remove the overloaded single **SQL Database** (and any obsolete replica wires) so writes stop bottlenecking on it.',
+      'Place a **Shard Router** (**Vitess / Citus / ProxySQL**) on the data tier in front of your shards.',
+      'Place **2 Sharded Databases** behind the **Shard Router**.',
+      'Wire your **App Servers** and **Memory Cache** into the **Shard Router**, then wire the **Shard Router** into both **Sharded Databases**.',
+      'Remove the overloaded single **SQL Database** (and idle **Read Replica**) so writes stop bottlenecking on it.',
     ],
     configConsiderations: [
+      {
+        setting: 'Shard Router · Proxy Router vs. App-Side Smart Driver',
+        consideration:
+          'Compare **Proxy Router** (Vitess/Citus/ProxySQL — keeps app code thin and pools connections, +3ms hop) against **App-Side Smart Driver** (in-process hash ring — saves latency and cost, harder across polyglot services).',
+      },
       {
         setting: 'Sharded Database · Partitioning Strategy (Consistent Hashing vs. Key-Range)',
         consideration:
@@ -944,13 +954,13 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
     ],
     solutionHeadline: 'What if one database cannot keep up?',
     solutionIntro:
-      '**Sharding** splits the records across machines. They can share 260 changes a second, but finding data across several machines gets harder.',
+      'A **Shard Router** hashes each key and sends requests to separate **Sharded Databases** so they share 260 writes a second—while keeping your app servers cleanly decoupled from shard topology.',
     solutionPoints: [
       {
-        lead: 'How reads and writes flow now',
+        lead: 'How reads and writes flow through the Shard Router',
         details: [
-          '**Memory Cache** still catches repeat reads in RAM so shards focus on writes and misses',
-          'Writes fan out across shards instead of queuing behind one Primary (**650 req/s** per cluster in this model)',
+          '**Memory Cache** still catches repeat reads in RAM; cache misses and all writes hit the **Shard Router** first',
+          'Each individual request hashes `user_id` and hits **one** shard; across the fleet, writes spread cleanly across both shard groups (**650 req/s** per cluster)',
         ],
       },
       {

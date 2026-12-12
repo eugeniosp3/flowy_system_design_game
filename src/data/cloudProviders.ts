@@ -166,6 +166,15 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         staffNote:
           'Right after a user saves an edit, read their own fresh data from the Main Database so sync delay never makes their change look missing.',
       },
+      shard_router: {
+        serviceName: 'Shard Router (Vitess / Citus)',
+        shortLabel: 'S-RT',
+        tagline: 'Routes each query by partition key',
+        costMultiplier: 1.0,
+        latencyBonusMs: 0,
+        staffNote:
+          'Sits in front of your shards so apps talk to one logical database endpoint while the router hashes user_id and handles resharding cleanly.',
+      },
       sharded_db: {
         serviceName: 'Sharded Database',
         shortLabel: 'SHRD',
@@ -346,6 +355,15 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         latencyBonusMs: -3,
         staffNote:
           'Replicas read from the same underlying Aurora storage volume, keeping sync delay under 20ms and promoting a backup in seconds if needed.',
+      },
+      shard_router: {
+        serviceName: 'Vitess VTGate / RDS Proxy',
+        shortLabel: 'VTGT',
+        tagline: 'Stateless shard proxy & pooler',
+        costMultiplier: 1.0,
+        latencyBonusMs: 0,
+        staffNote:
+          'Pools connections and routes SQL queries to the right Aurora/RDS shard via VSchema rules—so app code does not hardcode shard topology.',
       },
       sharded_db: {
         serviceName: 'Amazon DynamoDB',
@@ -528,6 +546,15 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         staffNote:
           'Add up to 20 read nodes behind one single address without copying all your storage bytes—great for sudden read surges.',
       },
+      shard_router: {
+        serviceName: 'Spanner / Vitess Shard Router',
+        shortLabel: 'S-RT',
+        tagline: 'Partition-aware query coordinator',
+        costMultiplier: 1.0,
+        latencyBonusMs: 0,
+        staffNote:
+          'Resolves which shard split owns each key range or hash bucket and routes transactions directly without broadcasting to every node.',
+      },
       sharded_db: {
         serviceName: 'Cloud Bigtable / Spanner',
         shortLabel: 'SPAN',
@@ -709,6 +736,15 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         staffNote:
           'Supports up to 5 cross-region read replicas with shared virtual addresses so promoting a backup during an outage stays smooth.',
       },
+      shard_router: {
+        serviceName: 'Citus Coordinator (Cosmos PG)',
+        shortLabel: 'CITS',
+        tagline: 'Distributed Postgres query router',
+        costMultiplier: 1.0,
+        latencyBonusMs: 0,
+        staffNote:
+          'Inspects the distribution column (like tenant_id) and pushes single-shard SQL straight to the owning worker node.',
+      },
       sharded_db: {
         serviceName: 'Azure Cosmos DB',
         shortLabel: 'CSMS',
@@ -889,6 +925,15 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         latencyBonusMs: -1,
         staffNote:
           'Put read replicas near your users and send heavy feed or report lookups there to keep your main Postgres database fast.',
+      },
+      shard_router: {
+        serviceName: 'Supavisor / Citus Router',
+        shortLabel: 'CITS',
+        tagline: 'Connection pooler & shard router',
+        costMultiplier: 1.0,
+        latencyBonusMs: 1,
+        staffNote:
+          'Pools thousands of serverless connections and directs partitioned queries cleanly across Postgres shard clusters.',
       },
       sharded_db: {
         serviceName: 'Postgres Partitioning [Partner Limit]',

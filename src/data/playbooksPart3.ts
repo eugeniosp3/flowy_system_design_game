@@ -11,140 +11,176 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Media vs. Metadata Planes, Parallel DAG Encoding & Global CDN',
     pdfFilename: 'b1-build-youtube.pdf',
     architectureFlow:
-      'Client → CDN (UI & HLS/DASH) + API Gateway → Presigned S3 Multipart → DAG Transcoders | Metadata API → Cache → Sharded Vitess',
+      'Client → CDN/ISP Edge (UI & HLS/DASH) + API GW → Presigned S3 Multipart → DAG Transcoders | Metadata API → Redis → Sharded Vitess',
+    topologyDiagram: [
+      '[CONTROL]  Client ──> API GW ──> Metadata API ──> Redis ──> Vitess',
+      '                         │             └─> Presigned S3 / Signed CDN',
+      '[UPLOAD]   Client ──(TUS Multipart)──> Raw S3 Bucket',
+      '                                          └─> Kafka ──> DAG Workers',
+      '                                             (GOP Split + FFmpeg)',
+      '[PLAYBACK] Client ──> ISP Edge (GGC) ──(5% miss)──> Origin Shield',
+      '                                                       └─> HLS/DASH S3',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'One Edge CDN, an Upload Chunker, two Transcoders, Object Storage, and a single Metadata Cache + Sharded DB serving all viewers and creators.',
+      prodReality:
+        'YouTube splits the Control Plane (sharded Vitess + memcache) from the Media Plane (resumable TUS straight to object storage, parallel GOP DAG clusters, and ISP-embedded caches).',
+      biggestCaveat:
+        'Never proxy gigabyte uploads or run FFmpeg inside stateless API servers—slow mobile uploads and CPU-bound video transcoding instantly exhaust app threads and starve playback APIs.',
+    },
     straightAnswer: [
       {
-        lead: 'Serve the web app and video segments from the CDN',
+        lead: 'Split Control Plane from Media Plane—never transcode in app servers',
         details: [
-          'Host the **frontend bundle**, thumbnails, and encoded video segments on the **CDN** so viewers never hit core servers for static bytes.',
-          'Separating delivery from APIs lets edge caches absorb over **95% of outbound bandwidth** while keeping playback start latency low.',
+          'API servers handle tiny JSON metadata and mint **presigned S3/GCS URLs**; multi-gigabyte video uploads flow directly from clients into **Object Storage**.',
+          'Encoding one 4K hour pins dozens of CPU cores, so running **FFmpeg** inside app servers immediately kills login, search, and playback p99.',
         ],
       },
       {
-        lead: 'Split the Control Plane from the Heavy Media Data Plane',
+        lead: 'Split on GOP keyframes and transcode through a parallel DAG',
         details: [
-          'The **Control Plane** handles auth, titles, comments, and **presigned upload URLs** through stateless APIs backed by cache and sharded SQL.',
-          'The **Data Plane** streams gigabyte uploads straight to **Object Storage**, preventing slow client uploads from exhausting API server threads.',
+          'Splitting raw video at **Group-of-Pictures (GOP)** keyframes lets hundreds of **spot or ASIC workers** encode `360p–4K` bitrates, audio, and thumbnails simultaneously.',
+          'If a preemptible worker dies mid-job, only one 4-second **HLS/DASH segment** retries instead of restarting a multi-hour transcode from zero.',
         ],
       },
       {
-        lead: 'Chunk uploads and transcode GOP segments in parallel',
+        lead: 'Cache viral bytes inside ISPs and lock private clips with signed URLs',
         details: [
-          'Splitting long videos on **GOP keyframes** lets hundreds of workers encode 4K, 1080p, and mobile bitrates simultaneously in minutes.',
-          'Each short **HLS/DASH segment** retries independently on worker failure, avoiding hours of wasted CPU when one spot instance dies.',
+          'Because **5% of videos drive 80%+ of egress**, **ISP-embedded caches** (Google Global Cache / Open Connect style) serve hot chunks locally with zero transit fees.',
+          'Private or paid videos never proxy through app servers; APIs check **Vitess ACLs** once and issue short-lived **CDN signed URLs/cookies**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Issue presigned URLs for resumable multipart uploads',
+        lead: 'Authorize upload and mint resumable multipart URLs',
         details: [
-          'API servers validate upload quotas, write a pending metadata row, and return **S3 Multipart / TUS** presigned URLs for direct chunked uploads.',
+          'Metadata API validates quotas, inserts a `PENDING` row in **sharded Vitess**, and returns **TUS / S3 Multipart** presigned URLs for 5–10 MB chunks.',
         ],
       },
       {
-        lead: 'Trigger a parallel DAG encoding pipeline on completion',
+        lead: 'Dispatch parallel GOP DAG transcoding on upload completion',
         details: [
-          'Upload completion publishes an event to **Kafka**, dispatching **FFmpeg DAG workers** to split GOP chunks, transcode bitrates, extract audio, and run copyright checks.',
-          'Workers output **HLS/DASH manifests** plus immutable 2–6 second segments into **Object Storage**, flipping the video status to published.',
+          'Upload completion fires a **Kafka** event; DAG workers split **GOP chunks**, transcode adaptive bitrates, extract audio, and run copyright scans concurrently.',
+          'Workers write immutable 2–6 second segments plus `.m3u8`/`.mpd` manifests to **Object Storage**, then flip status to `READY` in **Vitess**.',
         ],
       },
       {
-        lead: 'Stream adaptively through tiered CDN and ISP edge caches',
+        lead: 'Gate private playback with edge-verified signed URLs',
         details: [
-          'Players fetch manifests and switch bitrates mid-stream based on bandwidth, pulling hot segments from **Google Global Cache** boxes inside local ISPs.',
+          'Public clips pull straight from **ISP edge caches**; private or paywalled streams require short-TTL **HMAC signed URLs/cookies** verified in microseconds at the CDN.',
         ],
       },
       {
-        lead: 'Count viral views with windowed stream aggregation',
+        lead: 'Absorb regional long-tail misses through an Origin Shield',
         details: [
-          'Playback beacons flow into **Kafka**, where stream processors deduplicate bots, aggregate 5-second windows, and batch-flush totals into **sharded Vitess** tables.',
+          'Route edge misses for cold catalog videos through a **regional origin shield** with **request collapsing** so Object Storage never absorbs duplicate fetches.',
+        ],
+      },
+      {
+        lead: 'Batch-aggregate viral view counts through Kafka windows',
+        details: [
+          'Playback heartbeats land in **Kafka**; stream workers filter bots, sum 5-second per-`video_id` windows, and flush single delta increments to **Vitess**.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Direct-to-Object Presigned Upload',
-        whenItWins: 'Multi-gigabyte videos; zero proxy bandwidth through API servers and effortless client resume.',
-        watchOut: 'Requires strict URL expiry, content-length policies, and async virus/format checks post-upload.',
+        option: 'Presigned Direct Upload',
+        whenItWins: 'Multi-GB video files; zero API proxy bandwidth and effortless resume across flaky mobile networks.',
+        watchOut: 'Enforce strict MIME, size, and TTL policies plus isolated post-upload codec and malware checks.',
       },
       {
-        option: 'Parallel GOP DAG Encoding',
-        whenItWins: 'Long 4K videos; cuts hours of serial encoding down to minutes on cheap spot workers.',
-        watchOut: 'Adds DAG orchestration, chunk-stitching complexity, and careful keyframe boundary alignment.',
+        option: 'Parallel GOP DAG vs. Serial',
+        whenItWins: 'Long 4K videos; shrinks hours of encoding to minutes on cheap spot workers with chunk-level retries.',
+        watchOut: 'Adds keyframe-boundary alignment, DAG orchestration state, and manifest stitching complexity.',
       },
       {
-        option: 'Pre-Encoded Static Renditions',
-        whenItWins: 'Popular videos watched thousands of times; encode once and cache forever at the edge.',
-        watchOut: 'Wastes CPU on zero-view clips; encode rare 4K/AV1 tiers lazily after view thresholds.',
+        option: 'Eager vs. Lazy 4K/AV1 Encode',
+        whenItWins: 'Pre-encode cheap `360p–1080p` immediately; lazily burn CPU on `4K`/`AV1` only after views pass a threshold.',
+        watchOut: 'First viewer crossing the threshold briefly sees `1080p` until high-bitrate renditions finish.',
       },
+      {
+        option: 'CDN Signed URLs vs. App Proxy',
+        whenItWins: 'Enforces private or paid video ACLs at edge wire speed with zero app-server bandwidth cost.',
+        watchOut: 'Leaked URLs work until TTL expires; keep 5–15 min lifetimes with silent player token refresh.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Control Plane = KB, Media Plane = GB:** Keep video bytes permanently off API servers via presigned uploads and CDN delivery.',
+      '**Encode cheap fast, encode expensive lazily:** Publish `360p–1080p` H.264 right away; encode `4K`/`AV1` only when views justify the CPU.',
+      '**Never `UPDATE views = views + 1` in SQL:** Buffer viral counts in **Kafka** 5-second windows to slash DB writes **10,000×**.',
+      '**Verify private streams at the edge:** Check ACLs once in the API, then let **CDN signed URLs/cookies** serve gigabytes directly.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Zipf popularity skew demands ISP-embedded edge servers',
+        lead: 'Public cloud egress goes bankrupt under Zipf video skew',
         details: [
-          'Roughly **5% of videos drive 80%+ of bytes**, making central cloud egress impossibly expensive at global scale.',
-          'YouTube deploys **Google Global Cache** appliances inside local ISPs for sub-10ms hot playback while origin shields serve long-tail clips.',
+          'Paying cloud transit for petabytes daily breaks unit economics when **5% of videos drive 80%+ of global watch time**.',
+          'Deploy **ISP-embedded edge appliances** (Google Global Cache / Open Connect style) inside local ISPs for sub-10ms playback and near-zero transit cost.',
         ],
       },
       {
-        lead: 'Viral premieres melt single-row view counters',
+        lead: 'Video metadata outgrows single-node MySQL primaries',
         details: [
-          'Running millions of concurrent **UPDATE views = views + 1** statements locks one SQL row and stalls metadata writes.',
-          'Partitioned event logs pre-aggregate counts in memory and flush batched deltas, trading seconds of lag for **10,000× fewer DB writes**.',
+          'Billions of videos, channels, and comments exceed single-host IOPS, disk capacity, and online schema-change limits.',
+          'Shard horizontally across **Vitess** clusters by `video_id`/`channel_id`, fronting every shard with **Redis cache-aside** and read replicas.',
         ],
       },
       {
-        lead: 'Metadata outgrows single-node SQL and fixed codecs',
+        lead: 'Software CPU transcoding cannot afford petabyte AV1 scale',
         details: [
-          'Billions of videos, comments, and watch histories shard horizontally across **Vitess** clusters with aggressive **cache-aside** metadata shielding.',
-          'At petabyte upload volume, custom **AV1/VP9 hardware ASICs** replace general CPUs to cut transcoding power and egress costs dramatically.',
+          'At 500+ hours uploaded per minute, software AV1/VP9 transcoding burns massive data-center power and server fleets.',
+          'Hyperscalers swap general CPUs for custom **Video Coding Unit ASICs**, slashing compute power while shrinking global egress bitrates by ~30%.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Creator uploads lose Wi-Fi at 90% and restart from byte zero',
-        guardrail:
-          'Use **resumable chunked uploads (TUS/S3 Multipart)** with per-part ETags so clients only retry missing 5–10 MB chunks.',
+        failure: 'Creator drops Wi-Fi at 92% of a 10 GB upload',
+        guardrail: 'Use **TUS / S3 Multipart** resumable uploads tracking per-part ETags so clients retry only missing 5–10 MB chunks.',
       },
       {
-        failure: 'One corrupt upload crashes transcoders in an infinite retry loop',
-        guardrail:
-          'Run isolated sandboxed workers with strict **per-chunk retry caps**, timeouts, and a **Dead-Letter Queue** that alerts and notifies the creator.',
+        failure: 'Malformed video crashes FFmpeg in an endless retry loop',
+        guardrail: 'Run sandboxed decoder containers with strict CPU/RAM timeouts, max 3 chunk retries, and a **Dead-Letter Queue** notifying the creator.',
       },
       {
-        failure: 'CDN cache miss storm on a viral drop overwhelms Object Storage',
-        guardrail:
-          'Enable **request collapsing** and a **regional origin shield** so thousands of simultaneous edge misses fetch each segment only once.',
+        failure: 'Viral premiere triggers a CDN miss storm against Object Storage',
+        guardrail: 'Enable **request collapsing** and a **regional origin shield** so 50,000 simultaneous edge misses issue exactly one S3 fetch.',
       },
     ],
     interviewQA: [
       {
-        question: 'Why split a 2-hour 4K upload into GOP chunks instead of encoding on one server?',
-        shortAnswer:
-          'Parallel GOP chunking cuts encoding from hours to minutes and isolates worker crashes to a single 5-second clip.',
+        question: 'Why must live transcoding and large uploads NEVER run inside app servers?',
+        shortAnswer: 'Proxying gigabytes saturates app sockets, and CPU-bound FFmpeg jobs starve live metadata APIs within seconds.',
         keyPoints: [
-          'Splitting on **Group-of-Pictures keyframes** lets a **DAG pipeline** encode resolutions, audio, and thumbnails concurrently on cheap spot instances.',
-          'If one worker dies mid-encode, only that tiny segment retries instead of restarting a multi-hour transcode from scratch.',
+          'Slow mobile uplinks pin HTTP threads for minutes; **presigned multipart URLs** send bytes straight to **Object Storage** with zero API hops.',
+          'Async **Kafka + DAG worker fleets** scale independently on cheap spot hosts or ASICs without touching login or playback latency.',
         ],
       },
       {
-        question: 'How does YouTube serve billions of hours daily without bankrupting origin bandwidth?',
-        shortAnswer:
-          'Exploit Zipf popularity skew by placing **ISP-embedded edge caches** near viewers and reserving origin storage for rare clips.',
+        question: 'How does parallel GOP DAG transcoding cut 4K encoding from hours to minutes?',
+        shortAnswer: 'Splitting raw footage on GOP keyframes lets hundreds of stateless workers encode segments and bitrates simultaneously.',
         keyPoints: [
-          '**Google Global Cache** nodes inside ISP networks serve the top 5% viral videos locally with sub-10ms latency and zero transit fees.',
-          'Cold long-tail videos pull through regional **origin shields** and lazily generate expensive 4K/AV1 renditions only after views cross a threshold.',
+          'Each 2–6 second **GOP chunk** decodes independently without neighboring frames, enabling clean scatter-gather across cheap preemptible workers.',
+          'If a worker dies mid-encode, only one tiny chunk retries; completed chunks stitch directly into immutable **HLS/DASH** manifests.',
         ],
       },
       {
-        question: 'How do you count 50 million views in ten minutes without locking the database?',
-        shortAnswer:
-          'Stream view events into a partitioned log, batch-aggregate per video in short windows, and flush single delta updates.',
+        question: 'How do you secure private or paywalled videos without proxying streams through APIs?',
+        shortAnswer: 'Verify entitlements once in the Control Plane and mint short-lived CDN signed URLs or signed cookies.',
         keyPoints: [
-          'Publish client view pings to **Kafka**, filter bot signatures in stream workers, and sum counts per **video_id** over 5-second windows.',
-          'Flush one batched increment per window to **sharded Vitess**, accepting seconds of eventual consistency to eliminate hot-row lock contention.',
+          'The API checks permissions in **Vitess** and signs an `HMAC` token scoped to video path, short expiry (5–15 min), and optional session claims.',
+          '**CDN edge nodes** verify the signature locally in microseconds and stream encrypted segments at wire speed without calling origin.',
+        ],
+      },
+      {
+        question: 'How do you count 50 million premiere views without locking a single Vitess row?',
+        shortAnswer: 'Stream view pings into Kafka, aggregate per video in 5-second windows, and flush batched delta updates.',
+        keyPoints: [
+          'Direct `UPDATE videos SET views = views + 1` serializes on one row lock and stalls metadata writes across the shard.',
+          'Stream processors deduplicate bots in memory and commit one batched delta per window, trading seconds of lag for **10,000× fewer writes**.',
         ],
       },
     ],
@@ -160,140 +196,175 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Hybrid Fan-Out, Celebrity Hot Keys & TAO Request Coalescing',
     pdfFilename: 'b2-build-meta-news-feed.pdf',
     architectureFlow:
-      'Client → CDN + API Gateway → Feed API → Push Timeline Cache + Pull Celebrity Cache → TAO → Sharded MySQL',
+      'Client → CDN + API GW → Feed Aggregator → Push Redis (post_ids) + Salted Pull Celeb Cache → L1/TAO → Sharded MySQL → CDC → ML Warehouse',
+    topologyDiagram: [
+      '[WRITE] Author ──> Post API ──> Sharded MySQL ──> CDC ──> Kafka ──> ML',
+      '                      └─(<100k)──> Fan-Out Workers ──> Redis Timelines',
+      '                                                        (post_id only)',
+      '[READ]  Viewer ──> Feed Aggregator ──> Redis Timeline (Push IDs)',
+      '                      ├─> Salted Celeb Cache (Pull >100k, key#0..#15)',
+      '                      ├─> L1 App Cache + TAO ──> Hydrate + ACL Filter',
+      '                      └─> ML Ranker ──> Cursor-Paginated Feed JSON',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'A Feed Load Balancer, stateless Feed Servers, a New Posts Queue, Fan-Out Workers, Timeline + Celebrity Caches, and one Sharded Social DB.',
+      prodReality:
+        'Meta runs Hybrid Fan-Out (push under ~100k–1M followers, pull above), stores only `post_id` timelines, hydrates via two-tier **TAO** caches, and streams **CDC** into ML warehouses.',
+      biggestCaveat:
+        'Caching full hydrated post JSON inside every follower timeline explodes Redis RAM by 20×, serves stale like counts, and leaks deleted or blocked posts until cache TTL expires.',
+    },
     straightAnswer: [
       {
-        lead: 'Use Hybrid Fan-Out instead of pure Push or pure Pull',
+        lead: 'Use Hybrid Fan-Out: Push normal authors, Pull celebrities (~100k–1M+)',
         details: [
-          '**Fan-out on write (Push)** precomputes timelines into Redis for everyday users so feed reads stay fast at **O(1)**.',
-          '**Fan-out on read (Pull)** serves accounts above **~50k followers**, merging their recent posts at read time to avoid massive write amplification.',
+          '**Fan-out-on-write (Push)** precomputes Redis timelines for everyday authors so viewer reads stay fast at **O(1)** without fanning out DB queries.',
+          '**Fan-out-on-read (Pull)** skips write fan-out above **~100k–1M followers**, merging celebrity posts at read time instead of queueing 100M Redis writes.',
         ],
       },
       {
-        lead: 'Shield viral celebrity posts with salting and request coalescing',
+        lead: 'Store only `post_id` tuples in timelines, never full hydrated JSON',
         details: [
-          'A single celebrity post generates millions of reads per second against one cache shard, saturating its network interface.',
-          '**Hot-key salting** replicates the post across shards while **TAO-style request coalescing** collapses duplicate misses into one database query.',
+          'Storing tiny `(post_id, ts)` references cuts timeline RAM **10–20×**, letting Redis hold millions of active user feeds affordably.',
+          'Hydrating text, counts, and **live ACLs/blocklists** on read guarantees edits, deletes, and unblocks take effect immediately everywhere.',
         ],
       },
       {
-        lead: 'Always enforce privacy and blocklists at viewer read time',
+        lead: 'Break celebrity hot keys with salting, L1 app caches, and TAO',
         details: [
-          'Shared feed caches store **post IDs** and public payloads, never bypassing per-viewer friendship, group membership, or mute rules.',
-          'Feed aggregators run a **visibility filter** against the viewer’s live blocklist and ACLs before hydrating and ranking posts.',
+          'Consistent hashing pins one viral post to a single Redis/DB shard, saturating its **NIC and single-threaded CPU** while sibling shards sit idle.',
+          'Replicate hot keys across salted suffixes (`post:99#0..#15`), add **5–10s in-process L1 caches**, and coalesce misses in **TAO**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Write the post durably and branch on follower count',
+        lead: 'Commit the post durably and stream CDC for fan-out and ML',
         details: [
-          'The Post Service commits to **sharded MySQL/TAO** and publishes to **Kafka**; authors under **~50k followers** enter the async push fan-out queue.',
+          'Post API writes once to **sharded MySQL** (via TAO) and publishes to **Kafka**; **Debezium CDC** mirrors writes into the **ML ranking warehouse**.',
         ],
       },
       {
-        lead: 'Fan-out workers push post IDs into active follower timelines',
+        lead: 'Branch on follower count to cap write amplification',
         details: [
-          'Workers look up follower lists from the **social graph**, skip inactive users, and push only lightweight **post_id + timestamp** tuples into Redis.',
+          'Authors below **~100k–1M followers** enter push queues; workers append `(post_id, ts)` to **active** followers’ Redis timelines, skipping dormant users.',
         ],
       },
       {
-        lead: 'Merge prebuilt timelines with followed celebrity feeds on read',
+        lead: 'Merge push timelines with pulled celebrity caches on feed open',
         details: [
-          'On feed load, Feed Aggregators fetch the user’s cached **push list**, pull recent posts from followed celebrities, and merge-sort them.',
-          'Hydration fetches post text and counts through **TAO**, while images and videos load directly from the **Edge CDN**.',
+          'Feed Aggregator reads the viewer’s prebuilt **Redis `post_id` list**, pulls recent IDs from followed celebrities’ **salted caches**, and merges candidates.',
         ],
       },
       {
-        lead: 'Run visibility filters and ML ranking before returning JSON',
+        lead: 'Hydrate via L1/TAO and enforce fail-closed privacy filters',
         details: [
-          'The aggregator strips deleted, blocked, or unauthorized **friends-only** posts, then passes candidate IDs to the **ranking service** for cursor-paginated delivery.',
+          'Aggregator batch-fetches post bodies and author profiles through **L1 cache + TAO**, stripping deleted, muted, blocked, or unauthorized **friends-only** posts.',
+        ],
+      },
+      {
+        lead: 'Score candidates in ML Ranker and return cursor pages',
+        details: [
+          'Pass candidate IDs plus online features to the **ML ranker** (trained offline from CDC engagement logs), returning stable **cursor-paginated** JSON while CDN serves media.',
         ],
       },
     ],
     tradeoffTable: [
       {
         option: 'Push (Fan-Out on Write)',
-        whenItWins: 'Everyday accounts under ~50k followers; sub-20ms feed reads from prebuilt Redis timelines.',
-        watchOut: 'Catastrophic write amplification for celebrities; wastes RAM pushing to dormant accounts.',
+        whenItWins: 'Normal accounts under ~100k followers; sub-20ms O(1) timeline reads from prebuilt Redis lists.',
+        watchOut: 'Catastrophic write amplification for celebrities; wastes RAM pushing posts to dormant accounts.',
       },
       {
         option: 'Pull (Fan-Out on Read)',
-        whenItWins: 'Celebrities and viral pages; zero write fan-out and instant updates when unfollowing.',
-        watchOut: 'High read fan-in if a viewer follows thousands of active pull-only accounts.',
+        whenItWins: 'Celebrities above ~100k–1M followers; single write on publish and instant unfollow reflection.',
+        watchOut: 'Expensive read fan-in if a viewer follows thousands of active pull-only accounts simultaneously.',
       },
       {
-        option: 'Hybrid (~50k Dynamic Threshold)',
-        whenItWins: 'Global social networks; combines fast O(1) normal reads with bounded celebrity write load.',
-        watchOut: 'Requires dual code paths, dynamic threshold transitions, and careful feed merge deduplication.',
+        option: 'ID-Only vs. Hydrated Timeline',
+        whenItWins: 'Shrinks timeline memory 10–20×; guarantees instant deletes, fresh edits, and live privacy ACLs.',
+        watchOut: 'Requires one batched hydration hop through L1 cache and **TAO** before ranking and rendering.',
       },
+      {
+        option: 'Key Salting + L1 App Cache',
+        whenItWins: 'Spreads viral reads across `N` Redis shards and absorbs million-QPS spikes inside app RAM.',
+        watchOut: 'Introduces 5–10s staleness across copies and requires automated hot-key detection telemetry.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Never push for celebrities:** Above **~100k–1M followers**, flip dynamically to pull-on-read or fan-out queues will melt.',
+      '**Timelines hold IDs, not JSON:** Store `post_id` lists in Redis and hydrate bodies, counts, and ACLs fresh on read.',
+      '**One hot key defeats sharding:** Adding 100 shards does nothing if one post hits one shard—use **salting + L1 cache**.',
+      '**Keep ML training off OLTP:** Stream posts and clicks via **CDC → Kafka → Warehouse** to train rankers asynchronously.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Accounts crossing the celebrity threshold require dynamic switching',
+        lead: 'Accounts cross the celebrity threshold overnight during viral spikes',
         details: [
-          'Hard-coding celebrity lists breaks whenever a normal creator goes viral overnight and suddenly triggers millions of fan-out writes.',
-          'Meta dynamically promotes accounts above **~50k followers** (or high post velocity) into pull mode without halting ongoing writes.',
+          'Static celebrity flags break the moment a normal user goes viral and queues tens of millions of push fan-out jobs.',
+          'Promote accounts dynamically past **~100k–1M followers** (or high post velocity) into pull mode with zero publish downtime.',
         ],
       },
       {
-        lead: 'Graph lookups and cache misses overload sharded MySQL',
+        lead: 'Hydrating 50 posts per scroll multiplies social-graph queries',
         details: [
-          'Hydrating 50 posts per feed with author profiles, likes, and comments triggers thousands of tiny graph queries per second.',
-          '**TAO** adds a two-tier leader/follower cache over sharded MySQL, absorbing **99%+ of graph reads** and coalescing concurrent cache misses.',
+          'Resolving authors, reactions, and comment counts per feed load fires millions of tiny point queries at sharded MySQL.',
+          'Meta’s **TAO** puts a two-tier leader/follower cache over sharded MySQL, absorbing **99%+ of graph reads** and coalescing duplicate misses.',
         ],
       },
       {
-        lead: 'Global read latency forces multi-region follower caches',
+        lead: 'ML ranking pipelines destroy live OLTP databases if queried directly',
         details: [
-          'Cross-ocean round trips wreck scroll responsiveness, so Meta runs **read-through follower cache tiers** inside every user-facing region.',
-          'Writes route to the shard’s primary region and replicate **asynchronously** via binlogs, accepting brief eventual consistency for likes and posts.',
+          'Training deep ranking models or computing user-affinity aggregates over production MySQL shards wrecks buffer pools and scroll p99.',
+          'Stream mutations and engagement logs via **CDC → Kafka → Lakehouse**, then publish compact features back to low-latency online feature stores.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'A 100M-follower celebrity triggers push fan-out and saturates workers',
-        guardrail:
-          'Enforce the **~50k follower hybrid cutoff** at publish time and cap max fan-out work per event inside queue workers.',
+        failure: 'Mega-celebrity enters push fan-out and saturates queue workers',
+        guardrail: 'Enforce the dynamic **~100k–1M pull cutoff** at publish time, skip inactive followers, and cap per-event work inside workers.',
       },
       {
-        failure: 'Hot celebrity post expires in cache and causes a thundering herd',
-        guardrail:
-          'Combine **singleflight request coalescing**, **hot-key salting** across shards, and **jittered TTLs** with background refresh before expiry.',
+        failure: 'Viral celebrity hot key melts one Redis or MySQL shard',
+        guardrail: 'Auto-detect hot keys, replicate under salted suffixes (`post:id#0..#15`), add **5s app L1 cache**, and coalesce misses via **singleflight**.',
       },
       {
-        failure: 'Shared cache accidentally leaks a friends-only or blocked user’s post',
-        guardrail:
-          'Cache **immutable post objects** separately from viewer permissions, and enforce a mandatory **per-viewer ACL and blocklist check** before rendering.',
+        failure: 'Shared cache leaks a friends-only or blocked user’s post',
+        guardrail: 'Store only `post_id` in timelines, attach audience policy metadata to posts, and run a **fail-closed per-viewer ACL filter** before ranking.',
       },
     ],
     interviewQA: [
       {
-        question: 'How do you handle a celebrity with 100M followers posting without breaking News Feed?',
-        shortAnswer:
-          'Use Hybrid Fan-Out: push normal users’ posts to follower caches, but pull celebrity posts at read time.',
+        question: 'How does Hybrid Fan-Out work, and where do you draw the Push vs. Pull line?',
+        shortAnswer: 'Push posts to follower Redis timelines for normal users, but pull at read time once authors cross ~100k–1M followers.',
         keyPoints: [
-          'Skip write fan-out for accounts over **~50k followers** so publishing stays one durable write instead of 100M queue jobs.',
-          'On feed open, merge the user’s prebuilt Redis timeline with recent posts pulled from their followed celebrities’ hot caches.',
+          'Pushing a 100M-follower post floods queues for minutes and burns RAM on dormant users; Pull keeps publishing to **one durable write**.',
+          'On feed load, the aggregator fetches the viewer’s prebuilt push list, pulls recent posts from followed celebrities, and merges both sets.',
         ],
       },
       {
-        question: 'How do you stop one viral post from melting a single cache shard?',
-        shortAnswer:
-          'Replicate hot keys across multiple shards via key salting and coalesce duplicate cache misses at the cache tier.',
+        question: 'How does one celebrity hot key melt a sharded Redis cluster, and how do you stop it?',
+        shortAnswer: 'Consistent hashing routes every request for that key to one shard; neutralize it with key salting and local L1 caches.',
         keyPoints: [
-          'Detect hot post IDs and replicate copies under salted suffixes (**post:123#0..#9**) so reads spread across many Redis/TAO nodes.',
-          'Use **request coalescing** (like TAO or singleflight) plus local L1 app-server caches so 10,000 concurrent misses fire one DB query.',
+          'Replicate hot keys across `N` salted copies (`post:42#0..#15`) so feed servers read random suffixes and spread load evenly across shards.',
+          'Layer a **5–10s in-process L1 cache** on app servers plus **TAO/singleflight coalescing** so 100k concurrent misses trigger one DB query.',
         ],
       },
       {
-        question: 'If posts are heavily cached, how do you guarantee private or blocked posts never leak?',
-        shortAnswer:
-          'Never serve pre-filtered shared feeds blindly; enforce live per-viewer privacy, group ACL, and blocklist checks during hydration.',
+        question: 'Why do timeline caches store `post_id`s instead of full hydrated post JSON?',
+        shortAnswer: 'ID-only timelines slash Redis memory 10–20× and eliminate stale edits, stale counts, and privacy leaks across copies.',
         keyPoints: [
-          'Store only **post_id** references in timelines and attach an audience policy token to every cached post object.',
-          'Before ranking, a stateless **visibility filter** verifies viewer blocklists, friendships, and deletion tombstones, failing closed if policy lookup errors.',
+          'Duplicating 2 KB JSON across 500k follower timelines wastes gigabytes and makes deleting or editing one post an O(N) nightmare.',
+          'Hydrating from one canonical **TAO/cache object** at read time guarantees immediate deletions and live per-viewer **blocklist and ACL checks**.',
+        ],
+      },
+      {
+        question: 'How do you power ML feed ranking without overloading production social databases?',
+        shortAnswer: 'Stream posts and engagement events through CDC and Kafka into a warehouse for offline training, serving features from online stores.',
+        keyPoints: [
+          '**Debezium CDC** tails MySQL binlogs asynchronously so feature backfills and model training never scan live OLTP shards.',
+          'Offline jobs train ranking weights in the **warehouse**, while online feature stores (Redis/RocksDB) score candidate IDs within a 50ms budget.',
         ],
       },
     ],
@@ -309,140 +380,176 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Stateful WebSockets, Offline Queues, E2E Encryption & Media Plane',
     pdfFilename: 'b3-build-whatsapp.pdf',
     architectureFlow:
-      'Client → L4 LB (Sticky TCP) → Stateful WS Gateways ↔ Redis Session Map → Chat Router → ScyllaDB | Media → S3 + CDN',
+      'Client → L4 NLB (Sticky TCP) → Stateful WS Gateways ↔ Redis/Erlang Session Map → Router → ScyllaDB / Offline Queue + APNs | Media → S3 + CDN',
+    topologyDiagram: [
+      '[LIVE]  Alice ──> L4 NLB ──> WS GW-A ──> Redis/Erlang Session Map',
+      '                                │          (user_id -> gw_node)',
+      '                                ├─(online gRPC)──> WS GW-B ──> Bob',
+      '                                └─(offline)──> Offline Queue + APNs/FCM',
+      '[STORE] WS GW ──> ScyllaDB / Ephemeral Inbox (chat_id, seq_id)',
+      '[MEDIA] Alice ──(E2E AES Blob)──> Presigned S3 ──> CDN ──> Bob',
+      '        (Only E2E ciphertext + CDN pointer crosses chat WebSocket)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'Two Live Chat WebSocket nodes, an Online Presence Cache, an Offline Queue, Encrypted Media Storage + CDN, and one Sharded Message DB.',
+      prodReality:
+        'Millions of persistent TCP sockets terminate via L4 NLBs on tuned **Erlang/BEAM** or Go gateways backed by a distributed session registry, per-device offline queues, and off-band media.',
+      biggestCaveat:
+        'WebSocket gateways hold live stateful connections—crashing or restarting one node triggers a 500k-client reconnect storm unless you drain slowly and enforce jittered client backoff.',
+    },
     straightAnswer: [
       {
-        lead: 'Terminate persistent TCP sockets on stateful WebSocket gateways',
+        lead: 'Never poll HTTP for chat—hold sticky WebSockets behind an L4 NLB',
         details: [
-          'Place an **L4 Load Balancer** in front so long-lived TCP connections stay sticky without L7 HTTP re-parsing overhead.',
-          'Scale gateways by **RAM and OS file-descriptor limits** (typically 500k–1M sockets per tuned node), not just CPU usage.',
+          'HTTP polling burns phone batteries, floods L7 proxies with millions of empty `200 OK` checks, and adds seconds of lag.',
+          'Persistent **WebSockets** via an **L4 Load Balancer** send 2-byte frames in <50ms and scale to **500k–1M sockets per tuned node** (RAM/FD bound).',
         ],
       },
       {
-        lead: 'Route cross-node messages with a Redis session registry',
+        lead: 'Route live sockets via a session registry and order with monotonic IDs',
         details: [
-          'Every online device registers **user_id → gateway_node** in a distributed **Redis session map** with a short heartbeat TTL.',
-          'When Alice messages Bob on another gateway, the router looks up Bob’s node and forwards the frame via **gRPC or pub/sub**.',
+          'Gateways register `user_id → gw_node` in a **Redis or Erlang registry** with heartbeat TTLs so cross-node messages hop directly via RPC.',
+          'Device clocks skew wildly, so assign **Snowflake or per-conversation monotonic `seq_id`s** to guarantee identical order and clean gap detection.',
         ],
       },
       {
-        lead: 'Keep chat sockets tiny: E2E ciphertext only, media off-band',
+        lead: 'Trade ephemeral store-and-forward vs. LSM history, and accept E2E search limits',
         details: [
-          'With **Signal-protocol E2E encryption**, clients encrypt messages before sending; servers only route opaque ciphertext and routing headers.',
-          'Photos and videos never traverse chat sockets; clients upload encrypted blobs to **Object Storage + CDN** and send a tiny pointer.',
+          'Ephemeral **store-and-forward** deletes ciphertext after delivery ACK; persistent chat (Slack/Discord) appends into **LSM-tree ScyllaDB/Cassandra** by `(chat_id, seq_id)`.',
+          'True **Signal E2E encryption** hides message plaintext from servers, making **server-side full-text search impossible**—search must run on local device indexes.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Establish sticky WebSocket and register presence in Redis',
+        lead: 'Terminate persistent WebSockets on L4 NLB and register session',
         details: [
-          'Clients authenticate over TLS through an **L4 NLB** to a **WebSocket Gateway**, which writes **user_id → gateway_id** to Redis and refreshes heartbeats.',
+          'Client authenticates over TLS to a **WebSocket Gateway**, which writes `user_id:device_id → gw_node` into **Redis/Erlang** and refreshes heartbeats.',
         ],
       },
       {
-        lead: 'Persist message to an LSM-tree store and acknowledge sender',
+        lead: 'Assign sequence ID, persist durably, and send single-check ACK',
         details: [
-          'Inbound messages receive a **Snowflake/time-ordered ID**, append fast to **Cassandra/ScyllaDB** (LSM-tree), and return a single check-mark ACK to the sender.',
+          'Router deduplicates `client_msg_id`, stamps a **Snowflake / per-chat monotonic `seq_id`**, appends to **ScyllaDB** (or ephemeral inbox), and ACKs the sender.',
         ],
       },
       {
-        lead: 'Deliver live via RPC or park in offline inbox queue',
+        lead: 'Deliver live via cross-node RPC or park in offline queue + push',
         details: [
-          'The router checks Redis: online recipients receive the frame via **cross-node RPC** for double-check ACKs; offline recipients queue in an **offline inbox**.',
-          'Offline messages trigger a lightweight **APNs/FCM push wake-up** and drain in strict order when the device reconnects.',
+          'Online lookup forwards ciphertext over internal **gRPC/Erlang RPC** to Bob’s gateway for a double-check delivery receipt.',
+          'Offline lookup (or failed RPC) queues ciphertext in Bob’s **offline inbox** and triggers an **APNs/FCM push wake-up**.',
         ],
       },
       {
-        lead: 'Offload encrypted photos and videos via presigned URLs',
+        lead: 'Drain offline queues in strict sequence order on reconnect',
         details: [
-          'The sender encrypts media locally with a one-time AES key, uploads via **presigned S3 URL**, and sends the **CDN URL + key** over chat.',
+          'Reconnecting devices send `last_acked_seq_id`; the gateway streams missed messages in strict order and deletes ephemeral copies once ACKed.',
+        ],
+      },
+      {
+        lead: 'Upload encrypted media off-band via presigned S3 and CDN',
+        details: [
+          'Sender encrypts media locally with a one-time **AES-256 key**, uploads via **presigned URL**, and sends only the **CDN link + key + hash** over chat.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Persistent WebSockets (L4 LB)',
-        whenItWins: 'Sub-50ms bidirectional chat, typing indicators, and read receipts with minimal per-message header overhead.',
-        watchOut: 'Stateful connection pinning complicates deploys; requires graceful draining and fast reconnect jitter.',
+        option: 'WebSockets vs. HTTP Polling',
+        whenItWins: 'Sub-50ms bidirectional chat and tiny frames; cuts mobile battery drain and 95% of proxy CPU.',
+        watchOut: 'Stateful sockets complicate deploys; requires gradual connection draining and jittered reconnects.',
       },
       {
-        option: 'LSM-Tree Store (ScyllaDB/Cassandra)',
-        whenItWins: 'Write-heavy append-only chat history partitioned by (chat_id, message_id) across global clusters.',
-        watchOut: 'Range scans across unindexed fields are slow; eventual consistency requires client-side deduping.',
+        option: 'Ephemeral vs. LSM Cloud Store',
+        whenItWins: 'Store-and-forward minimizes DB footprint and breach risk; **ScyllaDB/Cassandra** powers persistent cloud history.',
+        watchOut: 'Ephemeral pushes backup onto phones; LSM-trees add read amplification and compaction tuning.',
       },
       {
-        option: 'Off-Band Object Storage + CDN',
-        whenItWins: 'Photos, voice notes, and video attachments; keeps WebSocket RAM and bandwidth razor-thin.',
-        watchOut: 'Requires client-side encryption before upload and TTL lifecycle cleanup after recipients download.',
+        option: 'Per-Chat Seq vs. Snowflake ID',
+        whenItWins: 'Monotonic per-chat sequence spots exact dropped messages (`41 → 43`) with zero clock-skew drift.',
+        watchOut: 'Per-chat counters serialize writes per room; **Snowflake** scales lock-free with approximate order.',
       },
+      {
+        option: 'E2E Encryption vs. Cloud Search',
+        whenItWins: 'Zero-knowledge privacy: server breaches expose only routing headers, never plaintext conversations.',
+        watchOut: 'Kills server-side full-text search and spam scanning; clients must maintain local encrypted FTS indexes.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Never HTTP-poll chat:** Polling wastes 99% of calls returning empty arrays; hold **WebSockets** behind an **L4 NLB**.',
+      '**Size gateways by RAM and FDs:** One tuned Erlang/Go node holds **500k–1M sockets** long before maxing CPU.',
+      '**E2E encryption kills server search:** Servers only hold opaque ciphertext, so full-text search runs exclusively on local phone indexes.',
+      '**Keep blobs off chat sockets:** Encrypt media locally, upload via **presigned S3 + CDN**, and chat only a 200-byte pointer.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Large group chats multiply cross-gateway fan-out traffic',
+        lead: 'Large group chats multiply cross-gateway fan-out work',
         details: [
-          'One message in a 1,000-member group triggers 999 lookups and deliveries across dozens of different WebSocket gateway nodes.',
-          'Group services cap member counts, batch deliveries per destination gateway, and use **Sender Keys** so clients encrypt once per group.',
+          'One message in a 1,000-member group requires 999 registry lookups, cross-gateway RPC hops, and separate offline queue writes.',
+          'Cap group sizes, batch deliveries per destination gateway, and use **Signal Sender Keys** so phones encrypt once per group.',
         ],
       },
       {
-        lead: 'Global presence heartbeats can drown the network',
+        lead: 'Global presence broadcasts create an O(N²) network storm',
         details: [
-          'Broadcasting online/offline transitions to every contact whenever mobile radios flap creates an **O(N²)** presence storm.',
-          'WhatsApp fetches **last-seen** lazily only when opening a chat, debounces short disconnects, and caps heartbeat frequency.',
+          'Pushing online/offline transitions to every contact whenever cellular radios flap drowns gateways faster than real text messages.',
+          'Load **last-seen** lazily only when opening a chat, debounce brief disconnects (15–30s), and throttle heartbeat writes.',
         ],
       },
       {
-        lead: 'Multi-device sync breaks single-inbox message deletion',
+        lead: 'Multi-device linking breaks single-copy ephemeral deletion',
         details: [
-          'Historically WhatsApp deleted messages on delivery, but linking phones, laptops, and tablets requires independent per-device E2E sessions.',
-          'Senders fan out encrypted copies per companion device ID, and servers hold per-device offline queues with a 30-day retention cap.',
+          'Linking phones, laptops, and tablets requires independent E2E Double Ratchet sessions because companion devices reconnect asynchronously.',
+          'Senders fan out encrypted copies per linked `device_id`, and servers retain per-device offline queues up to a 30-day TTL.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'A WebSocket gateway crashes and 500k clients reconnect simultaneously',
-        guardrail:
-          'Force clients to use **exponential backoff with random jitter** and drain rolling deploys slowly so L4 LBs and auth servers stay upright.',
+        failure: 'WebSocket gateway crashes and 500k phones reconnect at once',
+        guardrail: 'Enforce **exponential backoff with random jitter** on clients, rate-limit auth bursts, and drain rolling deploys over 5–10 minutes.',
       },
       {
-        failure: 'Stale Redis session entries route messages to a dead gateway',
-        guardrail:
-          'Expire session keys via **short TTL heartbeats**, retry failed RPC hops once, and immediately fall back to the durable **offline inbox queue**.',
+        failure: 'Stale Redis/Erlang session entry routes frames to a dead node',
+        guardrail: 'Expire sessions via **short TTL heartbeats**, retry failed RPC once, and immediately fall back to the durable **offline queue**.',
       },
       {
-        failure: 'Flaky mobile networks cause duplicate sends or out-of-order chats',
-        guardrail:
-          'Attach a **client_msg_id** for idempotent deduplication on server and receiver, and order messages per conversation using **monotonic sequence IDs**.',
+        failure: 'Flaky LTE networks cause duplicate sends or scrambled chat order',
+        guardrail: 'Deduplicate with a client-generated `client_msg_id` and sort threads strictly by server-assigned **per-chat monotonic `seq_id`**.',
       },
     ],
     interviewQA: [
       {
-        question: 'How does User A’s gateway deliver a message to User B on a different gateway?',
-        shortAnswer:
-          'Look up User B’s current gateway in a Redis session map and forward the message over internal RPC or pub/sub.',
+        question: 'Why must you NEVER use HTTP polling for a chat system like WhatsApp?',
+        shortAnswer: 'Polling generates billions of empty HTTP requests per minute, draining batteries, melting L7 proxies, and adding multi-second lag.',
         keyPoints: [
-          'Every WebSocket gateway registers **user_id → gateway_node** in Redis with a heartbeat TTL as soon as a socket authenticates.',
-          'If User B is offline or the RPC fails, the router persists the payload to B’s **offline inbox** and triggers push notification.',
+          '100M online users polling every 2 seconds forces **50M QPS** of TLS and HTTP header parsing mostly returning empty `200 OK` bodies.',
+          'Persistent **WebSockets** via an **L4 NLB** deliver frames in <50ms with 2-byte overhead and pack 500k–1M connections per tuned node.',
         ],
       },
       {
-        question: 'Why must photos and videos never flow through the WebSocket chat servers?',
-        shortAnswer:
-          'Multi-megabyte media clogs WebSocket TCP buffers and RAM, causing head-of-line blocking for tiny text messages.',
+        question: 'How does Alice’s gateway route messages to Bob online or offline?',
+        shortAnswer: 'Query the Redis/Erlang session map for live cross-node RPC delivery, falling back to an offline queue plus APNs/FCM push.',
         keyPoints: [
-          'Clients encrypt the media file locally, upload it directly to **Object Storage** via a presigned URL, and cache it on a **CDN**.',
-          'Only a tiny JSON message containing the **CDN link, SHA-256 hash, and decryption key** crosses the E2E encrypted WebSocket channel.',
+          'Online devices register `user_id → gw_node` with heartbeat TTLs so Alice’s gateway forwards directly over internal **gRPC/Erlang RPC**.',
+          'If Bob is offline or RPC fails, ciphertext persists in Bob’s **offline inbox**, fires an **APNs/FCM wake-up**, and drains in `seq_id` order.',
         ],
       },
       {
-        question: 'If WhatsApp uses end-to-end encryption, how do servers route messages and store offline queues?',
-        shortAnswer:
-          'Envelope metadata stays readable for routing while the message body remains opaque ciphertext only endpoints can decrypt.',
+        question: 'How does E2E encryption impact server-side search and media attachments?',
+        shortAnswer: 'Servers see only routing headers and ciphertext, so full-text search runs locally on devices and media uploads encrypted off-band.',
         keyPoints: [
-          'Servers read unencrypted headers (**sender, recipient, message_id, timestamp**) to route frames, persist offline queues, and send delivery receipts.',
-          'Using the **Signal Double Ratchet**, devices exchange public key bundles via a key server; the backend never sees plaintext or private keys.',
+          'With the **Signal Double Ratchet**, servers lack decryption keys, making cloud indexing impossible; phones search local encrypted SQLite/FTS tables.',
+          'Photos/videos encrypt locally with AES-256, upload via **presigned S3 + CDN**, and send only a tiny URL + key pointer over chat.',
+        ],
+      },
+      {
+        question: 'When should chat use LSM-tree storage (ScyllaDB/Cassandra) vs. ephemeral store-and-forward?',
+        shortAnswer: 'Use ephemeral store-and-forward for privacy-first phone-owned history; use LSM-trees when multi-device cloud chat history is mandatory.',
+        keyPoints: [
+          'Ephemeral queues delete ciphertext immediately after delivery ACKs, slashing disk bills and minimizing server breach blast radius.',
+          'Persistent cloud chat (Slack/Discord) is append-heavy, fitting **ScyllaDB/Cassandra LSM-trees** partitioned by `(chat_id, seq_id)` for fast sequential writes.',
         ],
       },
     ],
@@ -458,139 +565,175 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Double-Entry Ledger, Idempotency Keys, Strong ACID & Outbox',
     pdfFilename: 'b4-build-stripe.pdf',
     architectureFlow:
-      'Merchant → API Gateway (Idempotency-Key) → Payment API → Sync Multi-AZ Postgres (Ledger + Outbox) → CDC/Kafka → Card Rails',
+      'Merchant (Idempotency-Key) → API GW → Payment API (State Machine) → Sync Multi-AZ Postgres (Ledger + Outbox) → CDC/Kafka → Webhooks & Card Rails',
+    topologyDiagram: [
+      'Merchant ──(Idempotency-Key)──> API GW ──> Payment API ──> Card Rails',
+      '                                              │         (no DB lock)',
+      '                    ┌─────────────────────────┘ (1 ACID Tx: Idemp Key',
+      '                    │                            + Ledger + Outbox)',
+      '                    └─> Primary Postgres ──(Sync WAL, RPO=0)──> AZ-B',
+      '                           │ (Debezium CDC tails Outbox)',
+      '                           └─> Kafka ──> Webhook Workers (HMAC+Retry)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'Idempotency Gateways, redundant Checkout LBs, Payment Servers, two Sync Payment SQL nodes, an Analytics Replica, and a Webhook Queue.',
+      prodReality:
+        'Stripe pairs a **Postgres unique `Idempotency-Key`**, an immutable **double-entry ledger**, **sync multi-AZ WAL (RPO = 0)**, a **Transactional Outbox + CDC**, and external card-rail state machines.',
+      biggestCaveat:
+        'Never hold a Postgres transaction open while calling Visa/Mastercard over the network—slow issuer timeouts will lock DB connections and freeze checkouts across every merchant.',
+    },
     straightAnswer: [
       {
-        lead: 'Record money in an immutable double-entry ledger, never mutable balances',
+        lead: 'Use an immutable double-entry ledger, NEVER eventual-consistency NoSQL',
         details: [
-          'Never overwrite a single **balance = balance - 50** column; every movement appends balanced **debit and credit** journal lines summing to zero.',
-          'Immutable entries give an unbreakable audit trail; refunds and chargebacks append reversing entries instead of mutating historical financial records.',
+          'Never store balances in **AP/eventual-consistency NoSQL** or mutate `balance = balance - 50`—lagging replicas allow concurrent double-spending and silent drift.',
+          'Every payment appends immutable balanced **debit and credit** rows summing strictly to zero; refunds and chargebacks append reversing entries.',
         ],
       },
       {
-        lead: 'Enforce client Idempotency-Keys with a database unique constraint',
+        lead: 'Enforce `Idempotency-Key` atomically inside the Postgres ledger commit',
         details: [
-          'Every payment retry carries the client’s **Idempotency-Key**, stored in a **PostgreSQL UNIQUE constraint** inside the same ACID transaction.',
-          'Redis alone can evict keys or lose state on failover, causing catastrophic **double charges** when merchants retry after timeouts.',
+          'Merchants retry after timeouts; enforce `(merchant_id, idempotency_key)` with a **Postgres `UNIQUE` constraint** in the exact ACID transaction as the ledger row.',
+          'Redis alone can evict keys or lose recent writes on failover—relying on it for payment idempotency causes catastrophic **double charges**.',
         ],
       },
       {
-        lead: 'Guarantee RPO = 0 durability and atomic Outbox event publishing',
+        lead: 'Use Sync Multi-AZ (RPO = 0) and Transactional Outbox—never dual-write',
         details: [
-          'Commit ledger writes using **synchronous multi-AZ replication** so a zone power loss never loses an acknowledged payment (**RPO = 0**).',
-          'Write webhook and Kafka events to a **Transactional Outbox** table in the same DB transaction so ledger commits and events never split.',
+          'Commit ledger writes with **synchronous multi-AZ replication (RPO = 0)** so losing a data center never deletes an acknowledged charge.',
+          'Never write to Postgres and then call `kafka.send()` in app code; insert into an **Outbox table** atomically and relay via **CDC**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Lock and validate the client Idempotency-Key in Postgres',
+        lead: 'Lock and validate `Idempotency-Key` inside a Postgres ACID transaction',
         details: [
-          'Inside a serializable/ACID **PostgreSQL** transaction, insert **(merchant_id, idempotency_key)**; if it already exists, replay the saved response without charging again.',
+          'Insert `(merchant_id, idempotency_key, request_hash)` in **Postgres**; replay saved results on exact retry, or fail `409` if payload parameters mismatch.',
         ],
       },
       {
-        lead: 'Append balanced ledger entries and Outbox rows atomically',
+        lead: 'Commit pending charge, double-entry rows, and Outbox atomically',
         details: [
-          'Record the pending charge state, append **debit/credit ledger lines** (debits = credits), and insert a **Transactional Outbox** event in one commit.',
+          'Write `PENDING` state, balanced **debit/credit journal lines**, and an **Outbox event** in one **sync multi-AZ (RPO = 0)** commit before external HTTP calls.',
         ],
       },
       {
-        lead: 'Call card networks via state machine and relay Outbox events',
+        lead: 'Call card networks lock-free via a compare-and-swap state machine',
         details: [
-          'An external gateway calls **Visa/Mastercard** outside the DB lock, then updates state via compare-and-swap while **Debezium CDC** relays Outbox rows to **Kafka**.',
+          'Release DB locks, call **Visa/Mastercard** with a processor idempotency token, then advance state (`PENDING → CAPTURED/FAILED`) via atomic compare-and-swap.',
         ],
       },
       {
-        lead: 'Run nightly three-way bank settlement reconciliation jobs',
+        lead: 'Relay Outbox via CDC and deliver HMAC-signed webhooks with backoff',
         details: [
-          'Batch jobs compare Stripe’s internal **ledger**, card processor capture logs, and actual **bank settlement files**, flagging even a one-cent discrepancy immediately.',
+          '**Debezium CDC** streams Outbox rows to **Kafka**; webhook workers attach `HMAC-SHA256` + timestamp signatures and retry failures with **exponential backoff**.',
+        ],
+      },
+      {
+        lead: 'Run automated nightly three-way bank settlement reconciliation',
+        details: [
+          'Batch jobs diff Stripe’s **internal ledger**, card processor capture logs, and actual **bank settlement files**, paging on-call on a one-cent mismatch.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'DB Unique Idempotency Key',
-        whenItWins: 'All money-moving APIs; strictly prevents double charges across retries, crashes, and failovers.',
-        watchOut: 'Adds index write overhead; requires comparing request payload hashes to catch key reuse bugs.',
+        option: 'ACID Postgres vs. AP NoSQL',
+        whenItWins: 'Strict ACID prevents double-spending and guarantees mathematical debit-credit conservation on every transfer.',
+        watchOut: 'Lower single-node write cap; shard by `merchant_id` or adopt distributed SQL (Spanner/CockroachDB) at scale.',
       },
       {
-        option: 'Synchronous Multi-AZ Replication',
-        whenItWins: 'Financial ledgers needing RPO = 0; zero lost committed transactions during AZ outages.',
-        watchOut: 'Adds 2–5ms cross-AZ commit latency and pauses writes until quorum replica acknowledges.',
+        option: 'Postgres Idempotency vs. Redis',
+        whenItWins: 'Atomic with the ledger row; survives restarts and failovers without risking duplicate customer captures.',
+        watchOut: 'Adds unique-index write cost and requires comparing request hashes plus scheduled key pruning.',
       },
       {
-        option: 'Transactional Outbox + CDC',
-        whenItWins: 'Reliable webhook and Kafka publishing without fragile two-phase commits across DB and broker.',
-        watchOut: 'Delivers at-least-once; downstream webhook consumers and workers must also be idempotent.',
+        option: 'Transactional Outbox vs. Dual-Write',
+        whenItWins: 'Eliminates split-brain where Postgres commits but Kafka/webhook dispatch crashes before sending.',
+        watchOut: 'Delivers at-least-once; merchant webhook handlers and payout workers must deduplicate by `event_id`.',
       },
+      {
+        option: 'Sync Multi-AZ vs. Async Replica',
+        whenItWins: 'Guarantees **RPO = 0**: an AZ power failure never loses a committed financial transaction.',
+        watchOut: 'Adds 2–5ms cross-AZ commit latency and pauses writes until the synchronous quorum acknowledges.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Money is append-only:** Never `UPDATE` historical rows—append balanced **debit/credit ledger entries** and reverse mistakes with new rows.',
+      '**Never dual-write DB + Kafka:** Commit ledger rows and an **Outbox row** in one Postgres transaction; let **CDC** publish reliably.',
+      '**Never trust Redis for idempotency:** Enforce `Idempotency-Key` with a **Postgres `UNIQUE` constraint** inside the payment transaction.',
+      '**Never hold DB locks across bank HTTP calls:** Commit `PENDING`, call Visa lock-free, then update status via compare-and-swap.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Hot merchant accounts serialize concurrent ledger writes',
+        lead: 'Hot mega-merchant accounts serialize concurrent balance writes',
         details: [
-          'A giant retailer processing 5,000 checkouts per second contends on one merchant balance row if updated synchronously on every charge.',
-          'Stripe appends immutable **journal lines** lock-free and computes roll-up balances asynchronously or via **sharded sub-accounts** rolled up periodically.',
+          'A flash-sale retailer firing 5,000 checkouts/sec deadlocks if every charge locks and updates one shared `merchant_balance` row.',
+          'Append immutable **journal lines** lock-free and compute roll-up balances asynchronously or across **sharded sub-accounts** rolled up periodically.',
         ],
       },
       {
-        lead: 'Single Postgres primaries cap global payment throughput',
+        lead: 'One Postgres primary hits synchronous WAL and IOPS ceilings',
         details: [
-          'Eventually one primary database hits IOPS and WAL replication ceilings during Black Friday peaks across millions of merchants.',
-          'Partition ledgers by **merchant_id** across isolated ACID database shards (or distributed SQL like **Spanner/CockroachDB**), keeping single-merchant transactions local.',
+          'Black Friday surges eventually saturate a lone primary’s cross-AZ synchronous WAL bandwidth and NVMe write IOPS.',
+          'Partition ledgers by `merchant_id` across isolated **sync multi-AZ Postgres cells** (or **Spanner/CockroachDB**), keeping single-merchant ACID local.',
         ],
       },
       {
-        lead: 'External bank rails fail slowly and unpredictably',
+        lead: 'External card rails time out with ambiguous payment outcomes',
         details: [
-          'Card networks and ACH banks suffer brownouts, partial timeouts, and multi-day clearing delays outside Stripe’s control.',
-          'Payment state machines isolate slow issuer calls with **bulkheads**, circuit breakers, and explicit **unknown-outcome recovery polling** before retrying.',
+          'When an acquiring bank drops a socket after 10 seconds, you cannot tell whether the card actually captured.',
+          'Isolate issuers behind **bulkheads and circuit breakers**, park charges in `UNKNOWN`, and poll status reconciliation before retrying or voiding.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Network drops after card capture, so the merchant retries the charge',
-        guardrail:
-          'Enforce client **Idempotency-Key** via DB unique constraint and return the cached original result instead of issuing a second capture.',
+        failure: 'Network drops after capture and merchant retries the request',
+        guardrail: 'Enforce `Idempotency-Key` via **Postgres `UNIQUE` constraint** and replay the exact saved response instead of capturing twice.',
       },
       {
-        failure: 'Ledger commits in Postgres, then app crashes before publishing Kafka event',
-        guardrail:
-          'Use the **Transactional Outbox pattern** so the ledger write and event row commit together, and let CDC/relay publish reliably.',
+        failure: 'App crashes between Postgres commit and Kafka publish',
+        guardrail: 'Use the **Transactional Outbox pattern** so ledger and event commit atomically, letting **Debezium CDC** publish reliably after recovery.',
       },
       {
-        failure: 'Primary AZ fails and async replica loses last 3 seconds of charges',
-        guardrail:
-          'Run **synchronous multi-AZ quorum commits (RPO = 0)** on payment databases; reject new writes rather than acknowledging un-replicated money.',
+        failure: 'Merchant webhook receiver is down or targeted by spoofing',
+        guardrail: 'Sign `timestamp.payload` with **HMAC-SHA256** (5-min replay window) and retry non-`2xx` endpoints via **exponential backoff + jitter**.',
       },
     ],
     interviewQA: [
       {
-        question: 'Why is Redis alone unsafe for payment idempotency keys?',
-        shortAnswer:
-          'Redis can evict keys or drop writes on failover, allowing a retried payment request to double-charge the customer.',
+        question: 'Why must you NEVER use eventual-consistency NoSQL for financial account balances?',
+        shortAnswer: 'Stale AP replicas allow concurrent double-spending, lost updates, and silent drift that breaks financial audits.',
         keyPoints: [
-          'Enforce **Idempotency-Key** with a **PostgreSQL UNIQUE constraint** inside the exact same ACID transaction that records the payment.',
-          'Store a hash of the request parameters alongside the key so accidental key reuse with a different amount fails loudly.',
+          'Two concurrent withdrawals hitting lagging AP nodes both read `$100` and approve, fabricating negative money without isolation guards.',
+          'Ledgers demand **strong ACID transactions** and **sync multi-AZ replication (RPO = 0)** so committed money never vanishes on failover.',
         ],
       },
       {
-        question: 'Why use a double-entry ledger instead of a simple accounts.balance column?',
-        shortAnswer:
-          'An append-only double-entry ledger guarantees mathematical conservation (debits = credits), full auditability, and safe reconciliation.',
+        question: 'How do you enforce `Idempotency-Key` safely, and why is Redis alone broken?',
+        shortAnswer: 'Store `(merchant_id, idempotency_key)` with a Postgres `UNIQUE` constraint inside the exact same ACID ledger transaction.',
         keyPoints: [
-          'Every charge, fee, payout, and refund inserts immutable debit/credit pairs whose sum is strictly zero, making silent drift impossible.',
-          'Never run UPDATE on historical money rows; correct mistakes via compensating entries and verify nightly against external **bank settlement files**.',
+          'Redis can evict keys under RAM pressure or drop recent keys during failover, letting a retried checkout **double-charge** the customer.',
+          'Store a **SHA-256 request hash** alongside the key so accidental reuse with a different amount fails loudly with `409 Conflict`.',
         ],
       },
       {
-        question: 'How do you guarantee a committed payment always triggers its merchant webhook?',
-        shortAnswer:
-          'Write the payment and an Outbox event row in one ACID transaction, then relay Outbox rows asynchronously with retries.',
+        question: 'Why is dual-writing Postgres + Kafka unsafe, and how does Transactional Outbox fix it?',
+        shortAnswer: 'Two separate network writes split on crash; Outbox commits payment and event atomically inside one Postgres transaction.',
         keyPoints: [
-          'Because both tables share one **PostgreSQL commit**, you eliminate the dual-write gap where the DB commits but Kafka/webhook dispatch crashes.',
-          'A **Debezium CDC** relay publishes Outbox rows to Kafka with exponential backoff, and merchants deduplicate webhooks using the event ID.',
+          'If the process dies after Postgres commits but before `kafka.send()`, the merchant never gets `payment.succeeded` and orders stall forever.',
+          '**Debezium CDC** tails committed **Outbox** rows from Postgres WAL to Kafka at-least-once; downstream consumers deduplicate on `event_id`.',
+        ],
+      },
+      {
+        question: 'How do you deliver Stripe webhooks securely when merchant servers fail intermittently?',
+        shortAnswer: 'Relay via Kafka workers using exponential backoff with jitter, per-merchant isolation, and HMAC-SHA256 timestamped signatures.',
+        keyPoints: [
+          'Workers retry failed deliveries over 72 hours with **exponential backoff + jitter** while isolating slow merchants so queues never back up globally.',
+          'Signing `timestamp.body` with a shared secret (**HMAC-SHA256**) blocks payload forgery and rejects replayed requests past a 5-minute skew window.',
         ],
       },
     ],
@@ -606,139 +749,175 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Open Connect ISP Edge, Graceful Degradation & Multi-Region Failover',
     pdfFilename: 'b5-build-netflix.pdf',
     architectureFlow:
-      'Client → Route 53 GeoDNS → AWS Control Plane (Zuul + Circuit Breakers) | Video Bytes → Open Connect ISP Edge',
+      'Client → Route 53 GeoDNS (Nimble/Kong Evac) → Active-Active AWS Control Plane (Zuul + ACID Billing + AP History) | Video → Open Connect ISP Edge',
+    topologyDiagram: [
+      '[CONTROL] Viewer ──> Route 53 GeoDNS ──> Active-Active AWS Regions',
+      '                     (Nimble / Kong         ├─> Zuul GW + Bulkheads',
+      '                      Evacuation)           ├─> ML (Fallback: Top-10)',
+      '                                            ├─> History (AP Cassandra)',
+      '                                            └─> Billing (Strict ACID)',
+      '[DATA]    Viewer ──(Signed URL, 1 hop)──> Open Connect (Comcast/AT&T)',
+      '          AWS Spot Transcode ──(2-6 AM Fill)──┘',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'One Global DNS Router, Open Connect CDN, Zuul Gateways, Playback APIs, studio transcoders, and a single shared backend serving all regions.',
+      prodReality:
+        'Netflix runs **three active-active AWS cell regions** for Control Plane (strict ACID billing, AP Cassandra history) while **Open Connect boxes inside Comcast/AT&T** serve ~100% of video bytes.',
+      biggestCaveat:
+        'Multi-region active-active is theater unless rehearsed—without live **Chaos Kong** evacuations, hidden cross-region dependencies and under-provisioned headroom will fail during real AWS outages.',
+    },
     straightAnswer: [
       {
-        lead: 'Separate AWS Control Plane from Open Connect ISP video delivery',
+        lead: 'Split AWS Control Plane from Open Connect ISP Data Plane',
         details: [
-          '**AWS** runs the lightweight **Control Plane**: authentication, billing, playback licensing, search, and personalized home-screen rows.',
-          '**Open Connect** custom flash/HDD appliances sit directly inside ISP networks, serving nearly **100% of video bytes** from one hop away.',
+          '**AWS** runs the elastic, low-byte **Control Plane** (auth, billing, DRM, browse rows) across **multi-region active-active cell stacks**.',
+          '**Open Connect** custom flash boxes sit directly inside **Comcast, AT&T, and local ISPs**, pre-filled at 2–6 AM to serve ~100% of video bytes one hop away.',
         ],
       },
       {
-        lead: 'Pre-fill ISP edge servers overnight during off-peak hours',
+        lead: 'Keep Billing strictly ACID while Viewing History stays AP/sharded',
         details: [
-          'Unlike YouTube’s constant user uploads, Netflix has a **curated catalog** whose regional demand can be predicted ahead of release.',
-          'Open Connect proactively pushes trending titles to ISP boxes at **2–6 AM off-peak**, avoiding expensive evening backbone congestion.',
+          'Subscription **billing and entitlements** demand strict **ACID (CP)** transactions—regional failover must never double-charge or drop paid accounts.',
+          'Viewing history, bookmarks, and "Continue Watching" run on **multi-region AP Cassandra**, accepting brief seconds of lag to stay writable everywhere.',
         ],
       },
       {
-        lead: 'Protect the Play button with circuit breakers and graceful degradation',
+        lead: 'Protect Play with fallbacks, Chaos Monkey, and Chaos Kong drills',
         details: [
-          'Every downstream call wraps in **timeouts, bulkheads, and circuit breakers** so one slow microservice never exhausts gateway threads.',
-          'If ML personalization or bookmarks fail, Netflix serves **cached generic Top-10 rows** so users can still press Play.',
+          'Isolate non-critical calls (ML recommendations, artwork) behind **circuit breakers and bulkheads**, falling back to cached **regional Top-10 rows** if ML stalls.',
+          'Continuously run **Chaos Monkey** (kill hosts) and **Chaos Kong** (evacuate an entire AWS region via **Project Nimble / DNS steering**) in production.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Encode masters in AWS and steer nightly Open Connect fills',
+        lead: 'Encode studio masters on AWS and pre-fill ISP Open Connect boxes',
         details: [
-          'Studio masters transcode on **AWS spot fleets** into per-title bitrates, then steering services replicate popular titles to **Open Connect ISP boxes** off-peak.',
+          'AWS spot fleets transcode per-title bitrates; steering services push trending titles into **Comcast/AT&T Open Connect appliances** during **2–6 AM off-peak**.',
         ],
       },
       {
-        lead: 'Route app launches through Zuul gateway to regional AWS stacks',
+        lead: 'Route viewers to active-active AWS cells via GeoDNS and Zuul',
         details: [
-          '**Route 53 GeoDNS** sends viewers to the nearest **active-active AWS region**, where **Zuul/API Gateway** authenticates devices and fans out browse queries.',
+          '**Route 53 GeoDNS** routes devices to the closest healthy AWS cell; **Zuul gateways** handle TLS, auth, rate limits, and priority load shedding.',
         ],
       },
       {
-        lead: 'Fall back cleanly when non-critical personalization services degrade',
+        lead: 'Degrade browse gracefully while isolating Play and ACID Billing',
         details: [
-          'If the **ML recommendation service** trips its circuit breaker, the API returns pre-warmed **regional Top-10 and cached genre rows** in milliseconds.',
+          'When ML personalization trips its **circuit breaker**, APIs serve pre-warmed **Top-10 fallback rows** while DRM Play and **ACID billing** stay isolated.',
         ],
       },
       {
-        lead: 'Hand the player signed Open Connect URLs for adaptive streaming',
+        lead: 'Issue BGP-localized Open Connect URLs for adaptive streaming',
         details: [
-          'When the viewer clicks Play, the **Playback Service** checks DRM rights and returns top-ranked **ISP Open Connect URLs** using BGP locality.',
+          'Playback API checks entitlements, writes bookmarks asynchronously to **AP Cassandra**, and returns top-ranked **local ISP appliance URLs**.',
+        ],
+      },
+      {
+        lead: 'Evacuate degraded regions cleanly via Project Nimble and DNS steering',
+        details: [
+          'During regional AWS brownouts or **Chaos Kong** drills, automated controllers shift **DNS + Zuul proxy traffic** to surviving regions with standby headroom in <10 min.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Open Connect ISP Appliances',
-        whenItWins: 'Predictable, massive curated catalogs; slashes transit fees and keeps 4K streams rock-steady.',
-        watchOut: 'High upfront hardware CapEx and multi-year peering agreements with global ISPs.',
+        option: 'Open Connect vs. Cloud CDN',
+        whenItWins: 'Massive curated catalogs; placing boxes inside Comcast/AT&T slashes transit fees and evening rebuffering.',
+        watchOut: 'High custom hardware CapEx, global ISP peering agreements, and off-peak demand prediction complexity.',
       },
       {
-        option: 'Graceful Degradation Fallbacks',
-        whenItWins: 'Protecting core revenue actions (Play) when secondary ML or social services fail.',
-        watchOut: 'Stale or generic fallbacks must be tested constantly or they rot silently.',
+        option: 'Active-Active vs. Active-Passive',
+        whenItWins: 'Survives whole AWS region outages in minutes via traffic steering without cold-start provisioning.',
+        watchOut: 'Requires spare surge headroom in every region, async cross-region replication, and conflict handling.',
       },
       {
-        option: 'Multi-Region Active-Active Failover',
-        whenItWins: 'Zero-downtime survival during an entire AWS region outage via automated traffic evacuation.',
-        watchOut: 'Requires cross-region Cassandra/EVCache replication, extra standby headroom, and conflict resolution.',
+        option: 'ACID Billing vs. AP History',
+        whenItWins: 'Zero billing corruption alongside 100% locally writable watch progress across three continents.',
+        watchOut: 'Operates dual storage paradigms (SQL vs. Cassandra) and accepts rare bookmark rewind on failover.',
       },
+      {
+        option: 'Graceful Fallback vs. Hard 500',
+        whenItWins: 'Protects the revenue-critical **Play button** whenever ML ranking, previews, or social rows break.',
+        watchOut: 'Cached fallback catalogs silently go stale unless teams inject faults and test degraded UI regularly.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Park bytes inside the ISP:** Moving petabytes off AWS into **Open Connect** appliances slashes transit costs and rebuffering.',
+      '**Never let ML kill Play:** Wrap personalization in **circuit breakers + bulkheads** with pre-warmed **Top-10 fallback rows**.',
+      '**Match consistency to domain risk:** Keep **billing strictly ACID**; keep **viewing history AP** so failovers stay writable.',
+      '**Untested failover is broken failover:** Rehearse instance kills (**Chaos Monkey**) and full region evacuations (**Chaos Kong**) continuously.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Whole-region AWS outages require automated traffic evacuation',
+        lead: 'Whole AWS region outages defeat single-region multi-AZ designs',
         details: [
-          'Multi-AZ redundancy fails when a regional control plane, DNS resolver, or DynamoDB/network fabric degrades across an entire AWS region.',
-          'Netflix runs **three active-active AWS regions** with continuous **Chaos Kong** drills that evacuate 100% of one region’s traffic in under 10 minutes.',
+          'Multi-AZ redundancy collapses when a regional AWS control plane, DNS resolver, or shared network fabric degrades simultaneously.',
+          'Active-active **multi-region cell architecture** keeps surviving regions warm so **Project Nimble / DNS steering** evacuates 100% of traffic cleanly.',
         ],
       },
       {
-        lead: 'Active-active writes create cross-region state conflicts',
+        lead: 'Active-active cross-region writes require domain-aware replication',
         details: [
-          'When a user evacuates from us-east to eu-west, bookmarks, watch history, and active stream limits must already exist locally.',
-          'Netflix replicates **Cassandra** asynchronously across regions using **last-write-wins** and idempotent playback markers, avoiding slow cross-ocean distributed locks.',
+          'Synchronous cross-ocean locks wreck browse latency, so Netflix replicates **Cassandra** watch history asynchronously using **last-write-wins**.',
+          'Meanwhile, strictly **ACID billing** avoids multi-master conflict by routing subscription charges to canonical strongly consistent primaries.',
         ],
       },
       {
-        lead: 'ISP peering saturation breaks naive shortest-path streaming',
+        lead: 'Flagship premieres saturate local ISP appliance NICs',
         details: [
-          'During a flagship premiere evening, a single local ISP appliance cluster can saturate its 100 Gbps NICs.',
-          'Real-time telemetry feeds the **Open Connect steering plane** to shift new players seamlessly to regional IXP boxes or secondary ISP tiers.',
+          'On a major Friday launch, one local ISP box cluster can peg 100 Gbps NICs despite 99% cache hit rates.',
+          'Live player telemetry feeds the **Open Connect steering plane** to shift new streams seamlessly onto regional IXP boxes before buffering rises.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'ML personalization service stalls and cascades timeouts to the API gateway',
-        guardrail:
-          'Trip a **circuit breaker** after fast timeouts, isolate thread pools with **bulkheads**, and serve cached **regional Top-10 fallback rows**.',
+        failure: 'ML personalization engine stalls and threatens gateway threads',
+        guardrail: 'Trip fast **circuit breakers**, isolate pools via **bulkheads**, and serve pre-warmed **regional Top-10 fallback rows** immediately.',
       },
       {
-        failure: 'An entire AWS region suffers a control-plane or network brownout',
-        guardrail:
-          'Trigger **automated DNS and Zuul traffic evacuation** to healthy active-active regions with pre-provisioned surge capacity verified by **Chaos Kong**.',
+        failure: 'An entire AWS region suffers a control-plane or network outage',
+        guardrail: 'Execute automated **Project Nimble / DNS steering** evacuation into surviving active-active regions verified routinely via **Chaos Kong**.',
       },
       {
-        failure: 'Retry storms from millions of smart TVs crush recovering backend services',
-        guardrail:
-          'Enforce **client exponential backoff with jitter**, **adaptive concurrency limits**, and **priority load shedding** that drops analytics before playback calls.',
+        failure: 'Millions of smart TVs retry in unison after a brief blip',
+        guardrail: 'Enforce **client exponential backoff with jitter**, adaptive concurrency limits at **Zuul**, and **priority load shedding** favoring Play over telemetry.',
       },
     ],
     interviewQA: [
       {
-        question: 'Why did Netflix build Open Connect instead of streaming video directly from AWS?',
-        shortAnswer:
-          'Serving petabytes from AWS costs a fortune in egress and clogs transit links; Open Connect parks video inside local ISPs.',
+        question: 'Why did Netflix build Open Connect inside ISPs instead of streaming from AWS?',
+        shortAnswer: 'Serving petabytes from AWS is ruinously expensive and clogs transit; Open Connect puts video one hop from viewers.',
         keyPoints: [
-          'Netflix keeps dynamic **Control Plane** logic (auth, billing, ML) in AWS for elasticity while offloading 100% of heavy video bytes.',
-          'Pre-filling ISP flash appliances during **off-peak hours** eliminates peak backbone transit charges and cuts rebuffering dramatically.',
+          'Netflix installs free flash appliances inside **Comcast, AT&T, and local ISPs**, eliminating backbone transit fees for both sides.',
+          'Curated releases pre-fill ISP boxes at **2–6 AM off-peak**, leaving **AWS** purely for the elastic, low-bandwidth **Control Plane**.',
         ],
       },
       {
-        question: 'What should happen if the ML recommendation engine goes down during Friday night peak?',
-        shortAnswer:
-          'Degrade gracefully: trip the circuit breaker immediately and serve pre-cached generic Top-10 rows so playback stays unaffected.',
+        question: 'How does Netflix evacuate an entire AWS region without interrupting active viewers?',
+        shortAnswer: 'Active streams stay on ISP Open Connect boxes while DNS steering and Zuul shift Control Plane APIs to healthy active-active regions.',
         keyPoints: [
-          'Separate critical **Play/DRM paths** from non-critical browse personalization using strict timeouts, isolated **bulkheads**, and circuit breakers.',
-          'Every client and edge cache holds a **fallback catalog** so users still browse and stream instead of seeing an error screen.',
+          'Surviving regions carry pre-scaled headroom and asynchronously replicated **Cassandra/EVCache** state so browsing resumes smoothly.',
+          '**Chaos Kong** rehearses full regional evacuations (**Project Nimble**) in production so routing bugs surface before real outages.',
         ],
       },
       {
-        question: 'How does Netflix survive a complete AWS region outage without dropping active streams?',
-        shortAnswer:
-          'Run active-active multi-region AWS stacks with async cross-region state replication and practice full evacuations via Chaos Kong.',
+        question: 'Why keep billing strictly ACID while running viewing history on AP Cassandra?',
+        shortAnswer: 'Billing drift causes real financial and legal damage, whereas a 5-second bookmark lag is completely harmless.',
         keyPoints: [
-          'Active video streams already flow from **Open Connect ISP boxes**, giving the control plane minutes to evacuate traffic cleanly.',
-          '**Zuul/DNS steering** shifts API traffic to surviving regions backed by replicated **Cassandra** data and pre-warmed standby compute headroom.',
+          '**Billing and entitlements** run on strongly consistent **ACID SQL** with idempotent ledgers so failovers never double-bill or revoke access.',
+          '**Viewing history** runs on multi-region **AP Cassandra** (last-write-wins), guaranteeing fast local writes across continents even during partitions.',
+        ],
+      },
+      {
+        question: 'What happens if the ML recommendation service slows to 5 seconds on Friday peak?',
+        shortAnswer: 'Fast timeouts trip the circuit breaker, bulkheads prevent thread starvation, and viewers smoothly see cached Top-10 rows.',
+        keyPoints: [
+          'Without strict timeouts and **bulkheads**, slow ML calls exhaust **Zuul/API thread pools** and cascade into total Play button failure.',
+          'Pre-cached **regional fallback catalogs** keep streaming alive while **priority load shedding** drops non-essential analytics first.',
         ],
       },
     ],
@@ -754,140 +933,176 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
     subtitle: 'Capacity Math, OLTP + Lakehouse Hybrid & Staff Interview Blueprint',
     pdfFilename: 'lab-1m-user-scale-playbook.pdf',
     architectureFlow:
-      'Client → CDN + DNS → WAF/Gateway → L4/L7 LB → Stateless Apps → Cache + Sharded OLTP/Replicas | CDC → Kafka → Iceberg',
+      'Capacity Math (QPS, BW, Storage, L=λW) → Client → CDN/DNS → WAF/LB → Stateless Apps → Redis + OLTP SQL | CDC → Kafka → Iceberg Lakehouse',
+    topologyDiagram: [
+      '[MATH]   DAU*req/86400*Peak = QPS | BW = QPS*Size*8 | L = λW',
+      '                                  │',
+      '[ONLINE] Client ──> CDN/DNS ──> WAF/LB ──> Stateless App Pool',
+      '                                              ├─> Redis Cache',
+      '                                              └─> OLTP SQL (+Replica)',
+      '[OLAP]   App/DB ──> Kafka / CDC ──> Workers & Iceberg Lakehouse',
+      '         (Profile CPU/IOPS/NIC/Queue -> fix FIRST bottleneck only)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'A free-build canvas with traffic sliders, CDN, WAF, LBs, stateless apps, Redis, sharded DBs, queues, and live latency/error gauges.',
+      prodReality:
+        'Real capacity engineering starts on paper with **QPS, Bandwidth, Storage, and Little’s Law (`L = λW`)**, then validates saturation limits via load tests and **2×–3× headroom** drills.',
+      biggestCaveat:
+        'Never slap Kafka, sharding, and microservices onto a diagram before doing the math—over-engineering a 500 QPS app into 12 distributed tiers is an instant Staff-interview red flag.',
+    },
     straightAnswer: [
       {
-        lead: 'Convert DAU into peak QPS, bandwidth, and 5-year storage first',
+        lead: 'Run 4-line back-of-the-envelope math before drawing a single box',
         details: [
-          'Run **DAU × req/day ÷ 86,400** for avg QPS, then **× 3–5** for peak (1M DAU × 20 → **~232 avg, ~1,158 peak**).',
-          'Multiply peak QPS by average payload size for **bandwidth**, and daily new bytes by **1,825 days × 3 replicas** for 5-year storage.',
+          '**Peak QPS:** `DAU × req/day ÷ 86,400 × peak (3×–5×)` split Read vs. Write (`1M × 20 ÷ 86,400 ≈ 232 avg`, `~1,160 peak`: `~1,044 R / ~116 W`).',
+          '**Storage & Bandwidth:** `rows/day × size × 365 × years × 3 replicas` for disk; `Peak QPS × payload_bytes × 8` for peak egress bits/sec.',
         ],
       },
       {
-        lead: 'Stack every infrastructure tier so each layer shields the next',
+        lead: 'Apply Little’s Law (`L = λW`) to size concurrency and spot collapse',
         details: [
-          '**DNS** returns an IP to the client; **CDN** serves the frontend and media; **WAF/Gateway** filters abuse before **L4/L7 LBs** hit stateless apps.',
-          '**Caches** absorb hot reads, **sharded OLTP + read replicas** persist state, and **queues + workers** decouple slow background jobs.',
+          'In-flight concurrency `L` equals arrival rate `λ` × latency `W`: **1,000 QPS at 200ms requires 200 concurrent slots**.',
+          'When a locked DB pushes `W` from 50ms to 2s, `L` jumps **40×** at flat traffic, exhausting thread pools and DB connections instantly.',
         ],
       },
       {
-        lead: 'Bridge OLTP to a Lakehouse for trillion-row analytics',
+        lead: 'Identify the FIRST real bottleneck before guessing components',
         details: [
-          'Never run heavy BI scans or ML joins on live **OLTP Postgres/MySQL** shards — they destroy cache locality and checkout p99.',
-          'Stream row changes via **Debezium CDC → Kafka** into **Iceberg/Snowflake** columnar storage so petabyte analytics run completely isolated.',
+          'Compare your numbers against single-host ceilings (**CPU, RAM, NVMe IOPS, NIC bps, connection pool**) and add only what relieves the first limit.',
+          'Most read bottlenecks fall to **CDN + Redis + Read Replicas**; only shard OLTP when single-primary **writes or working-set RAM** cap out.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Clarify scope, SLOs, and non-goals (Minutes 0–5)',
+        lead: 'Lock scope, read/write ratio, and p99/RPO SLOs (Min 0–5)',
         details: [
-          'Lock down 2–3 core flows, **read/write ratio**, consistency requirements (**CP vs. AP**), target **p99 latency**, and what is explicitly out of scope.',
+          'Pin down 2–3 core flows, exact **Read:Write ratio**, **CP vs. AP** consistency rules, target **p99 latency**, and explicit non-goals.',
         ],
       },
       {
-        lead: 'Run back-of-the-envelope capacity math (Minutes 5–10)',
+        lead: 'Compute Peak QPS, Bandwidth, Storage, and `L = λW` (Min 5–10)',
         details: [
-          'Derive **average and 3×–5× peak QPS**, egress bandwidth, and **5-year storage** to prove whether you need CDN, caching, or DB sharding.',
+          'Derive avg/peak QPS, Read/Write split, `QPS × payload × 8` egress bps, `rows × size × 365 × replicas` disk, and concurrency via **Little’s Law**.',
         ],
       },
       {
-        lead: 'Draw the clean end-to-end architecture (Minutes 10–25)',
+        lead: 'Draw the minimal architecture justified by the math (Min 10–25)',
         details: [
-          'Trace every hop: **Client/CDN → DNS → WAF/Gateway → L4/L7 LB → Stateless Apps → Redis Cache → Sharded OLTP/Replicas + Async Workers**.',
-          'Define API endpoints, core **database schema and shard key**, and off-band **Object Storage** paths for large media uploads.',
+          'Justify every tier numerically: **CDN** for heavy egress, **Redis/Replicas** for hot reads, **Kafka** for bursty async jobs, **OLTP** for live state.',
         ],
       },
       {
-        lead: 'Deep-dive bottlenecks, failure modes, and analytics (Minutes 25–40)',
+        lead: 'Fix the FIRST bottleneck and isolate OLAP via CDC (Min 25–35)',
         details: [
-          'Proactively attack your own design: hot keys, **SPOFs**, backpressure, multi-AZ failover, plus **CDC → Kafka → Iceberg/Snowflake** for offline analytics.',
+          'Find what saturates first at peak (hot key, write IOPS, connection cap), fix it cleanly, and offload BI scans via **CDC → Kafka → Iceberg**.',
+        ],
+      },
+      {
+        lead: 'Walk through 2×/3× headroom and chaos failure drills (Min 35–45)',
+        details: [
+          'Prove **2×–3× N+1 headroom** survives an AZ loss or spike, then kill one tier at a time (cache flush, primary drop, 10× lag) to show graceful recovery.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'OLTP (Postgres / Vitess / Spanner)',
-        whenItWins: 'Low-latency point reads and ACID writes powering live user requests at millisecond p99.',
-        watchOut: 'Full-table analytical scans lock buffers, spike CPU, and degrade live customer traffic.',
+        option: 'CDN + Redis + Read Replicas',
+        whenItWins: 'First move for 90%+ read apps; scales past 100k read QPS without changing application SQL.',
+        watchOut: 'Does not scale single-primary writes; watch replica lag on read-after-write user flows.',
       },
       {
-        option: 'OLAP / Lakehouse (Snowflake / Iceberg)',
-        whenItWins: 'Columnar petabyte scans, BI dashboards, fraud ML training, and multi-year historical queries.',
-        watchOut: 'Higher query latency and seconds-to-minutes CDC freshness; never serve hot checkout flows.',
+        option: 'Horizontal Sharding (Vitess)',
+        whenItWins: 'Only when sustained write QPS or working-set storage exceeds the largest single primary node.',
+        watchOut: 'Breaks cross-shard joins, creates hot-shard skew, and adds painful live resharding risk.',
       },
       {
-        option: 'Cache + Read Replicas vs. Sharding',
-        whenItWins: 'Use CDN, Redis, and read replicas first to scale read-heavy apps with minimal complexity.',
-        watchOut: 'Only shard when write QPS or dataset size exceeds one primary node’s limits.',
+        option: 'OLTP SQL vs. CDC Lakehouse',
+        whenItWins: 'OLTP powers millisecond point lookups; **CDC → Kafka → Iceberg** powers petabyte scans cleanly.',
+        watchOut: 'Lakehouse has seconds-to-minutes CDC freshness lag; never query it on live checkout paths.',
       },
+      {
+        option: '2×–3× Headroom vs. Autoscale',
+        whenItWins: 'Pre-provisioned headroom absorbs instant viral spikes and AZ losses without 5-min spin-up outages.',
+        watchOut: 'Higher idle cloud spend; pair 2× baseline headroom with fast autoscaling and load shedding.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Round `86,400` to `100,000` mentally:** Fast interview math stays error-free; always multiply avg QPS by **3×–5× for peak**.',
+      '**Live by Little’s Law (`L = λW`):** A 10× DB slowdown multiplies in-flight connections **10×** without adding one new user.',
+      '**Multiply bytes by 8 for network bps:** `1,000 QPS × 100 KB × 8 = 800 Mbps`—never confuse **MB/s** with **Mbps**.',
+      '**Fix the FIRST bottleneck only:** Proving one Postgres box handles 200 QPS beats blindly drawing 10 shards and Kafka.',
     ],
     scaleBoundaries: [
       {
         lead: 'Read scaling hits a wall when writes saturate one primary',
         details: [
-          'CDNs, Redis caches, and **read replicas** easily scale a 90%-read workload past 100k QPS without touching application SQL.',
-          'Once write QPS or working-set RAM saturates one primary, you must partition horizontally with a **high-cardinality shard key**.',
+          'Caches and read replicas scale reads past 100k QPS, yet every replica still replays **100% of primary writes**.',
+          'Once sustained write IOPS or working-set RAM saturates one primary, shard on a **high-cardinality key** or move append logs to **LSM-trees**.',
         ],
       },
       {
-        lead: 'OLTP databases collapse under trillion-row analytics queries',
+        lead: 'Row-oriented OLTP collapses under multi-terabyte analytics scans',
         details: [
-          'Row-oriented **B-Trees** read entire rows per lookup; scanning billions of events for dashboards thrashes disk I/O and stalls live traffic.',
-          '**CDC (Debezium) → Kafka → Apache Iceberg / Snowflake** converts rows into compressed Parquet columns for fast, isolated petabyte analytics.',
+          'Running heavy `GROUP BY` dashboards on live Postgres thrashes buffer pools and spikes customer checkout p99 from 20ms to seconds.',
+          'Stream changes via **Debezium CDC → Kafka → Iceberg/Snowflake** columnar Parquet tables so analytics run 100× faster completely isolated.',
         ],
       },
       {
-        lead: 'Single-region ceilings force multi-region edge and data placement',
+        lead: 'Single-region ceilings force global edge and multi-region cells',
         details: [
-          'At 10M+ global DAU, speed-of-light latency and blast-radius limits make a single cloud region unacceptable for Tier-1 apps.',
-          'Push static assets and read replicas globally, and choose **active-passive** (strong CP) or **active-active** (AP/geo-partitioned) based on consistency needs.',
+          'At 10M+ global DAU, speed-of-light RTT hurts UX and a single cloud region outage creates unacceptable downtime.',
+          'Push static assets and read replicas globally, choosing **active-passive** (strict CP) or **active-active** (AP / geo-sharded) per data tier.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Designing for average QPS instead of 3×–5× peak traffic spikes',
-        guardrail:
-          'Size every tier for **peak QPS plus N+1 failover headroom**, and verify bottlenecks under load before launch.',
+        failure: 'Sizing infrastructure for average QPS instead of 3×–5× peak + N+1',
+        guardrail: 'Provision every tier for **peak QPS × 2×–3× headroom** so losing an AZ or hitting a viral spike stays green.',
       },
       {
-        failure: 'Prematurely sharding or adding microservices before proving a real bottleneck',
-        guardrail:
-          'Start with **CDN + Cache + Read Replicas**, measure live saturation, and introduce sharding only when writes or storage force it.',
+        failure: 'Slow dependency triggers Little’s Law thread-pool exhaustion',
+        guardrail: 'Enforce strict **timeouts**, isolate dependencies with **bulkheads**, and apply **priority load shedding** before queues saturate.',
       },
       {
-        failure: 'Analytics batch jobs or dashboards starve the live OLTP primary',
-        guardrail:
-          'Ban ad-hoc analytics on production primaries; stream changes via **CDC + Kafka** into a dedicated **Iceberg/Snowflake** warehouse.',
+        failure: 'Prematurely sharding or adding Kafka without proving saturation',
+        guardrail: 'Check **CPU, RAM, NVMe IOPS, and NIC bps** first; stay on single primary + Redis + replicas until math proves saturation.',
       },
     ],
     interviewQA: [
       {
-        question: 'How do you estimate QPS, bandwidth, and storage for 1M DAU in two minutes?',
-        shortAnswer:
-          'Multiply DAU by daily actions, divide by ~100k seconds for average QPS, then scale 3×–5× for peak load.',
+        question: 'Walk through full back-of-the-envelope capacity math for 1M DAU in 60 seconds.',
+        shortAnswer: 'Derive avg/peak QPS with Read/Write split, convert peak QPS to Mbps egress, and project 5-year replicated storage.',
         keyPoints: [
-          '1M DAU × 20 req/day ÷ 86,400 ≈ **232 avg QPS**; at **5× peak**, budget **~1,160 QPS** (~1,040 reads, ~116 writes).',
-          'Multiply peak QPS by payload size for **bandwidth**, and daily writes × 1,825 days × 3 replicas for **5-year storage**.',
+          '**QPS:** `1M DAU × 20 req/day ÷ 86,400 ≈ 232 avg`; at **5× peak** = `~1,160 QPS` (`90:10` split → `~1,044 read / ~116 write QPS`).',
+          '**Bandwidth:** `1,160 QPS × 10 KB × 8 ≈ 93 Mbps` egress—fits easily on a single 10 Gbps NIC without custom edge fleets.',
+          '**Storage:** `1M × 2 writes/day × 1 KB × 365 × 5 yrs × 3 replicas ≈ 11 TB`—fits comfortably on one NVMe primary plus replicas.',
         ],
       },
       {
-        question: 'When should you add a Lakehouse instead of querying a Postgres read replica?',
-        shortAnswer:
-          'Move to a Lakehouse once multi-terabyte scans, multi-service joins, or long historical retention exceed single-replica CPU and storage.',
+        question: 'How does Little’s Law (`L = λW`) expose cascading failures during an interview?',
+        shortAnswer: 'Concurrency equals arrival rate times latency (`L = λW`), so a 10× latency spike multiplies open connections 10× at flat QPS.',
         keyPoints: [
-          'Stream live OLTP changes through **Debezium CDC → Kafka** into **Apache Iceberg** or **Snowflake** columnar Parquet tables.',
-          'Columnar compression speeds billion-row aggregations 100× while isolating BI teams and ML pipelines from production **OLTP p99 latency**.',
+          'At `λ = 2,000 QPS` and `W = 50ms`, you need `L = 100` slots; if lock contention pushes `W` to `1s`, `L` explodes to `2,000` and drains pools.',
+          'Bound `L` explicitly using **aggressive timeouts, bounded queues, and load shedding** so slow queries never cascade into total collapse.',
         ],
       },
       {
-        question: 'What separates a Staff-level system design interview answer from a mid-level diagram?',
-        shortAnswer:
-          'Staff engineers justify every box with capacity math, name exact trade-offs, and proactively design for failure modes and migrations.',
+        question: 'How do you identify the FIRST bottleneck instead of guessing components?',
+        shortAnswer: 'Compare your math against single-node hardware limits (CPU, RAM, NVMe IOPS, NIC bps) and fix only what saturates first.',
         keyPoints: [
-          'Follow a crisp **4-step cadence**: Clarify SLOs → Capacity Math → Core End-to-End Flow → Bottlenecks, Failure Modes, and Observability.',
-          'State concrete numbers (shard keys, p99 budgets, RPO/RTO, cost drivers) and explain what breaks next at **10× scale**.',
+          'Keep rough ceilings handy: ~5k–10k SQL read QPS, ~1k–3k ACID write QPS, ~10 Gbps NIC, and hot working-set RAM vs. total disk.',
+          'If egress is 50 Gbps, add **CDN** first; if hot reads hit 30k QPS, add **Redis**; if writes hit 20k QPS, shard or queue—never guess.',
+        ],
+      },
+      {
+        question: 'How do you run a 2×/3× headroom and chaos failure walkthrough to close an interview?',
+        shortAnswer: 'Verify 2×–3× N+1 capacity under traffic spikes, then systematically kill each dependency to prove bounded blast radius.',
+        keyPoints: [
+          'Confirm **AZ-loss math**: losing one of two zones instantly doubles load on the survivor, demanding at least **2× baseline headroom**.',
+          'Walk through killing **Redis** (singleflight stops DB stampede), dropping the **DB primary** (state exact RPO/RTO), and spiking latency 10× (circuit breakers shed load).',
         ],
       },
     ],

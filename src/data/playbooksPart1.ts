@@ -11,133 +11,181 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
     subtitle: 'Client, DNS IP Lookup, Stateless Compute & SQL Storage',
     pdfFilename: '01-your-first-web-app.pdf',
     architectureFlow:
-      'Client ↔ DNS (IP Lookup Only) · Client → Direct TCP/TLS → Stateless App Server → SQL DB',
+      'Browser (Runs JS) ──DNS Lookup──> Route 53 (IP Only) · Browser ──Direct TLS──> Stateless App ──> PgBouncer ──> Primary Postgres',
+    topologyDiagram: [
+      'Browser (Runs JS) ──[1. api.app.com?]──> DNS (Route 53 / Cloudflare)',
+      '   │ <──────────────[2. 203.0.113.10, TTL 60s]────┘',
+      '   │ (DNS is OFF the request path until TTL expires)',
+      '   └─>[3. Direct TCP/TLS + HTTP]──> App Container (Stateless API)',
+      '                                       │ SQL over pooled sockets',
+      '                                       └─> PgBouncer ──> Primary SQL',
+      '                                           (Tx Pool)     (B-Tree + WAL)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'One clean wire from Public Internet (or DNS) into an App Server and SQL box, hiding frontend execution, TLS handshakes, and connection pooling.',
+      prodReality:
+        'Browsers download static JS/HTML separately, resolve **Route 53** once per TTL, open direct **TLS 1.3** sockets to containers, and query **RDS Postgres** through **PgBouncer**.',
+      biggestCaveat:
+        'Every Postgres connection forks an OS process (~5–10 MB RAM). Without **PgBouncer**, a modest app autoscale or serverless burst exhausts `max_connections` and locks out users.',
+    },
     straightAnswer: [
       {
-        lead: 'DNS only returns an IP; it never proxies app traffic',
+        lead: 'Where does the frontend run? Inside the user’s browser, not your API',
         details: [
-          'Your browser or phone asks a **DNS resolver** for `api.example.com` and caches the returned **IP address** for its TTL.',
-          'The **Client** then opens a direct **TCP/TLS** connection to that IP—HTTP traffic bypasses DNS until the cached record expires.',
+          'Your backend **App Server** does not paint UI per click; the browser downloads compiled **HTML/JS/CSS** once and executes rendering logic locally.',
+          'That browser code then sends JSON `fetch()` calls to your API—offloading UI work to user devices while keeping rules authoritative on the server.',
         ],
       },
       {
-        lead: 'Keep app servers stateless so compute stays disposable',
+        lead: 'Does DNS call my server? Never—it is just a cached phonebook',
         details: [
-          '**App Servers** check auth, run business logic, and return JSON without keeping permanent user data in local RAM or disk.',
-          'Because durable state lives in **SQL storage**, you can crash, patch, or replace any app server without losing records.',
+          'The client asks a recursive **DNS resolver** (`1.1.1.1`/`8.8.8.8`) for `api.app.com`, caches the returned IP for its **TTL**, and stops contacting DNS.',
+          'Every HTTP request opens a direct **TCP + TLS 1.3** socket to that IP—if **Route 53** blips briefly, already-cached clients keep working uninterrupted.',
         ],
       },
       {
-        lead: 'Storage engine and compute runtime control p99 latency',
+        lead: 'Keep compute stateless and push all durability into SQL + WAL',
         details: [
-          '**B-Tree** engines update disk pages in place for fast point reads; **LSM-Tree** engines buffer sequential writes and compact later.',
-          '**Containers** keep warm DB pools and steady p99, whereas **Serverless** cuts idle bills at the cost of cold-start latency spikes.',
+          'Never store uploads or user state in app RAM or local disk—stateless containers let you crash, patch, or redeploy anytime with zero data loss.',
+          '**Postgres** writes commits sequentially to its **Write-Ahead Log (WAL)** before updating **B-Tree** pages, guaranteeing crash recovery alongside millisecond indexed reads.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Point your domain with low-TTL Route 53 records',
+        lead: 'Publish low-TTL DNS records pointing at a stable ingress endpoint',
         details: [
-          'Configure a 60-second TTL on **Route 53** or **Cloudflare DNS** at launch so emergency IP swaps propagate within minutes.',
+          'Set a **60-second TTL** on **Route 53** or **Cloudflare DNS** at launch so emergency IP swaps propagate globally in minutes rather than hours.',
         ],
       },
       {
-        lead: 'Run stateless containers behind TLS 1.3 termination',
+        lead: 'Containerize a stateless API behind automated TLS 1.3 termination',
         details: [
-          'Package your API in **Docker** on **ECS** or **Kubernetes**, reading secrets and DB strings from env vars rather than local files.',
+          'Package the API in **Docker** on **ECS** or **Kubernetes**, loading secrets and DB strings via env vars—never local files.',
+          'Terminate **TLS 1.3** with auto-renewed **ACM** or **Let’s Encrypt** certs so an expired certificate never causes a surprise outage.',
         ],
       },
       {
-        lead: 'Put PgBouncer in front of managed Postgres',
+        lead: 'Place PgBouncer in transaction-pooling mode ahead of managed Postgres',
         details: [
-          'Place **PgBouncer** in transaction-pooling mode before **RDS Postgres** so bursty app workers never exhaust database memory or connection limits.',
+          'Front **RDS Postgres** with **PgBouncer** (or **RDS Proxy**) so hundreds of bursty app workers multiplex cleanly onto 20–40 warm DB backends.',
         ],
       },
       {
-        lead: 'Track RED metrics and p99 before real traffic arrives',
+        lead: 'Enforce query timeouts, safe schema migrations, and tested PITR backups',
         details: [
-          'Instrument request **Rate, Errors, and Duration (p50/p95/p99)** plus DB CPU—averages conceal severe latency spikes hitting your slowest 1%.',
+          'Set **5s HTTP timeouts** and **2s Postgres `statement_timeout`** so one unindexed scan cannot pin every worker thread across the box.',
+          'Ship expand-and-contract migrations (add nullable column, backfill, swap, drop later) and test restoring continuous **WAL** archives regularly.',
+        ],
+      },
+      {
+        lead: 'Track RED metrics and `pg_stat_statements` before user #1 arrives',
+        details: [
+          'Alert on request **Rate, Errors, and p50/p95/p99 Duration** plus DB pool wait time—averages completely hide pain hitting your slowest 1%.',
         ],
       },
     ],
     tradeoffTable: [
       {
         option: 'B-Tree (Postgres / InnoDB)',
-        whenItWins: 'Read-heavy OLTP apps needing fast point lookups, range scans, and predictable p99 latency.',
-        watchOut: 'Random write I/O amplifies on disk; heavy write bursts can trigger checkpoint stalls.',
+        whenItWins: 'Default for 90% of OLTP apps needing fast point lookups, range queries, ACID safety, and steady p99.',
+        watchOut: 'Random writes rewrite 8 KB pages in place; heavy write bursts can trigger checkpoint I/O stalls.',
       },
       {
         option: 'LSM-Tree (RocksDB / Cassandra)',
-        whenItWins: 'Write-heavy ingestion, logs, and time-series where sequential disk appends beat random updates.',
-        watchOut: 'Reads probe multiple SSTable levels; background compaction steals CPU and adds tail jitter.',
+        whenItWins: 'Sustained write-heavy ingestion, telemetry, and logs where sequential appends beat random disk I/O.',
+        watchOut: 'Reads probe multiple SSTable levels; background compaction steals CPU and injects tail latency jitter.',
       },
       {
         option: 'Containers vs. Serverless',
-        whenItWins: 'Containers win steady latency-sensitive APIs; serverless wins spiky, low-utilization workloads.',
-        watchOut: 'Serverless cold starts spike p99 and can flood Postgres with short-lived connections.',
+        whenItWins: 'Containers keep warm DB pools and flat p99; **Lambda** wins spiky, bursty, or idle-heavy workloads.',
+        watchOut: 'Serverless cold starts add 200–800ms p99 spikes and flood Postgres connections without **RDS Proxy**.',
       },
+      {
+        option: 'App Pool vs. PgBouncer',
+        whenItWins: 'In-app pooling fits 1–2 tiny services; **PgBouncer** scales smoothly across dozens of pods or lambdas.',
+        watchOut: 'Transaction pooling breaks session-level prepared statements and `LISTEN/NOTIFY` unless bypassed.',
+      },
+    ],
+    rulesOfThumb: [
+      '**DNS is out-of-band**: clients resolve the IP once per TTL, then talk directly to your server over **TCP/TLS**.',
+      '**Start boring with Postgres**: one well-indexed **B-Tree** primary handles **5k–10k reads/s** and **1k–2k writes/s** before sharding.',
+      '**Bound every socket and query**: multiplex via **PgBouncer** and set **`statement_timeout`** so one bad query never cascades.',
+      '**Never co-locate app and DB in prod**: one app memory leak will evict Postgres’s shared buffer pool immediately.',
     ],
     scaleBoundaries: [
       {
-        lead: 'One app box hits CPU ceilings and SPOF risk',
+        lead: 'One app box caps out on CPU and stays a hard SPOF (~500–2,000 RPS)',
         details: [
-          'A single host caps out at hundreds to low thousands of RPS and drops every request during crashes or deploys.',
-          'Next step: insert a **Load Balancer** across two or more stateless servers in separate availability zones for zero-downtime resilience.',
+          'A single 4-vCPU host saturates at a few thousand JSON RPS and drops 100% of active users during kernel patches or crashes.',
+          '**Next step**: insert a multi-AZ **Load Balancer (ALB)** across 2+ stateless containers for elastic scale and zero-downtime deploys.',
         ],
       },
       {
-        lead: 'Repeated hot reads saturate a lone SQL primary',
+        lead: 'Repeated hot reads pin Postgres CPU (>70% CPU on identical rows)',
         details: [
-          'Once 80–95% of queries fetch identical posts or profiles, database CPU wastes cycles recomputing answers that rarely change.',
-          'Next step: place **Redis** ahead of SQL for sub-millisecond reads and add **Read Replicas** to absorb heavy query volume.',
+          'Once 80–95% of queries fetch identical profiles, feeds, or catalog items, SQL burns cycles repeatedly scanning unchanged B-Tree pages.',
+          '**Next step**: add **Redis/Valkey** Cache-Aside for ~1ms lookups and **Read Replicas** to absorb heavy uncacheable queries.',
         ],
       },
       {
-        lead: 'Co-locating app and database breaks independent scaling',
+        lead: 'Vertical SQL scaling hits disk IOPS and failover limits (~1–4 TB)',
         details: [
-          'Running compute and Postgres on one VM saves money early, yet one app memory leak immediately starves the DB buffer pool.',
-          'Next step: isolate app compute and database storage onto separate hosts so you scale CPU, RAM, and NVMe IOPS independently.',
+          'Scaling one **RDS** node up to 64–128 vCPUs buys years of simplicity, yet maintenance windows and single-writer limits eventually bite.',
+          '**Next step**: offload media to **S3 + CDN**, add read replicas, and partition hot tables before considering full sharding.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Lone app or database host crashes and takes the site offline',
-        guardrail: 'Run two+ stateless app instances across AZs and enable managed multi-AZ **RDS** automated failover with tested daily backups.',
+        failure: 'App autoscale or Lambda burst exhausts Postgres `max_connections`',
+        guardrail: 'Route traffic through **PgBouncer** (transaction mode), cap per-pod pool sizes, and enforce strict **2s `statement_timeout`** limits.',
       },
       {
-        failure: 'Serverless burst opens thousands of connections and crashes Postgres',
-        guardrail: 'Route queries through **PgBouncer** or **RDS Proxy**, enforce strict pool limits, and set statement timeouts on every DB call.',
+        failure: '24-hour DNS TTL pins half your users to a dead server IP after failover',
+        guardrail: 'Keep DNS TTLs near **60 seconds** and point records at a managed **ALB/Cloudflare** alias instead of raw instance IPs.',
       },
       {
-        failure: 'High DNS TTL traps clients on a dead server IP',
-        guardrail: 'Keep DNS TTLs near 60 seconds during cutovers and point DNS at a stable **Load Balancer** endpoint instead of raw IPs.',
+        failure: 'One missing index stalls worker threads and triggers cascading 504s',
+        guardrail: 'Inspect slow queries with `EXPLAIN ANALYZE`, enforce tight DB/HTTP timeouts, and move ad-hoc reports off the primary.',
       },
     ],
     interviewQA: [
       {
-        question: 'Walk through what happens after a user opens your URL.',
-        shortAnswer: 'The client resolves an IP via DNS, opens a direct TCP/TLS socket to your server, and runs HTTP against stateless compute.',
+        question: 'Wait—where does the frontend actually run, and does DNS proxy my API traffic?',
+        shortAnswer:
+          'The frontend runs inside the user’s browser, and DNS only returns an IP address before stepping completely off the request path.',
         keyPoints: [
-          'DNS caches across browser, OS, and recursive resolvers; once resolved, DNS is completely off the HTTP request data path.',
-          'After TCP and TLS handshakes, stateless compute verifies auth, queries **SQL** through a connection pool, and returns the response.',
+          'Browsers fetch compiled **HTML/JS/CSS** once (ideally from **S3 + CDN**), execute UI code locally, and send HTTPS API requests to your backend.',
+          'Recursive resolvers cache **Route 53** answers for the TTL; HTTP packets flow directly over **TCP + TLS 1.3** to your server IP.',
         ],
       },
       {
-        question: 'Why build stateless app servers early if you only run one box?',
-        shortAnswer: 'Statelessness lets you restart, patch, and horizontally scale compute anytime without losing sessions, uploads, or in-flight user state.',
+        question: 'Why make app servers stateless on day one if I only run a single machine?',
+        shortAnswer:
+          'Retrofitting statelessness during a traffic spike is brutal—keeping state out of local RAM makes restarts and scale-out effortless immediately.',
         keyPoints: [
-          'Local RAM sessions vanish on deploy or crash, forcing brittle sticky routing that blocks autoscaling and rolling updates later.',
-          'Keeping durable records in **SQL** and files in object storage makes every app instance an interchangeable, disposable container.',
+          'In-memory sessions and local disk uploads vanish on container restarts, locking you into downtime deploys and fragile vertical upgrades.',
+          'Keeping durable records in **Postgres** and files in **S3** lets you clone pods behind an **ALB** in minutes with zero code rewrites.',
         ],
       },
       {
-        question: 'When should you pick an LSM-Tree engine over a B-Tree SQL database?',
-        shortAnswer: 'Default to B-Tree for standard OLTP apps, switching to LSM-Tree only when sustained random write throughput saturates disk I/O.',
+        question: 'Why add PgBouncer instead of just cranking Postgres `max_connections` to 5,000?',
+        shortAnswer:
+          'Postgres spawns an OS process per connection, so thousands of sockets burn gigabytes of RAM and crush CPU via context switching.',
         keyPoints: [
-          '**B-Trees** deliver fast, predictable point and range reads with full ACID transactions, fitting roughly 90% of web backends.',
-          '**LSM-Trees** convert random updates into sequential WAL and memtable appends, trading extra read checks and compaction spikes for write speed.',
+          'Each connection consumes **5–10 MB** plus snapshot-lock overhead; past ~300–500 active connections, Postgres throughput drops sharply.',
+          '**PgBouncer** in transaction mode lets 2,000 app workers share **30–50 warm DB backends**, cutting memory and stabilizing p99.',
+        ],
+      },
+      {
+        question: 'When should you choose an LSM-Tree engine over a B-Tree SQL database?',
+        shortAnswer:
+          'Default to B-Tree (Postgres) for 90% of OLTP apps; pick LSM-Tree only when sustained random write throughput saturates disk IOPS.',
+        keyPoints: [
+          '**B-Trees** deliver fast point/range reads and full **ACID** transactions with predictable latency for almost every standard web backend.',
+          '**LSM-Trees** (**RocksDB, Cassandra**) batch random writes into sequential WAL/memtable appends, trading read amplification and compaction spikes for write speed.',
         ],
       },
     ],
@@ -153,133 +201,180 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
     subtitle: 'Scale-Up vs. Scale-Out, L4/L7 Load Balancers & Stateless Pools',
     pdfFilename: '02-handling-more-users.pdf',
     architectureFlow:
-      'Client → Multi-AZ Load Balancer (L4/L7 + Health Checks) → Stateless App Pool → Redis / SQL',
+      'Client ──TLS──> Multi-AZ LB (NLB/ALB + /ready Probes) ──> N Stateless App Pods ──> Redis (Sessions) + PgBouncer/SQL',
+    topologyDiagram: [
+      'Client ──TLS──> Multi-AZ ALB (L7: /ready every 5s, Least-Busy)',
+      '                   ├─> App Pod 1 (Stateless) ──┐',
+      '                   ├─> App Pod 2 (Stateless) ──┼─> Redis (Sessions)',
+      '                   └─> App Pod 3 (Draining!) ──┼─> PgBouncer ──> SQL',
+      '                                               │',
+      'Deploy: Fail /ready ──> Wait 10s (LB lag) ──> Drain 30s ──> Exit',
+      'Routing: Power-of-2 / Least-Busy across healthy pods (no RAM state)',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'A single Load Balancer node fanning traffic neatly across identical App Servers, skipping login session sharing, TLS termination, and rolling deploy shutdowns.',
+      prodReality:
+        'A managed multi-AZ **ALB/NLB** pair terminates **TLS**, probes `/ready` every 5s, routes across autoscaling pods, and relies on **Redis** or **JWTs** for shared sessions.',
+      biggestCaveat:
+        'If a pod exits immediately on `SIGTERM`, ALB nodes keep routing traffic to it for 2–5s of propagation lag—blasting users with **502 errors** on every deploy.',
+    },
     straightAnswer: [
       {
-        lead: 'Scale up for early simplicity; scale out for availability',
+        lead: 'If I add 4 app servers, where do logged-in sessions go?',
         details: [
-          '**Vertical scaling** adds CPU and RAM to one host with zero code changes, yet hits hardware ceilings and stays a SPOF.',
-          '**Horizontal scaling** puts a **Load Balancer** across identical stateless nodes, surviving host crashes and unlocking elastic autoscaling.',
+          'Never in local server RAM: if click #1 hits Pod A and click #2 hits Pod B, Pod B has no session and immediately logs the user out.',
+          'Move sessions to replicated **Redis/Valkey** (instant logout/revocation) or issue short-lived signed **JWTs** verified locally on any pod with zero network hop.',
         ],
       },
       {
-        lead: 'L4 forwards raw TCP connections; L7 inspects HTTP traffic',
+        lead: 'How do deploys work without dropping active user requests?',
         details: [
-          'An **L4 Load Balancer (NLB)** routes by IP and port at wire speed, handling millions of raw TCP or TLS streams cheaply.',
-          'An **L7 Load Balancer (ALB/Envoy)** terminates TLS and reads paths, headers, and cookies for microservice routing, retries, and WAF rules.',
+          'Your orchestrator boots new pods until `/ready` passes, then removes old pods from the **ALB** target group while letting active requests finish cleanly.',
+          'Because LB nodes propagate removals asynchronously over 2–5s, old pods must fail `/ready`, pause **5–10s**, **drain** in-flight calls, and only then exit.',
         ],
       },
       {
-        lead: 'Zero-downtime deploys rely on draining and readiness probes',
+        lead: 'L4 (NLB) moves raw TCP at wire speed; L7 (ALB/Envoy) inspects HTTP',
         details: [
-          'During deploys, the LB stops sending new requests while **connection draining** lets active HTTP calls finish cleanly before shutdown.',
-          'Periodic **health checks** probe `/ready` every few seconds, pulling unhealthy hosts from rotation before users see prolonged outages.',
+          '**L4 Load Balancers (AWS NLB)** route by IP/port at millions of PPS with sub-millisecond delay and static Anycast IPs, without reading HTTP headers.',
+          '**L7 Load Balancers (ALB/Envoy)** terminate **TLS** and inspect URLs, headers, and cookies for path routing, canary traffic splits, retries, and WAF rules.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Move sessions out of local RAM into Redis or JWTs',
+        lead: 'Move login sessions out of local RAM into Redis or signed JWTs',
         details: [
-          'Externalize login sessions to replicated **Redis** (with TTL) or short-lived signed **JWTs** before placing a second app server behind an LB.',
+          'Externalize sessions to multi-AZ **Redis** (with sliding TTL) or **15-min signed JWT + refresh token** before adding a second app server.',
         ],
       },
       {
-        lead: 'Deploy a managed multi-AZ Load Balancer with TLS offload',
+        lead: 'Provision a managed multi-AZ Load Balancer with TLS 1.3 offload',
         details: [
-          'Provision **AWS ALB/NLB** or **GCP Cloud Load Balancing** across at least two zones so the load balancer itself is never a SPOF.',
+          'Deploy **AWS ALB** (or **NLB -> Envoy** fleet) across at least two availability zones so the load balancer itself is never a SPOF.',
         ],
       },
       {
-        lead: 'Separate lightweight `/live` and `/ready` health endpoints',
+        lead: 'Split `/live` and `/ready` probes and keep `/ready` strictly local',
         details: [
-          'Point LB health checks to `/ready` verifying local process readiness—never run slow SQL checks there or a DB blip kills every server.',
+          'Point ALB health checks at `/ready` verifying only local process readiness—never query **Postgres** there or a brief DB blip evicts every healthy pod.',
         ],
       },
       {
-        lead: 'Set deregistration delay and graceful `SIGTERM` shutdown',
+        lead: 'Enable Least-Outstanding-Requests routing and graceful `SIGTERM` draining',
         details: [
-          'Configure a 30-second **deregistration delay** and handle `SIGTERM` with a brief pre-stop pause so LB propagation lag never drops requests.',
+          'Use **Least-Outstanding-Requests** (or **Power-of-Two-Choices**) over blind round-robin so slow calls never pile onto one struggling pod.',
+          'Configure a **30s deregistration delay** plus a **10s `preStop` sleep** on `SIGTERM` to absorb LB propagation lag with zero 502s.',
+        ],
+      },
+      {
+        lead: 'Autoscale on CPU or active queue depth with multi-AZ floor capacity',
+        details: [
+          'Target **60–70% CPU** (or requests-per-target) in **ASG/HPA** while keeping a minimum of **2+ pods across 2 AZs** to survive any zone loss.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'L4 Load Balancer (NLB / Maglev)',
-        whenItWins: 'Ultra-high PPS, raw TCP/gRPC streams, static IPs, or fronting an L7 proxy fleet.',
-        watchOut: 'Cannot inspect URLs or HTTP headers; long-lived connections can skew backend load unevenly.',
+        option: 'L4 (AWS NLB / Maglev)',
+        whenItWins: 'Millions of PPS, raw TCP/WebSockets, static Anycast IPs, or fronting an L7 **Envoy** proxy fleet.',
+        watchOut: 'No URL/header routing; long-lived HTTP/2 or gRPC TCP sockets skew traffic unevenly onto older pods.',
       },
       {
-        option: 'L7 Load Balancer (ALB / Envoy)',
-        whenItWins: 'HTTP path/host routing, TLS termination, canary traffic splits, retries, and WAF rules.',
-        watchOut: 'Higher CPU cost per request and extra TLS/HTTP parsing latency compared to pure L4.',
+        option: 'L7 (AWS ALB / Envoy)',
+        whenItWins: 'Path/host routing, TLS offload, canary splits, per-RPC gRPC balancing, retries, and WAF rules.',
+        watchOut: 'Higher per-request CPU cost and ~1–3ms TLS/HTTP parsing overhead compared to pure L4.',
       },
       {
         option: 'Redis Sessions vs. Signed JWT',
-        whenItWins: 'Redis allows instant session revocation; JWT avoids a network hop on every API call.',
-        watchOut: 'JWTs stay valid until expiry; Redis adds a critical shared dependency on every request.',
+        whenItWins: '**Redis** gives instant revocation and rich session state; **JWT** eliminates a network hop on every call.',
+        watchOut: 'JWTs stay valid until expiry unless denylisted; Redis becomes a Tier-0 auth dependency per request.',
       },
+      {
+        option: 'Round-Robin vs. Least-Busy',
+        whenItWins: 'Round-robin suits uniform 5ms routes; **Least-Outstanding / P2C** slashes p99 when query weights vary.',
+        watchOut: 'Pure least-connections can flood a freshly booted cold pod unless **slow-start** ramp-up is enabled.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Scale up for simplicity, scale out for survival**: vertical upgrades hit hardware walls and leave a hard **SPOF**.',
+      '**Sticky sessions are a red flag**: cookie pinning creates hot pods, breaks autoscaling, and logs users out on deploys.',
+      '**Never ping Postgres in `/ready`**: one 2-second DB hiccup makes the LB evict **100% of healthy app pods** at once.',
+      '**Always pause on `SIGTERM`**: fail `/ready` and keep serving **5–10s** while LB nodes asynchronously drop your IP.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Sticky sessions ruin load balance and rolling deploys',
+        lead: 'Scaling stateless pods pushes the bottleneck straight into Postgres (>10–20 pods)',
         details: [
-          'Pinning users to one host via **sticky cookies** creates hot spots from power users and drops sessions whenever a host restarts.',
-          'Next step: eliminate stickiness with shared **Redis** sessions or signed **JWTs** so every stateless container stays fully interchangeable.',
+          'Adding 15 app servers multiplies concurrent queries and open DB sockets, rapidly driving a single SQL primary to 100% CPU.',
+          '**Next step**: add **PgBouncer**, **Redis** caching, and **Read Replicas** before adding even more app compute.',
         ],
       },
       {
-        lead: 'Software L7 proxies choke under massive TLS connection floods',
+        lead: 'Single L7 proxy tier chokes under TLS handshake floods (>50k–100k RPS)',
         details: [
-          'Terminating millions of concurrent TLS handshakes and HTTP parsers overwhelms a single software L7 tier during sudden traffic spikes.',
-          'Next step: place an **L4 tier (NLB/ECMP)** in front of an autoscaling fleet of **Envoy** or **NGINX** L7 proxies.',
+          'Terminating tens of thousands of new TLS handshakes and parsing HTTP headers overwhelms a small software L7 tier during flash spikes.',
+          '**Next step**: front an autoscaling **Envoy/NGINX** L7 fleet with an **L4 tier (NLB/ECMP)** using **Maglev consistent hashing**.',
         ],
       },
       {
-        lead: 'Scaling app pools pushes the bottleneck straight to SQL',
+        lead: 'Multiplexed HTTP/2 and gRPC streams break L4 load balancing',
         details: [
-          'Adding ten stateless app servers multiplies concurrent queries and open sockets, rapidly pinning a single SQL primary at 100% CPU.',
-          'Next step: introduce **Redis caching**, **PgBouncer** pooling, and **Read Replicas** before adding even more compute capacity.',
+          'Because gRPC sends thousands of RPCs over one persistent TCP connection, an L4 NLB pins an entire upstream client onto one pod.',
+          '**Next step**: rebalance per-request at **L7 (Envoy/ALB)** or enable client-side **gRPC lookaside load balancing**.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'App exits immediately on `SIGTERM`, causing 502s during deploys',
-        guardrail: 'Fail `/ready`, keep serving for 5–10s during LB health-check propagation lag, then drain active requests before process exit.',
+        failure: 'Pod exits immediately on `SIGTERM`, causing 502 spikes during every deploy',
+        guardrail: 'Return 503 on `/ready`, wait **5–10s** (`preStop`) for LB propagation lag, drain in-flight calls up to 30s, then exit.',
       },
       {
-        failure: 'Deep `/ready` check queries SQL and triggers fleet-wide eviction',
-        guardrail: 'Keep LB readiness probes local to process health; alert on DB metrics separately so one SQL spike never evicts healthy app nodes.',
+        failure: 'Deep `/ready` check queries SQL and triggers fleet-wide LB eviction',
+        guardrail: 'Check only local process health in `/ready`; monitor DB health out-of-band and degrade gracefully via circuit breakers.',
       },
       {
-        failure: 'Self-hosted single NGINX or HAProxy VM becomes a SPOF',
-        guardrail: 'Use a managed multi-AZ **ALB/NLB** or an active-active **BGP/Anycast** load balancer pair with automated failover.',
+        failure: 'Self-hosted single NGINX or HAProxy VM crashes and takes the site dark',
+        guardrail: 'Use managed multi-AZ **ALB/NLB** or an active-active **BGP/Anycast** LB pair with automated health failover.',
       },
     ],
     interviewQA: [
       {
-        question: 'How do you run zero-downtime rolling deploys behind a Load Balancer?',
-        shortAnswer: 'Boot new targets until `/ready` passes, deregister old ones, wait out LB propagation lag while draining in-flight calls, then exit.',
+        question: 'If I add 4 app servers, where do logged-in sessions go—and why avoid sticky sessions?',
+        shortAnswer:
+          'Put sessions in replicated Redis or signed JWTs; sticky cookies create hot pods and still drop users whenever a server restarts.',
         keyPoints: [
-          'Because LB nodes propagate target removal asynchronously over 2–5 seconds, apps must keep accepting brief traffic after receiving `SIGTERM`.',
-          '**Connection draining** completes in-flight HTTP responses within a 30s window while expand-and-contract DB migrations keep old and new code compatible.',
+          '**Sticky sessions** pin heavy users and corporate NAT offices to one pod, ruining load balance and blocking clean autoscaling scale-in.',
+          '**Redis sessions** enable instant revocation on logout or ban; short-lived **JWTs** skip per-request lookups when paired with refresh token rotation.',
         ],
       },
       {
-        question: 'Why do in-memory sessions break behind a Load Balancer?',
-        shortAnswer: 'Consecutive user clicks hit different servers lacking that session in RAM, randomly logging users out or breaking multi-step flows.',
+        question: 'Walk through a real zero-downtime rolling deploy behind an ALB.',
+        shortAnswer:
+          'Boot new pods until `/ready` passes, deregister old pods, keep serving through LB propagation lag, drain active calls, then exit.',
         keyPoints: [
-          'Round-robin or least-connections routing sends request one to Server A and request two to Server B without sharing process memory.',
-          'Fix it by moving session state into replicated **Redis** or issuing short-lived, cryptographically signed **JWTs** verified on any node.',
+          'ALB nodes remove deregistered targets asynchronously over **2–5 seconds**, so exiting immediately on `SIGTERM` causes **502 Bad Gateway** bursts.',
+          'Pair a **10s `preStop` wait**, **30s connection draining**, and backward-compatible DB schemas so old and new code run side-by-side cleanly.',
         ],
       },
       {
-        question: 'When do you put an L4 Load Balancer in front of L7 proxies?',
-        shortAnswer: 'At high throughput, L4 spreads raw TCP flows at wire speed across a horizontally scaled fleet of CPU-heavy L7 proxies.',
+        question: 'Why do large systems put an L4 Load Balancer in front of L7 proxies?',
+        shortAnswer:
+          'L4 spreads raw TCP flows at wire speed across an autoscaling pool of CPU-heavy L7 proxies so neither layer becomes a bottleneck.',
         keyPoints: [
-          'The **L4 NLB** provides static Anycast IPs and handles millions of packets per second without buffering or parsing HTTP payloads.',
-          'The downstream **Envoy/NGINX** L7 pool scales independently to run TLS termination, header-based routing, retries, and rich request telemetry.',
+          '**L4 (NLB/Maglev)** supplies static Anycast IPs and forwards millions of packets/sec without buffering HTTP bodies or terminating TLS.',
+          'Downstream **Envoy/NGINX** L7 pods scale horizontally to run TLS decryption, URL routing, retries, WAF inspection, and per-RPC gRPC balancing.',
+        ],
+      },
+      {
+        question: 'Why does querying Postgres inside `/ready` cause catastrophic outages?',
+        shortAnswer:
+          'One two-second database hiccup makes every healthy pod fail `/ready` simultaneously, causing the LB to pull your entire fleet offline.',
+        keyPoints: [
+          'Even cached or static endpoints start returning **503 Service Unavailable**, and Kubernetes/ECS often compounds it with a restart storm.',
+          'Keep LB readiness probes strictly local to the process; protect DB-backed routes with per-query timeouts, fallbacks, and separate alerts.',
         ],
       },
     ],
@@ -295,133 +390,180 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
     subtitle: 'Cache-Aside, Invalidation Races, Stampedes & Hot Keys',
     pdfFilename: '03-faster-reads-with-a-cache.pdf',
     architectureFlow:
-      'App Pool → Redis Cache (Hit: ~1ms) · Miss → SQL Database → Populate Cache (TTL + Jitter)',
+      'App Code ──1. GET──> Redis/Valkey (Hit ~1ms) · Miss ──2. SELECT──> Postgres ──3. SET EX + Jitter · Write: SQL Commit ──> DEL Key',
+    topologyDiagram: [
+      'READ (Cache-Aside — App calls BOTH; Redis is NOT a DB proxy!):',
+      '  App ──[1. GET user:42]──> Redis/Valkey (~1ms RAM hit, return)',
+      '   ├─>[2. Miss: SELECT]──> Postgres Primary/Replica (10-30ms)',
+      '   └─>[3. SET EX 300±45s]─> Redis (TTL jitter + singleflight)',
+      '',
+      'WRITE (Delete-on-Write — never blind SET overwrite):',
+      '  App ──[1. COMMIT SQL]──> Postgres  ──then──>  App ──[2. DEL]──> Redis',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'A Cache box wired inline between App Servers and SQL like a transparent proxy that forwards misses and handles writes automatically.',
+      prodReality:
+        '**Redis/Valkey** sits beside **Postgres** and never connects to it. Your app code explicitly checks Redis first, queries SQL on a miss, writes TTL, and calls `DEL` on writes.',
+      biggestCaveat:
+        'If Redis restarts cold while absorbing 90% of reads, a sudden 10x wave of simultaneous SQL misses (**thundering herd**) will instantly crush Postgres unless coalesced.',
+    },
     straightAnswer: [
       {
-        lead: 'Cache-Aside keeps SQL authoritative and survives cache restarts',
+        lead: 'Does Redis proxy my DB? No—your app code explicitly calls both',
         details: [
-          'On a read, the app checks **Redis** first; on a miss, it queries **SQL**, returns the payload, and writes it with a **TTL**.',
-          'Only actively requested keys occupy RAM, and if Redis restarts, traffic degrades gracefully to the database instead of failing outright.',
+          'In **Cache-Aside**, **Redis/Valkey** has zero link to **Postgres**; your app runs `GET key`, queries SQL on a miss, and populates `SET EX`.',
+          'Postgres stays authoritative, expensive RAM only holds actively read keys, and a brief Redis timeout degrades safely to SQL instead of severing DB access.',
         ],
       },
       {
-        lead: 'Delete-on-write plus TTL beats direct cache overwrites',
+        lead: 'What happens on a write? Commit SQL first, then `DEL` the cache key',
         details: [
-          'Two concurrent writes can finish in opposite order between **SQL** and **Redis**, permanently pinning stale values if you update cache directly.',
-          'Standard production rule: commit to **SQL** first, **DEL** the Redis key, and attach a bounded **TTL** to self-heal missed deletes.',
+          'Never overwrite Redis directly on writes: two concurrent writers can finish in opposite order between SQL and Redis, pinning stale data until TTL expires.',
+          'Committing to **Postgres** first, issuing `DEL` afterward, and setting a bounded **TTL** eliminates overwrite races and self-heals dropped deletes.',
         ],
       },
       {
-        lead: 'Stampedes happen when a hot key expires under concurrency',
+        lead: 'Stampedes and hot keys break caches when concurrency meets expiry',
         details: [
-          'The instant a popular key expires, thousands of parallel misses bypass **Redis** and hammer **SQL** with identical queries at once.',
-          'Stop herds with **singleflight (request coalescing)** so one worker queries SQL while peers wait, plus **jittered TTLs** to stagger expirations.',
+          'When a viral key expires, 5,000 parallel misses slam SQL with the exact same query—collapse them via **singleflight** so only one worker queries Postgres.',
+          'Even across a 20-shard **Redis Cluster**, one celebrity key hashes to one single core; absorb it with a **5–15s in-process L1 cache**.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Audit query hit rates before caching a single table',
+        lead: 'Audit `pg_stat_statements` to cache only hot, low-churn queries',
         details: [
-          'Inspect `pg_stat_statements` for hot, low-churn reads; skip caching unique search queries or write-heavy counters where hit rates stay low.',
+          'Target repeated lookups (>80% hit potential like profiles or catalogs); skip unique search filters and fast-mutating counters that thrash RAM.',
         ],
       },
       {
-        lead: 'Configure managed Redis memory caps and strict client timeouts',
+        lead: 'Configure managed Redis/Valkey with `maxmemory`, `allkeys-lfu`, and 50ms timeouts',
         details: [
-          'Set `maxmemory`, **`allkeys-lfu`** eviction for skewed traffic, and tight 50ms client timeouts so a stalled **Redis** node never hangs app threads.',
+          'Use **`allkeys-lfu`** eviction so rare batch scans never evict viral keys, and cap client timeouts at **20–50ms** so stalled cache nodes fail fast.',
         ],
       },
       {
-        lead: 'Ship Cache-Aside with TTL jitter and singleflight coalescing',
+        lead: 'Ship Cache-Aside with ±15% TTL jitter and singleflight coalescing',
         details: [
-          'Add ±15% random **TTL jitter** to every `SET EX` and wrap hot miss paths in **singleflight** or a short distributed lock.',
+          'Attach random **±15% jitter** to every `SET EX` so bulk-loaded keys never expire on the same second and trigger synchronized DB storms.',
+          'Wrap hot miss loaders in **singleflight** (or a short Redis lease lock) so one worker queries Postgres while peers share the fresh value.',
         ],
       },
       {
-        lead: 'Alert on hit-rate drops, evictions, and fallback DB CPU',
+        lead: 'Run post-commit `DEL` invalidation and cache negative misses',
         details: [
-          'Monitor cache hit ratio and `evicted_keys` alongside SQL CPU—silent fallbacks on Redis misses can melt Postgres without throwing cache errors.',
+          'Execute `DEL key` strictly **after** the SQL transaction commits, and cache `NULL` sentinels for **30–60s** to stop nonexistent-ID penetration floods.',
+        ],
+      },
+      {
+        lead: 'Alert on hit-rate drops, `evicted_keys`, and fallback Postgres CPU',
+        details: [
+          'Page on hit ratio falling below **85%** or rising evictions—silent Redis misses can pin Postgres at 100% CPU without throwing a cache error.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Cache-Aside (Lazy Loading)',
-        whenItWins: 'Read-heavy apps; only hot keys consume RAM and cache outages do not block writes.',
-        watchOut: 'First read pays a miss penalty; brief staleness possible during concurrent write races.',
+        option: 'Cache-Aside (Lazy Load)',
+        whenItWins: 'Default for 90% of read-heavy APIs; only hot keys consume RAM and cache outages do not block writes.',
+        watchOut: 'First read pays a miss penalty; brief race remains between a slow miss-populate and a concurrent write.',
       },
       {
         option: 'Write-Through',
-        whenItWins: 'Read-after-write flows needing fresh cache right after every single database commit.',
-        watchOut: 'Adds write latency and wastes expensive RAM caching cold data nobody reads again.',
+        whenItWins: 'Read-after-write flows needing guaranteed warm cache immediately after every single database commit.',
+        watchOut: 'Adds a synchronous network hop to every write and wastes RAM caching cold rows nobody reads again.',
       },
       {
-        option: 'Delete-on-Write + TTL',
-        whenItWins: 'Default invalidation strategy minimizing out-of-order overwrite bugs across concurrent writers.',
-        watchOut: 'Small race remains between a slow read-miss populate and a concurrent DB commit.',
+        option: 'Write-Back (Write-Behind)',
+        whenItWins: 'Extreme write counters (likes, views) coalescing thousands of rapid increments before batching to SQL.',
+        watchOut: 'A Redis crash before async flush permanently drops uncommitted writes; complex ordering recovery.',
       },
+      {
+        option: 'Consistent Hashing vs. Modulo',
+        whenItWins: '**Consistent hashing** (or **Redis Cluster** 16,384 slots) remaps only `1/N` keys when adding shards.',
+        watchOut: 'Naive `hash(key) % N` remaps ~90% of keys on resize, triggering an instant cold-cache stampede.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Commit SQL, then `DEL` Redis**: deleting beats overwriting because concurrent writers cannot permanently corrupt cache order.',
+      '**Every key needs TTL + ±15% jitter**: bounded TTLs self-heal dropped deletes, and jitter stops synchronized expiry herds.',
+      '**Cache misses kill databases, not caches**: always engineer Postgres and circuit breakers to survive a **cold Redis restart**.',
+      '**Hit rate under 70% hurts latency**: unrepeated keys pay two hops (Redis miss + SQL + Redis write) instead of one fast DB read.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Caching actively hurts on unrepeated or write-heavy paths',
+        lead: 'Single Redis node hits single-threaded CPU and RAM limits (~100k ops/s, 30–60 GB)',
         details: [
-          'Caching unique user filters, one-time tokens, or rapidly mutated counters adds a Redis RTT while delivering near-zero hit rates.',
-          'Next step: bypass Redis on high-churn queries and invest in **SQL indexing**, query tuning, or **Read Replicas** instead.',
+          'Redis executes commands largely on one core; past ~100k ops/s or heavy RDB snapshot forks, p99 latency climbs sharply.',
+          '**Next step**: shard horizontally across **Redis Cluster** (16,384 hash slots) or adopt multi-threaded **Valkey 8**.',
         ],
       },
       {
-        lead: 'One Redis node hits single-threaded CPU and RAM ceilings',
+        lead: 'One viral hot key overwhelms a single Redis shard (>50k RPS on 1 key)',
         details: [
-          'Redis executes commands largely on one core; above ~100k ops/sec or tens of GBs, tail latency climbs and forks stall memory.',
-          'Next step: partition across **Redis Cluster** (16,384 hash slots) so keys spread horizontally across independent primary shards.',
+          'Even with 20 cluster shards, one celebrity key hashes to a lone shard and saturates its CPU core and network NIC.',
+          '**Next step**: add a **5–15s in-process L1 cache** inside app pods or salt hot keys (`key#0..N`) across shards.',
         ],
       },
       {
-        lead: 'One viral hot key overwhelms a single Redis shard',
+        lead: 'Ad-hoc SQL filters, joins, and heavy writes bypass Redis completely',
         details: [
-          'Even across twenty shards, one celebrity key hashes to a lone shard and saturates its CPU core and network NIC.',
-          'Next step: add a 5–15s **in-process L1 cache** on app servers or **salt hot keys** across N replicated key copies.',
+          'Key-value caches only accelerate predictable ID lookups (`user:42`); complex `JOIN`, `GROUP BY`, and sort queries still slam Postgres.',
+          '**Next step**: invest in **composite SQL indexes** and **Read Replicas** rather than stuffing dynamic queries into Redis.',
         ],
       },
     ],
     failureModes: [
       {
-        failure: 'Cold cache after Redis restart triggers a fatal SQL meltdown',
-        guardrail: 'Pre-warm top keys before failover, enable **singleflight** on misses, and shed non-critical reads via circuit breakers if DB CPU spikes.',
+        failure: 'Cache stampede: viral key expires and 10,000 parallel misses crush SQL',
+        guardrail: 'Coalesce misses via **singleflight**, add **±15% TTL jitter**, and proactively refresh top homepage keys before expiry.',
       },
       {
-        failure: 'Bots query nonexistent IDs and bypass Redis completely (penetration)',
-        guardrail: 'Cache negative misses (`NULL` sentinel) with a 30–60s TTL, or reject invalid IDs upfront using a **Bloom filter**.',
+        failure: 'Cache penetration: bots query millions of fake IDs, bypassing Redis',
+        guardrail: 'Cache negative `NULL` sentinels for **30–60s**, or reject guaranteed-invalid IDs upfront with a compact **Bloom filter**.',
       },
       {
-        failure: 'Slow read-miss populate overwrites a newer DB commit with stale data',
-        guardrail: 'Always pair **delete-on-write** with bounded TTLs; for strict paths, use versioned cache keys or **CDC** invalidation streams.',
+        failure: 'Cold Redis failover unleashes a 10x miss storm that melts Postgres',
+        guardrail: 'Run multi-AZ **Redis replication**, pre-warm top keys before planned cutovers, and shed non-critical reads via DB-CPU circuit breakers.',
       },
     ],
     interviewQA: [
       {
-        question: 'Why delete a cache key on write instead of updating its value?',
-        shortAnswer: 'Concurrent writers can finish in opposite order between SQL and Redis, leaving stale data pinned in cache until TTL expires.',
+        question: 'Does Redis sit in front of Postgres as a proxy, or does my app code call both?',
+        shortAnswer:
+          'Your app code calls both explicitly (Cache-Aside); Redis is an independent memory store with zero direct connection to Postgres.',
         keyPoints: [
-          'Writer A commits v1 to SQL, Writer B commits v2 to SQL and Redis, then delayed Writer A overwrites Redis back to v1.',
-          'Committing to **SQL** first, issuing `DEL`, and enforcing a bounded **TTL** eliminates overwrite races and guarantees automatic self-healing.',
+          'On reads, the app calls `GET key`; on a miss, the app queries **Postgres**, returns the row, and populates Redis with `SET EX`.',
+          'Because the app owns the fallback, a tight **50ms Redis timeout** degrades gracefully to SQL rather than halting all database traffic.',
         ],
       },
       {
-        question: 'How do you stop a cache stampede when a viral key expires?',
-        shortAnswer: 'Coalesce parallel misses with singleflight so only one query hits SQL, add TTL jitter, or refresh top keys before expiry.',
+        question: 'What happens on a write—why `DEL` the key instead of overwriting it with the new value?',
+        shortAnswer:
+          'Concurrent writers can finish in opposite order between Postgres and Redis, leaving stale data stuck in cache until TTL expires.',
         keyPoints: [
-          '**Singleflight** collapses duplicate in-flight misses per app server; a short Redis lease lock coordinates across the entire fleet.',
-          'Background refresh or **probabilistic early expiration** recomputes hot homepage keys slightly before TTL hits zero so users never wait.',
+          'Writer A commits `v1` to SQL, Writer B commits `v2` to SQL and Redis, then delayed Writer A overwrites Redis back to `v1`.',
+          'Committing SQL first, calling `DEL` afterward, and enforcing a bounded **TTL** eliminates overwrite races and guarantees automatic self-healing.',
         ],
       },
       {
-        question: 'When does adding a Redis cache actually hurt system performance?',
-        shortAnswer: 'When data is rarely re-read, mutated constantly, or demands strict consistency, caching adds extra latency, memory cost, and stale bugs.',
+        question: 'How do you stop both a cache stampede AND a single celebrity hot key?',
+        shortAnswer:
+          'Use singleflight plus jittered TTLs to stop stampedes; add a 5–15s in-process L1 cache or key salting to protect one Redis shard.',
         keyPoints: [
-          'Every cache miss pays two hops (Redis miss, SQL query, Redis write) instead of one fast, indexed database lookup.',
-          'High-churn writes or unrepeated search queries thrash **LRU/LFU** eviction and kick genuinely hot records out of RAM.',
+          '**Singleflight** lets only one worker query Postgres per missing key while thousands of concurrent callers wait and share its response.',
+          'When one celebrity key hits 100k RPS on a single shard, a **5–10s local RAM L1 cache** per app pod cuts Redis traffic by 99%.',
+        ],
+      },
+      {
+        question: 'Can delete-on-write still leave stale data if a slow read-miss races a write?',
+        shortAnswer:
+          'Yes—if Read A misses on v1, stalls while Write B commits v2 and runs `DEL`, Read A can write stale v1 back into Redis.',
+        keyPoints: [
+          'For 95% of apps, a short **60–300s TTL** makes this tiny race negligible; strict flows embed row version numbers in keys (`user:42:v9`).',
+          'At extreme scale, drive ordered invalidations from Postgres **WAL via CDC (Debezium)** so cache updates mirror exact commit order.',
         ],
       },
     ],
@@ -437,133 +579,179 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
     subtitle: 'Where Frontend Lives, Edge CDN PoPs, Origin Shield & Signed URLs',
     pdfFilename: '04-fast-images-worldwide.pdf',
     architectureFlow:
-      'Browser ← Edge CDN PoP (JS/CSS/Media) · Miss → Origin Shield → S3 · Dynamic API → App Pool',
+      'Browser ──Anycast──> Edge CDN PoP (Hashed Assets / Media) ──Miss──> Origin Shield ──OAC──> Private S3 · Auth/API ──> App Pool',
+    topologyDiagram: [
+      'DATA PLANE (JS/CSS/Media — bypasses App Servers completely):',
+      '  Browser ──Anycast──> Edge PoP (300+ locations, 1yr immutable)',
+      '                         └─Miss──> Origin Shield ──OAC──> Private S3',
+      '',
+      'CONTROL PLANE (Auth & Private Media Signing):',
+      '  Browser ──HTTPS──> App Pool ──[Mints 5m Signed URL]──> Browser',
+      '                     └─> Browser fetches private file direct from PoP',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'DNS routing static traffic straight to one CDN box backed by Object Storage, hiding immutable content hashes, Origin Shield, and private file authorization.',
+      prodReality:
+        'Separate hostnames (`cdn.app.com` vs `api.app.com`) steer browsers via **Anycast** to 300+ **CloudFront/Cloudflare PoPs** backed by **Origin Shield** and private **S3**.',
+      biggestCaveat:
+        'Setting bad `Cache-Control` headers on an API domain—or ignoring auth cookies in cache keys—makes a shared CDN cache one user’s private PII and serve it globally.',
+    },
     straightAnswer: [
       {
-        lead: 'Your frontend runs in the browser, served from Edge CDN PoPs',
+        lead: 'How do users get fresh JS/CSS after a deploy if CDN caches it for a year?',
         details: [
-          'CI uploads static **HTML, JS, CSS**, and images to **Object Storage (S3/R2)** and serves them from nearby **Edge CDN PoPs**.',
-          'Neither **DNS** nor your **App Server** streams static bundles—the browser downloads JS once, executes locally, and sends API calls directly.',
+          'Bundlers bake a content hash into every filename (`app.9f3a2c.js`) and send `Cache-Control: public, max-age=31536000, immutable` so edges cache it forever.',
+          'Only `index.html` stays uncached (`max-age=0, must-revalidate`); on deploy, browsers grab the tiny new HTML pointing directly to fresh hashed bundle URLs.',
         ],
       },
       {
-        lead: 'Content-hashed bundles plus uncached `index.html` give atomic deploys',
+        lead: 'Where do private images go? Private S3 + short-lived Signed URLs',
         details: [
-          'Name bundles `app.9f3a2c.js` with `Cache-Control: public, max-age=31536000, immutable` so browsers and edge PoPs cache assets forever.',
-          'Serve `index.html` with `max-age=0, must-revalidate` so every new release immediately points browsers to fresh hashed URLs.',
+          'Never stream private user photos through your **App Servers**—proxying megabytes wastes compute threads and doubles egress bandwidth bills.',
+          'Lock **S3** private with **OAC**; your API verifies auth and mints a **5-minute CloudFront Signed URL**, letting the nearest Edge PoP stream bytes directly.',
         ],
       },
       {
-        lead: 'Origin Shield collapses global edge misses into one origin fetch',
+        lead: 'Origin Shield collapses 300 global edge misses into one S3 pull',
         details: [
-          'Without a shield, one viral image triggers simultaneous misses from 200+ global **CDN PoPs**, hammering S3 and inflating egress bills.',
-          'An **Origin Shield** adds a consolidated regional mid-tier cache so edge PoPs pull once from origin, cutting origin hits by 90%+.',
+          'Without a shield, one viral 10 MB image misses simultaneously across 300 cold **Edge PoPs**, hammering S3 and spiking origin egress charges.',
+          'An **Origin Shield** adds a regional mid-tier cache with **request collapsing**, merging hundreds of parallel PoP misses into a single S3 fetch.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Lock S3 private behind CloudFront or Cloudflare OAC',
+        lead: 'Split static CDN and API domains and lock S3 private behind OAC',
         details: [
-          'Disable public **S3** access, enable **Origin Access Control (OAC)**, and front buckets with **CloudFront** or **Cloudflare** over TLS 1.3 and HTTP/3.',
+          'Serve assets on cookie-less `cdn.app.com` and APIs on `api.app.com`, blocking public **S3** access via **CloudFront OAC** or **Cloudflare R2**.',
         ],
       },
       {
-        lead: 'Upload hashed assets first and `index.html` last in CI',
+        lead: 'Run atomic frontend deploys: hashed assets first, `index.html` last',
         details: [
-          'Sync immutable content-hashed JS/CSS/images to S3 first, verify uploads succeed, and publish uncached `index.html` last to prevent 404s.',
+          'Upload content-hashed JS/CSS/images with 1-year `immutable` headers first, publish uncached `index.html` last, and keep old hashes in S3 for 7 days.',
         ],
       },
       {
-        lead: 'Enable Origin Shield and edge Brotli/WebP compression',
+        lead: 'Enable Origin Shield, HTTP/3, Brotli, and edge WebP/AVIF transforms',
         details: [
-          'Turn on **Origin Shield** in your bucket region and negotiate **WebP/AVIF** plus **Brotli** compression to shrink static payloads by 40–70%.',
+          'Place **Origin Shield** in your bucket’s home region and negotiate **Brotli + WebP/AVIF** at the edge to cut transfer payloads by 40–70%.',
         ],
       },
       {
-        lead: 'Authorize private media with short-lived Signed URLs',
+        lead: 'Configure strict CDN cache keys stripping tracking and auth noise',
         details: [
-          'Have your **App Server** verify auth and mint a 5-minute **CloudFront Signed URL** (or signed cookie) so edges stream private bytes directly.',
+          'Drop `utm_*`, `fbclid`, and Signed URL signature params from the **cache key policy** so every authorized user shares one cached edge copy.',
+        ],
+      },
+      {
+        lead: 'Mint 60–300s Signed URLs or Signed Cookies on the Control Plane',
+        details: [
+          'Verify permissions on your **App Server**, mint a **Signed URL** (single image/PDF) or **Signed Cookie** (multi-chunk HLS video), and rotate keys quarterly.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'CDN + Object Storage',
-        whenItWins: 'JS/CSS bundles, images, avatars, and public media needing global sub-50ms delivery.',
-        watchOut: 'Wrong for uncacheable per-user mutations; bad headers trap browsers on stale assets.',
+        option: 'Hashed Immutable Bundles',
+        whenItWins: 'Default for JS/CSS/images; instant atomic deploys with ~99% hit rate and zero CDN invalidation lag.',
+        watchOut: 'Publishing `index.html` before hashed chunks finish uploading causes instant 404 blank screens.',
       },
       {
         option: 'Signed URLs vs. Signed Cookies',
-        whenItWins: 'Signed URLs guard single files (invoices); signed cookies authorize multi-chunk video streams.',
-        watchOut: 'Unique signature query params kill cache hit rates unless excluded from CDN cache keys.',
+        whenItWins: '**Signed URLs** guard single downloads (invoices, avatars); **Signed Cookies** authorize 100+ HLS chunks.',
+        watchOut: 'Signed URLs kill cache sharing if signature query strings are accidentally left inside the cache key.',
       },
       {
         option: 'Pull CDN vs. Push CDN',
-        whenItWins: 'Pull CDNs auto-fetch on miss with minimal ops; push CDNs pre-stage huge rare files.',
-        watchOut: 'Pull CDNs add one cold-miss latency hit on the first request per edge region.',
+        whenItWins: '**Pull CDNs (CloudFront/Cloudflare)** auto-fetch on miss with zero sync pipelines; wins 95% of apps.',
+        watchOut: 'First request per region pays one cold origin miss; Push only pays off for huge scheduled patches.',
       },
+      {
+        option: 'CloudFront + S3 vs. Cloudflare + R2',
+        whenItWins: '**CloudFront** plugs natively into AWS IAM/OAC; **Cloudflare R2** charges $0 origin egress fees.',
+        watchOut: 'Direct S3->Internet egress fees explode at terabyte scale unless shielded by CloudFront or R2.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Hash filenames, never purge caches**: immutable 1-year bundles plus uncached **`index.html`** give instant, purge-free deploys.',
+      '**Never proxy blobs through App Servers**: APIs handle **Control Plane** auth; **CDN + S3** handles **Data Plane** bytes.',
+      '**Isolate static and API hostnames**: cookie-less static domains shrink headers and block accidental **PII edge caching**.',
+      '**Sanitize CDN cache keys**: leaving `utm_*` or signature params in cache keys silently craters hit rates toward 0%.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Personalized dynamic APIs cannot share public CDN cache rules',
+        lead: 'Authenticated per-user API payloads cannot share public edge caches',
         details: [
-          'Caching authenticated `/api/me` or account-specific JSON at shared edge PoPs risks leaking one user’s private payload to strangers.',
-          'Next step: mark user-specific APIs `private, no-store` or cache only shared public fragments using strict `Vary` keys and edge auth.',
+          'Caching `/api/me` or account JSON at shared edge PoPs risks leaking private records across users; mutations still hit origin anyway.',
+          '**Next step**: send `Cache-Control: private, no-store` on user routes and cache only shared public catalog fragments.',
         ],
       },
       {
-        lead: 'Long-lived signed URLs weaken instant compliance revocation',
+        lead: 'Long-lived Signed URLs weaken instant compliance revocation (>5–15 min TTL)',
         details: [
-          'Once minted, a 24-hour signed URL keeps serving private documents from edge PoPs even after an account is banned or deleted.',
-          'Next step: cap signed URL TTLs to 60–300 seconds and enforce fast revocation checks inside **Cloudflare Workers** or **Lambda@Edge**.',
+          'A 24-hour signed link stays valid at every edge PoP even seconds after an account is banned or a document is deleted.',
+          '**Next step**: cap Signed URL TTLs to **60–300 seconds** and enforce fast revocation checks inside **Cloudflare Workers** or **Lambda@Edge**.',
         ],
       },
       {
-        lead: 'Global 4K video streaming outgrows commercial CDN transit costs',
+        lead: 'Global 4K video outgrows single-CDN pricing and ISP peering (>100 Gbps)',
         details: [
-          'Delivering terabits per second of HD video over public transit links hits steep egress bills and regional ISP peering congestion.',
-          'Next step: chunk video into **HLS/DASH** segments across multi-CDN routing, or embed ISP-local caches like **Netflix Open Connect**.',
+          'Delivering terabits/sec of HD video through one commercial CDN incurs steep egress costs and regional ISP congestion during live peaks.',
+          '**Next step**: segment video via **HLS/DASH** across multi-CDN routing (**CloudFront + Fastly**) or ISP-local caches like **Open Connect**.',
         ],
       },
     ],
     failureModes: [
       {
         failure: 'Misconfigured CDN caches an authenticated API response and leaks PII',
-        guardrail: 'Send `Cache-Control: private, no-store` on authenticated routes and separate static CDN domains from dynamic API origins.',
+        guardrail: 'Return `Cache-Control: private, no-store` on authenticated routes, never cache `Set-Cookie`, and split static vs API hostnames.',
       },
       {
-        failure: 'Deploy uploads `index.html` before hashed JS files, causing blank screens',
-        guardrail: 'Upload hashed bundles first, publish `index.html` last, and retain prior release hashes in **S3** for at least 7 days.',
+        failure: 'Deploy publishes `index.html` before hashed JS chunks exist in S3',
+        guardrail: 'Upload hashed bundles first, sync `index.html` last, and keep at least **7 days** of previous release hashes in **S3**.',
       },
       {
-        failure: 'Random query parameters fragment cache keys and drop hit rate to 0%',
-        guardrail: 'Strip tracking params (`utm_*`) and auth signatures from the CDN **cache key policy** so users share one cached edge copy.',
+        failure: 'Random query parameters fragment cache keys and crash hit rate to 0%',
+        guardrail: 'Enforce an explicit CDN **cache key allowlist** stripping `utm_*` and auth query params so users share one cached edge copy.',
       },
     ],
     interviewQA: [
       {
-        question: 'Where does the frontend actually live and run in production?',
-        shortAnswer: 'Compiled HTML, JS, and CSS files live in S3, are cached by Edge CDN PoPs, and execute inside the user’s browser.',
+        question: 'How do users get fresh JS/CSS right after a deploy if the CDN caches it for 1 year?',
+        shortAnswer:
+          'Content-hash JS/CSS filenames with immutable 1-year headers, upload them first, and keep `index.html` uncached so browsers load the new URLs.',
         keyPoints: [
-          '**DNS** only resolves your domain to a nearby CDN Anycast IP; your backend **App Servers** serve API calls, not static bundle bytes.',
-          'Offloading static assets to **S3 + CDN** keeps heavy image downloads from burning app server CPU and socket limits.',
+          'Any code edit produces a new filename (`app.b82d1e.js`), delivering instant cache-busting without slow, rate-limited global **CDN purges**.',
+          'Retaining older hashed chunks in **S3** for 7 days prevents users with open browser tabs from hitting 404s on lazy-loaded routes.',
         ],
       },
       {
-        question: 'How do you deploy frontend updates cleanly without stale cache bugs?',
-        shortAnswer: 'Content-hash JS/CSS filenames with immutable 1-year headers, upload them first, and keep `index.html` uncached so browsers load the new manifest.',
+        question: 'Where do private user photos go, and how do you serve them fast without app proxying?',
+        shortAnswer:
+          'Keep them in a private S3 bucket behind OAC, and have your App Server mint a 5-minute Signed URL served straight from Edge PoPs.',
         keyPoints: [
-          'Every code change yields a brand-new hashed filename, avoiding slow, rate-limited global CDN purges on every deploy.',
-          'Keeping previous hashed chunks in **S3** for several days stops open browser tabs from hitting 404s during lazy route loads.',
+          'Your **App Server** verifies permissions and signs a tiny token (**Control Plane**); the Edge PoP validates the signature in microseconds and streams bytes.',
+          'Blocking public **S3** access via **Origin Access Control (OAC)** guarantees nobody can bypass CDN signature validation.',
         ],
       },
       {
-        question: 'How do you serve private user photos fast via CDN without proxying bytes?',
-        shortAnswer: 'Your App Server verifies permissions and returns a short-lived Signed URL so the browser downloads encrypted media straight from the nearest PoP.',
+        question: 'A 20 MB product photo goes viral before it is cached—how do you shield S3 from 300 PoPs?',
+        shortAnswer:
+          'Enable Origin Shield with request collapsing so all 300 global Edge PoPs funnel cold misses through one regional mid-tier cache.',
         keyPoints: [
-          'The edge PoP validates the cryptographic signature in microseconds without calling your backend or exposing the private **S3** bucket.',
-          'Exclude signature query parameters from the CDN **cache key** so repeated authorized fetches still achieve high edge hit rates.',
+          'Without **Origin Shield**, every PoP independently pulls from **S3**, multiplying origin request load and cloud egress bills by 100x+.',
+          '**Request collapsing** merges concurrent in-flight misses at the shield into one single S3 `GET`, then fans bytes out to all PoPs.',
+        ],
+      },
+      {
+        question: 'When is putting a CDN cache in front of traffic dangerous or counterproductive?',
+        shortAnswer:
+          'Never aggressively cache private per-user API responses or write mutations—you gain zero hits while risking severe cross-user PII leaks.',
+        keyPoints: [
+          'Dynamic `POST/PUT` requests always traverse to origin; a CDN only aids APIs via **Anycast** edge TLS termination and optimized backbone routing.',
+          'One accidental `Cache-Control: public` header on an authenticated endpoint exposes one user’s profile or token to everyone hitting that PoP.',
         ],
       },
     ],
@@ -579,133 +767,180 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
     subtitle: 'Leader-Follower Replication, WAL Streaming, Lag & Failover',
     pdfFilename: '05-copies-for-heavy-reading.pdf',
     architectureFlow:
-      'Writes → Primary SQL (WAL Stream) → Async/Sync Read Replicas ← Read Queries (Lag-Aware)',
+      'App Pool ──Writes + 5s RYW──> Primary SQL (WAL Stream) ──> Async Read Replicas <──Lag-Safe Reads── Reader Pool',
+    topologyDiagram: [
+      'App Pool ──[Writes + 5s RYW]──> Primary SQL ──WAL Stream──┐',
+      '   │                            (PgBouncer)               ├─> Replica A',
+      '   │ [Lag-Safe Reads via Reader Pool]                     └─> Replica B',
+      '   └────────────────────────────────────────> Replicas A/B (5-50ms lag)',
+      '',
+      'RYW Rule: Save WAL LSN / write_ts ──> pin writer to Primary for 5s',
+      'Failover: Patroni/etcd or RDS Multi-AZ fences dead Primary first',
+    ].join('\n'),
+    simulatorVsProd: {
+      boardShows:
+        'Clean arrows from Main SQL to Read Replicas fanning reads out instantly, hiding WAL streaming lag, read/write pool splitting, and failover fencing.',
+      prodReality:
+        '**Postgres Primary** streams binary **Write-Ahead Log (WAL)** bytes continuously over TCP to async replicas; app code or **RDS Proxy** splits write and read pools while tracking lag.',
+      biggestCaveat:
+        'Async replicas lag by milliseconds to seconds under load—so a user who posts a comment and immediately refreshes against a replica watches their own comment vanish.',
+    },
     straightAnswer: [
       {
-        lead: 'Primary streams its Write-Ahead Log (WAL) to Read Replicas',
+        lead: 'How does a Read Replica stay in sync? Continuous WAL streaming',
         details: [
-          'Every `INSERT`, `UPDATE`, or `DELETE` commits to the Primary’s sequential **WAL**, which streams continuously over TCP to followers.',
-          'Followers replay those **WAL** records to update local B-Tree pages, serving read-only SQL queries while all writes stay on Primary.',
+          'Every `INSERT/UPDATE/DELETE` appends to Primary’s sequential **Write-Ahead Log (WAL)**, which streams over TCP to followers (or shared storage in **Aurora**).',
+          'Each replica replays those binary **WAL** records onto its local **B-Tree** pages to serve read-only SQL while rejecting every write attempt.',
         ],
       },
       {
-        lead: 'Async vs. Sync replication trades write speed for zero data loss',
+        lead: 'What if a user posts a comment and refreshes? Read-Your-Writes lag!',
         details: [
-          '**Async replication** commits on Primary immediately for low latency, but unshipped WAL bytes vanish if the Primary crashes abruptly.',
-          '**Sync replication** waits for a standby to flush WAL before acking—delivering zero data loss (**RPO = 0**) at higher write latency.',
+          'Under **async replication**, Primary commits before WAL reaches followers—if the reload hits a lagging replica, the new comment disappears (**Read-Your-Writes** bug).',
+          'Fix it by pinning that writer’s reads to **Primary** for 3–5 seconds after a write, or waiting until a replica passes their **WAL LSN**.',
         ],
       },
       {
-        lead: 'Replication lag triggers Read-Your-Writes and time-travel bugs',
+        lead: 'Async vs. Semi-Sync trades write latency for zero data loss (`RPO = 0`)',
         details: [
-          'If a user edits a profile on Primary and refreshes against a lagging replica, their change disappears (**Read-Your-Writes** violation).',
-          'Bouncing between a caught-up replica and a lagging replica makes comments vanish on reload (**Monotonic Reads** violation).',
+          '**Async** commits immediately for low latency but loses unshipped WAL bytes if Primary dies; **Semi-Sync** waits for 1 standby to flush WAL first.',
+          'Replicas are never backups: an accidental `DROP TABLE` or bad `DELETE` streams through WAL and wipes every follower in milliseconds.',
         ],
       },
     ],
     operationalSteps: [
       {
-        lead: 'Provision streaming replicas and alert on `pg_stat_replication` lag',
+        lead: 'Provision cross-AZ streaming replicas and page on `replay_lag`',
         details: [
-          'Bootstrap **RDS/Postgres** replicas via base backup plus **WAL streaming**, paging on-call whenever `replay_lag` exceeds your staleness budget (e.g., 500ms).',
+          'Bootstrap **RDS Postgres** or **Aurora** read replicas from a snapshot + **WAL stream**, alerting on-call whenever `replay_lag` breaches **500ms**.',
         ],
       },
       {
-        lead: 'Split read and write connection pools in app or proxy',
+        lead: 'Split write and read connection pools in app code or proxy',
         details: [
-          'Route mutations and strict reads to the **Primary** pool and read-only queries to a **PgBouncer / RDS Proxy** reader pool across replicas.',
+          'Route writes, auth checks, and billing reads to **Primary**; send lag-tolerant feeds and search reads to a **PgBouncer / RDS Proxy** reader pool.',
         ],
       },
       {
-        lead: 'Fix Read-Your-Writes via Primary pinning or LSN checks',
+        lead: 'Enforce Read-Your-Writes pinning and Monotonic Read stickiness',
         details: [
-          'Record the writer’s last commit timestamp or Postgres **WAL LSN** in session state, pinning their reads to Primary for 3–5 seconds.',
+          'Record `last_write_ts` (or Postgres **`pg_current_wal_lsn()`**) in session state after writes, routing that user to **Primary** for **3–5 seconds**.',
+          'Hash each user’s read session consistently to one replica so reloads never bounce from a caught-up replica to a lagging one (**time-travel bug**).',
         ],
       },
       {
-        lead: 'Enforce fenced failover and keep immutable PITR backups',
+        lead: 'Enable fenced failover and auto-fallback when replica lag spikes',
         details: [
-          'Run **Patroni + etcd** (or multi-AZ **RDS**) with leader-lease fencing to stop split-brain, plus continuous **WAL archiving** for Point-in-Time Recovery.',
+          'Use **Patroni + etcd** (or **Multi-AZ RDS**) with leader-lease fencing to block split-brain, and auto-route reads back to Primary on lag spikes.',
+        ],
+      },
+      {
+        lead: 'Maintain immutable PITR WAL archives and throttle bulk backfills',
+        details: [
+          'Stream continuous **WAL archives** to **S3** for **Point-in-Time Recovery (PITR)** and batch heavy migrations (`pg_repack`) so WAL bursts never stall replicas.',
         ],
       },
     ],
     tradeoffTable: [
       {
-        option: 'Async Replication',
-        whenItWins: 'Read scaling and cross-region replicas where fast commits beat strict zero RPO.',
-        watchOut: 'Replication lag creates stale reads; sudden Primary death drops unshipped commits.',
+        option: 'Async Streaming Replication',
+        whenItWins: 'Read scaling and cross-region replicas where fast commits beat strict zero data loss.',
+        watchOut: 'Replication lag triggers stale reads; sudden Primary death drops unshipped WAL commits.',
       },
       {
         option: 'Semi-Sync Replication',
-        whenItWins: 'Core OLTP or financial primaries requiring zero data loss across two availability zones.',
-        watchOut: 'Adds cross-AZ RTT per commit; slow standby disk I/O stalls Primary writes.',
+        whenItWins: 'Core OLTP and ledger primaries demanding **RPO = 0** (zero lost commits) across two AZs.',
+        watchOut: 'Adds cross-AZ RTT to every commit; slow standby disk I/O directly stalls Primary writes.',
       },
       {
-        option: 'Read Replicas vs. Redis',
-        whenItWins: 'Replicas handle ad-hoc SQL joins, filters, and sorts that key-value caches cannot run.',
-        watchOut: 'Slower than RAM (~5–20ms) and still replay 100% of Primary write disk I/O.',
+        option: 'Aurora Shared-Storage Replicas',
+        whenItWins: 'Sub-10–20ms replica lag across up to 15 readers because replicas read shared distributed storage.',
+        watchOut: 'AWS lock-in and higher I/O spend; 100% of writes still funnel through one single writer node.',
       },
+      {
+        option: 'Read Replicas vs. Redis Cache',
+        whenItWins: 'Replicas handle ad-hoc SQL joins, filters, and sorts that key-value **Redis** cannot compute.',
+        watchOut: 'Slower than RAM (5–20ms) and every replica still replays 100% of Primary write disk I/O.',
+      },
+    ],
+    rulesOfThumb: [
+      '**Replicas are NOT backups**: a bad `DELETE` without `WHERE` streams through WAL and wipes every follower in **<50ms**.',
+      '**Replicas scale reads, never writes**: ten followers still push 100% of mutations through **one Primary** and replay them everywhere.',
+      '**Pin recent writers for 3–5s**: track **`last_write_ts`** or **WAL LSN** in session state to eliminate Read-Your-Writes bugs.',
+      '**Keep BI reports off OLTP replicas**: long `GROUP BY` scans stall WAL replay and trigger query cancellations for live users.',
     ],
     scaleBoundaries: [
       {
-        lead: 'Replicas scale reads, yet every write still hits one Primary',
+        lead: 'Single Primary write IOPS and storage cap out (~5k–15k writes/s, 4–10 TB)',
         details: [
-          'Five replicas give 5x read capacity, but every follower replays 100% of writes and cannot relieve a write-saturated leader.',
-          'Next step: once write IOPS or dataset size outgrows the largest single node, partition horizontally via **Database Sharding**.',
+          'Five replicas deliver 5x read QPS, yet every follower still replays 100% of Primary writes and gives zero relief to a write-bound leader.',
+          '**Next step**: once write throughput or dataset size outgrows the largest single node, partition horizontally via **Database Sharding**.',
         ],
       },
       {
-        lead: 'Heavy analytics on OLTP replicas trigger lag and query cancels',
+        lead: 'Heavy analytics on OLTP replicas trigger lag and canceled queries',
         details: [
-          'Long `GROUP BY` reports block WAL replay (`max_standby_streaming_delay`), causing aborted queries or minutes of lag for live users.',
-          'Next step: stream changes via **CDC (Debezium)** into a columnar warehouse (**BigQuery, Snowflake, ClickHouse**) instead of querying OLTP replicas.',
+          'Multi-minute `GROUP BY` scans collide with `max_standby_streaming_delay`, either aborting reports or pausing WAL replay for minutes.',
+          '**Next step**: stream changes via **CDC (Debezium)** into a columnar warehouse (**ClickHouse, BigQuery, Snowflake**) instead of OLTP replicas.',
         ],
       },
       {
-        lead: 'Too many direct replicas saturate the Primary WAL sender',
+        lead: 'Too many direct replicas saturate Primary’s WAL sender (>5–10 followers)',
         details: [
-          'Streaming raw WAL directly to dozens of followers steals Primary network bandwidth and CPU needed by live user transactions.',
-          'Next step: use **cascading replication** (Primary feeds one relay replica that fans WAL downstream) or offload hot lookups to **Redis**.',
+          'Streaming binary WAL directly to dozens of followers steals Primary network bandwidth and CPU away from live user writes.',
+          '**Next step**: adopt **cascading replication** (Primary -> relay replica -> leaf replicas) or shared-storage **Aurora** + **Redis**.',
         ],
       },
     ],
     failureModes: [
       {
         failure: 'Accidental `DROP TABLE` or bad `DELETE` wipes Primary and replicas instantly',
-        guardrail: 'Replicas are **NOT backups**; keep immutable daily snapshots plus archived WAL for **Point-in-Time Recovery (PITR)** and delayed standbys.',
+        guardrail: 'Keep immutable daily snapshots plus continuous **S3 WAL archiving** for **PITR**, and optionally run a 1-hour delayed standby.',
       },
       {
-        failure: 'Split-brain: promoted replica and resurrected Primary both accept writes',
-        guardrail: 'Enforce strict **fencing** (STONITH, revoked VPC routes, or **Patroni/etcd** leader leases) so a deposed leader cannot accept another write.',
+        failure: 'Split-brain: promoted replica and old Primary both accept writes',
+        guardrail: 'Enforce strict **fencing** (STONITH, revoked VPC routes, or **Patroni/etcd** leader leases) so a deposed Primary cannot commit again.',
       },
       {
-        failure: 'Bulk migration causes minutes of replication lag across all replicas',
-        guardrail: 'Run throttled batched backfills (`pg_repack`) and auto-fallback reader routing to Primary whenever replica `replay_lag` breaches threshold.',
+        failure: 'Bulk migration floods WAL and creates minutes of stale replica reads',
+        guardrail: 'Throttle migrations in small batches (`pg_repack`) and auto-eject lagging replicas (falling back to Primary) when `replay_lag` breaches SLA.',
       },
     ],
     interviewQA: [
       {
-        question: 'A user edits their bio, refreshes, and sees old text. How do you fix it?',
-        shortAnswer: 'That is Read-Your-Writes lag; pin the writer’s reads to Primary briefly after mutations or wait until the replica reaches their WAL LSN.',
+        question: 'How does a Read Replica actually stay in sync, and why is there lag?',
+        shortAnswer:
+          'Primary streams its binary Write-Ahead Log (WAL) over TCP to followers, which replay those disk updates asynchronously milliseconds to seconds later.',
         keyPoints: [
-          'Store a `last_write_ts` cookie or Postgres **LSN** on mutation and route that user’s reads to Primary for 3–5 seconds.',
-          'Prevent **Monotonic Reads** (time jumping backward) by hashing a user’s read session consistently to one replica instead of random round-robin.',
+          'Waiting for every read replica to fsync before acknowledging writes would cripple write latency and let one slow follower freeze the whole site.',
+          'Under heavy write bursts or large migrations, replica disk replay falls behind Primary—turning normal **5–20ms lag** into multi-second staleness.',
         ],
       },
       {
-        question: 'Why are read replicas never a substitute for database backups?',
-        shortAnswer: 'Replication replays human mistakes at wire speed, so an accidental `DROP TABLE` or bad `UPDATE` destroys every replica within milliseconds.',
+        question: 'A user posts a comment, refreshes immediately, and doesn’t see it—how do you fix it?',
+        shortAnswer:
+          'That is Read-Your-Writes lag; pin that writer’s reads to Primary briefly after mutations, or wait until a replica passes their WAL LSN.',
         keyPoints: [
-          'Replicas protect against hardware loss and scale read throughput, not logical corruption, buggy deploys, or accidental deletions.',
-          'Real disaster recovery requires immutable snapshots plus continuous **WAL archiving** so you restore to the exact second before the mistake (**PITR**).',
+          'Store `last_write_ts` (or Postgres **LSN**) in a cookie/Redis on mutation and route that user’s reads to Primary for **3–5 seconds**.',
+          'Stop **Monotonic Reads** (comment appearing, then vanishing on reload) by hashing each user’s read session consistently to one replica.',
+        ],
+      },
+      {
+        question: 'Why are Read Replicas never a substitute for database backups?',
+        shortAnswer:
+          'Replication replays human and code mistakes at wire speed, so an accidental `DROP TABLE` or bad `UPDATE` destroys every replica within milliseconds.',
+        keyPoints: [
+          'Replicas survive disk or AZ failures and scale read QPS, but provide zero defense against buggy deploys or accidental deletions.',
+          'Disaster recovery requires immutable snapshots plus continuous **WAL archiving** so you restore to the exact second before the mistake (**PITR**).',
         ],
       },
       {
         question: 'What breaks if you promote an async replica during a network partition?',
-        shortAnswer: 'Unshipped commits are lost and split-brain occurs if the isolated old Primary keeps accepting writes from partitioned app servers.',
+        shortAnswer:
+          'Unshipped commits are lost, and split-brain occurs if the isolated old Primary keeps accepting writes from partitioned app pods.',
         keyPoints: [
-          'Without **fencing** (power-off, revoked network routes, or expired **etcd** leases), two leaders commit conflicting transactions simultaneously.',
-          'Merging diverged WAL histories manually is slow and lossy; always fence the old Primary before opening writes on the promoted replica.',
+          'Without **fencing** (power-off/STONITH, revoked VPC routes, or expired **Patroni/etcd** leases), two leaders commit conflicting rows simultaneously.',
+          'Merging diverged WAL histories manually is slow and lossy; always fence the deposed Primary before enabling writes on the promoted replica.',
         ],
       },
     ],
