@@ -44,6 +44,17 @@ const TIER_LATENCY_MULT: Record<1 | 2 | 3, number> = {
   3: 0.8,
 };
 
+const SQL_LSM_WRITE_CAPACITY_MULT = 1.35;
+const SQL_LSM_READ_LATENCY_MULT = 1.15;
+const SQL_LSM_WRITE_LATENCY_MULT = 0.75;
+const SQL_SYNC_WRITE_LATENCY_ADD_MS = 12;
+
+const SHARD_LSM_WRITE_CAPACITY_MULT = 1.25;
+const SHARD_LSM_READ_LATENCY_MULT = 1.15;
+const SHARD_LSM_WRITE_LATENCY_MULT = 0.8;
+const SHARD_KEY_RANGE_WRITE_CAPACITY_MULT = 0.9;
+const SHARD_KEY_RANGE_READ_LATENCY_DELTA_MS = -3;
+
 const MAX_HOPS = 10;
 const MAX_LIVE_PACKETS = 220;
 const HARD_PACKET_CAP = 240;
@@ -275,6 +286,66 @@ export function getNodeMaxQueue(node: CityNode): number {
     return Math.round(baseMax * 1.4);
   }
   return baseMax;
+}
+
+export interface NodePerformanceProfile {
+  readCapacityQps: number;
+  writeCapacityQps: number;
+  readLatencyMs: number;
+  writeLatencyMs: number;
+  hourlyCost: number;
+}
+
+/**
+ * Single source of truth for a node's effective read/write capacity, read/write
+ * latency, and hourly cost given its tier, storage engine, replication mode,
+ * shard mode, and cloud provider. Mirrors solveTrafficFlow's exact multipliers.
+ */
+export function getNodePerformanceProfile(
+  node: CityNode,
+  cloudProvider: CloudProviderId = 'generic'
+): NodePerformanceProfile {
+  const baseCap = getNodeEffectiveCapacity(node);
+  const baseLat = getNodeEffectiveLatency(node, cloudProvider);
+  const hourlyCost = getNodeHourlyCost(node, cloudProvider);
+
+  let readCapacityQps = baseCap;
+  let writeCapacityQps = baseCap;
+  let readLatencyMs = baseLat;
+  let writeLatencyMs = baseLat;
+
+  if (node.kind === 'sql_db') {
+    const engine = node.config.storageEngine ?? 'b-tree';
+    if (engine === 'lsm-tree') {
+      writeCapacityQps = baseCap * SQL_LSM_WRITE_CAPACITY_MULT;
+      readLatencyMs = baseLat * SQL_LSM_READ_LATENCY_MULT;
+      writeLatencyMs = Math.max(1, baseLat * SQL_LSM_WRITE_LATENCY_MULT);
+    }
+    if (node.config.replicationMode === 'sync') {
+      writeLatencyMs += SQL_SYNC_WRITE_LATENCY_ADD_MS;
+    }
+  } else if (node.kind === 'sharded_db') {
+    const engine = node.config.storageEngine ?? 'lsm-tree';
+    if (engine === 'lsm-tree') {
+      writeCapacityQps *= SHARD_LSM_WRITE_CAPACITY_MULT;
+      readLatencyMs = baseLat * SHARD_LSM_READ_LATENCY_MULT;
+      writeLatencyMs = Math.max(1, baseLat * SHARD_LSM_WRITE_LATENCY_MULT);
+    }
+    if (node.config.shardMode === 'key-range') {
+      writeCapacityQps *= SHARD_KEY_RANGE_WRITE_CAPACITY_MULT;
+      readLatencyMs = Math.max(1, readLatencyMs + SHARD_KEY_RANGE_READ_LATENCY_DELTA_MS);
+    }
+  } else if (node.kind === 'cache' && node.config.cacheStrategy === 'write-through') {
+    writeLatencyMs = baseLat + 3;
+  }
+
+  return {
+    readCapacityQps,
+    writeCapacityQps,
+    readLatencyMs,
+    writeLatencyMs,
+    hourlyCost,
+  };
 }
 
 function getCacheHitRate(node: CityNode, loadRatio: number): number {
@@ -1814,7 +1885,7 @@ function getCapacityWeightForPacket(
       if (packetKind === 'static') return 1.6;
       if (packetKind === 'write' || packetKind === 'payment') {
         if (node.config.storageEngine === 'lsm-tree') {
-          w *= 1 / 1.35; // +35% write capacity for LSM-tree!
+          w *= 1 / SQL_LSM_WRITE_CAPACITY_MULT; // +35% write capacity for LSM-tree!
         }
         if (packetKind === 'payment' && bundle.passedGateway) {
           // Gateway idempotency deduplication & pre-validation reduces primary lock contention
@@ -1829,15 +1900,18 @@ function getCapacityWeightForPacket(
       if (packetKind === 'freight_truck') return 3.5;
       if (packetKind === 'attack') return 1.5;
       if (packetKind === 'celebrity' && !bundle.mitigatedHotKey) return 3.0; // Hot-partition skew!
-      if (packetKind === 'write' && node.config.storageEngine === 'lsm-tree') {
-        w *= 1 / 1.25;
+      if (
+        (packetKind === 'write' || packetKind === 'payment') &&
+        node.config.storageEngine === 'lsm-tree'
+      ) {
+        w *= 1 / SHARD_LSM_WRITE_CAPACITY_MULT; // +25% write capacity for LSM-tree!
       }
       if (
         (packetKind === 'write' || packetKind === 'payment') &&
         node.config.shardMode === 'key-range'
       ) {
         // -10% write capacity due to hot-range skew risk
-        w *= 1 / 0.9;
+        w *= 1 / SHARD_KEY_RANGE_WRITE_CAPACITY_MULT;
       }
       return w;
     }
@@ -1903,26 +1977,35 @@ function getNodeHopLatencyMs(
   }
 
   if (node.kind === 'sql_db') {
-    if (
-      node.config.storageEngine === 'lsm-tree' &&
-      (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity')
-    ) {
-      hop *= 1.15; // +15% read latency for LSM-tree compaction/SSTable lookup
+    if (node.config.storageEngine === 'lsm-tree') {
+      if (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity') {
+        hop *= SQL_LSM_READ_LATENCY_MULT; // +15% read latency for LSM-tree SSTable lookup
+      } else if (bundle.packetKind === 'write' || bundle.packetKind === 'payment') {
+        hop = Math.max(1, hop * SQL_LSM_WRITE_LATENCY_MULT); // -25% write latency for append-only LSM-tree
+      }
     }
     if (
       node.config.replicationMode === 'sync' &&
       (bundle.packetKind === 'write' || bundle.packetKind === 'payment')
     ) {
-      hop += 12; // +12ms synchronous replication commit RTT
+      hop += SQL_SYNC_WRITE_LATENCY_ADD_MS; // +12ms synchronous replication commit RTT
     }
   }
 
-  if (
-    node.kind === 'sharded_db' &&
-    node.config.shardMode === 'key-range' &&
-    (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity')
-  ) {
-    hop = Math.max(1, hop - 3); // Fast ordered range scans (-3ms read latency)
+  if (node.kind === 'sharded_db') {
+    if (node.config.storageEngine === 'lsm-tree') {
+      if (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity') {
+        hop *= SHARD_LSM_READ_LATENCY_MULT; // +15% read latency for LSM-tree SSTable lookup
+      } else if (bundle.packetKind === 'write' || bundle.packetKind === 'payment') {
+        hop = Math.max(1, hop * SHARD_LSM_WRITE_LATENCY_MULT); // -20% write latency for append-only LSM-tree
+      }
+    }
+    if (
+      node.config.shardMode === 'key-range' &&
+      (bundle.packetKind === 'read' || bundle.packetKind === 'celebrity')
+    ) {
+      hop = Math.max(1, hop + SHARD_KEY_RANGE_READ_LATENCY_DELTA_MS); // Fast ordered range scans (-3ms read latency)
+    }
   }
 
   if (node.kind === 'app_server' && node.config.computeMode === 'serverless') {
@@ -3951,13 +4034,15 @@ function computeTelemetrySnapshot(
   cloudProvider: CloudProviderId,
   hasHealthyMonitor: boolean,
   newlyRepairedCount: number,
-  dt: number
+  dt: number,
+  snapImmediate = false
 ): TelemetrySnapshot {
   const isFirstTick = prev.elapsedSec <= 0;
   const elapsedSec = prev.elapsedSec + dt;
-  const smoothAlpha = isFirstTick ? 1 : 1 - Math.exp(-dt * 6);
+  const instant = isFirstTick || snapImmediate;
+  const smoothAlpha = instant ? 1 : 1 - Math.exp(-dt * 6);
   const blend = (prevVal: number, nextVal: number): number =>
-    isFirstTick ? nextVal : prevVal + (nextVal - prevVal) * smoothAlpha;
+    instant ? nextVal : prevVal + (nextVal - prevVal) * smoothAlpha;
 
   const incomingQps = flow.legitIncomingQps + flow.attackIncomingQps;
   const deliveredQps = flow.deliveredQps;
@@ -4242,6 +4327,15 @@ function computeTelemetrySnapshot(
       nextHistory.length > MAX_HISTORY_POINTS
         ? nextHistory.slice(nextHistory.length - MAX_HISTORY_POINTS)
         : nextHistory;
+  } else if (snapImmediate && prev.history.length > 0) {
+    const updatedLatest: TelemetryPoint = {
+      timeSec: prev.history[prev.history.length - 1].timeSec,
+      qps: Math.round(incomingQps),
+      p99Ms: Math.round(p99LatencyMs),
+      availability: Number(availabilityPct.toFixed(2)),
+      errorRate: Number(errorRatePct.toFixed(2)),
+    };
+    history = [...prev.history.slice(0, -1), updatedLatest];
   }
 
   return {
@@ -4465,5 +4559,79 @@ export function stepSimulation(
     autoChaosElapsedSec: nextAutoChaosSec,
     sustainProgressSec,
     missionComplete,
+  };
+}
+
+/**
+ * Instantly re-solves steady-state analytical flow, node load ratios, edge utilization,
+ * and live telemetry after a configuration/tier/cloud edit — without advancing time,
+ * packets, or cumulative counters. Works even when the simulation is paused.
+ */
+export function recalculateLiveMetrics(
+  state: SimulationState,
+  mission: MissionDefinition
+): SimulationState {
+  const hasRegionBrownout = state.activeChaos.some((c) => c.type === 'region_brownout');
+  const effectiveMix = getEffectiveTrafficMix(
+    { activeChaos: state.activeChaos, sandboxTraffic: state.sandboxTraffic },
+    mission
+  );
+
+  const graphCtx = buildGraphContext(state.nodes, state.edges);
+  const flow = solveTrafficFlow(
+    state.nodes,
+    state.edges,
+    graphCtx,
+    effectiveMix,
+    state.cloudProvider,
+    hasRegionBrownout,
+    0
+  );
+
+  const nextNodes = state.nodes.map((orig) => {
+    const st = flow.nodeStats.get(orig.id);
+    if (!st) return orig;
+    const nextLoadRatio = Number(st.loadRatio.toFixed(3));
+    let nextStatus = orig.status;
+    if (orig.status === 'healthy' || orig.status === 'stressed') {
+      nextStatus = nextLoadRatio >= 0.85 ? 'stressed' : 'healthy';
+    }
+    return {
+      ...orig,
+      loadRatio: nextLoadRatio,
+      status: nextStatus,
+    };
+  });
+
+  const nextGraphCtx = buildGraphContext(nextNodes, state.edges);
+  const nextEdges = state.edges.map((e) => {
+    const qps = flow.edgeQps.get(e.id) ?? 0;
+    const toNode = nextGraphCtx.nodeMap.get(e.to);
+    const nominalEdgeCap = toNode
+      ? Math.max(80, getNodeEffectiveCapacity(toNode) * 0.9)
+      : 180;
+    return {
+      ...e,
+      utilization: e.severed ? 0 : Number(clamp(qps / nominalEdgeCap, 0, 1).toFixed(3)),
+    };
+  });
+
+  const nextTelemetry = computeTelemetrySnapshot(
+    state.telemetry,
+    nextNodes,
+    flow,
+    mission,
+    state.cloudProvider,
+    graphCtx.hasActiveMonitor,
+    0,
+    0,
+    true
+  );
+
+  return {
+    ...state,
+    nodes: nextNodes,
+    edges: nextEdges,
+    telemetry: nextTelemetry,
   };
 }

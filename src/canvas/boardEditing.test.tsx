@@ -1,8 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NodeInspector } from '../components/NodeInspector';
+import { TelemetryBar } from '../components/TelemetryBar';
 import { getMissionById } from '../data/missions';
-import { createCityNode, createInitialSimulationState } from '../engine/simulation';
+import {
+  createCityNode,
+  createInitialSimulationState,
+  recalculateLiveMetrics,
+} from '../engine/simulation';
 import { BoardMenu } from './BoardMenu';
 import { canMoveBuilding } from './movement';
 
@@ -47,5 +52,107 @@ describe('Board editing', () => {
     expect(markup).toContain('LSM-tree · Frequent writes');
     expect(markup).toContain('Both can support transactions');
     expect(markup).toContain(kind === 'sql_db' ? '35% more' : '25% more');
+  });
+
+  it('visibly changes NodeInspector capacity, read/write speed, level, and cost for DB upgrades and B-tree vs LSM-tree', () => {
+    const lv1Btree = createCityNode({
+      id: 'db',
+      kind: 'sql_db',
+      gridX: 7,
+      gridY: 2,
+      tier: 1,
+      config: { storageEngine: 'b-tree', replicationMode: 'async' },
+    });
+    const lv1Lsm = {
+      ...lv1Btree,
+      config: { ...lv1Btree.config, storageEngine: 'lsm-tree' as const },
+    };
+    const lv2Lsm = {
+      ...lv1Lsm,
+      tier: 2 as const,
+    };
+
+    const renderInspector = (node: typeof lv1Btree) =>
+      renderToStaticMarkup(
+        <NodeInspector
+          {...actions}
+          node={node}
+          mission={mission}
+          allNodes={[source, app, node]}
+          preferOverviewDefault
+          cloudProvider="generic"
+          onUpdateConfig={vi.fn()}
+        />
+      );
+
+    const html1b = renderInspector(lv1Btree);
+    expect(html1b).toContain('Lv 1');
+    expect(html1b).toContain('130 req/s');
+    expect(html1b).toContain('32 ms');
+    expect(html1b).toContain('$18/hr');
+
+    const html1l = renderInspector(lv1Lsm);
+    expect(html1l).toContain('130R / 176W req/s');
+    expect(html1l).toContain('37ms R / 24ms W');
+    expect(html1l).not.toContain('>32 ms<');
+
+    const html2l = renderInspector(lv2Lsm);
+    expect(html2l).toContain('Lv 2');
+    expect(html2l).toContain('228R / 307W req/s');
+    expect(html2l).toContain('33ms R / 22ms W');
+    expect(html2l).toContain('$28.8/hr');
+  });
+
+  it('shows live Cost and Speed changes in TelemetryBar after a database upgrade', () => {
+    const db = createCityNode({ id: 'db', kind: 'sql_db', gridX: 8, gridY: 2, tier: 1 });
+    const wired = recalculateLiveMetrics(
+      {
+        ...initial,
+        running: false,
+        nodes: [source, app, db],
+        edges: [
+          { id: 'e1', from: source.id, to: app.id, utilization: 0, activePackets: 0 },
+          { id: 'e2', from: app.id, to: db.id, utilization: 0, activePackets: 0 },
+        ],
+      },
+      mission
+    );
+    const upgraded = recalculateLiveMetrics(
+      {
+        ...wired,
+        nodes: wired.nodes.map((n) => (n.id === 'db' ? { ...n, tier: 2 as const } : n)),
+      },
+      mission
+    );
+
+    const renderBar = (s: typeof wired) =>
+      renderToStaticMarkup(
+        <TelemetryBar
+          mission={mission}
+          state={s}
+          soundEnabled={true}
+          showTriangleOverlay={false}
+          onToggleTriangleOverlay={vi.fn()}
+          onChangeCloud={vi.fn()}
+          onToggleRunning={vi.fn()}
+          onChangeSpeed={vi.fn()}
+          onToggleSound={vi.fn()}
+          onOpenCampaign={vi.fn()}
+          inSolution={false}
+          onToggleSolution={vi.fn()}
+          canUndo={false}
+          onUndo={vi.fn()}
+        />
+      );
+
+    const barBefore = renderBar(wired);
+    const barAfter = renderBar(upgraded);
+    expect(barBefore).toContain('Cost');
+    expect(barBefore).toContain('$30/$60');
+    expect(barBefore).toContain('67 ms');
+    expect(barAfter).toContain('$40.8/$60');
+    expect(barAfter).toContain('64 ms');
+    expect(upgraded.telemetry.p99LatencyMs).toBeLessThan(wired.telemetry.p99LatencyMs);
+    expect(barAfter).not.toBe(barBefore);
   });
 });

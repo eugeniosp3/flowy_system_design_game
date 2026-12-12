@@ -18,6 +18,7 @@ import {
   createCityNode,
   createInitialSimulationState,
   getNodeHourlyCost,
+  recalculateLiveMetrics,
   repairNode,
   stepSimulation,
   triggerChaosEvent,
@@ -665,14 +666,15 @@ export function App() {
   const handleChangeCloud = useCallback(
     (nextCloud: CloudProviderId) => {
       setCloudProvider(nextCloud);
-      commitSimState((prev) => ({
-        ...prev,
-        cloudProvider: nextCloud,
-        telemetry: {
-          ...prev.telemetry,
-          costPerHour: computeTotalHourlyCost(prev.nodes, nextCloud),
-        },
-      }));
+      commitSimState((prev) =>
+        recalculateLiveMetrics(
+          {
+            ...prev,
+            cloudProvider: nextCloud,
+          },
+          missionRef.current
+        )
+      );
       const profile = CLOUD_PROVIDERS[nextCloud];
       showToast(`Switched Cloud Platform → ${profile.name}`, 'info');
     },
@@ -851,10 +853,15 @@ export function App() {
         activePackets: 0,
       };
 
-      commitDesignState((cur) => ({
-        ...cur,
-        edges: [...cur.edges, newEdge],
-      }));
+      commitDesignState((cur) =>
+        recalculateLiveMetrics(
+          {
+            ...cur,
+            edges: [...cur.edges, newEdge],
+          },
+          missionRef.current
+        )
+      );
 
       setTool((currentTool) =>
         currentTool.mode === 'connect'
@@ -894,16 +901,15 @@ export function App() {
         const nextPackets = cur.packets.filter(
           (p) => !removedEdgeIds.has(p.edgeId)
         );
-        return {
-          ...cur,
-          nodes: nextNodes,
-          edges: nextEdges,
-          packets: nextPackets,
-          telemetry: {
-            ...cur.telemetry,
-            costPerHour: computeTotalHourlyCost(nextNodes, cur.cloudProvider),
+        return recalculateLiveMetrics(
+          {
+            ...cur,
+            nodes: nextNodes,
+            edges: nextEdges,
+            packets: nextPackets,
           },
-        };
+          missionRef.current
+        );
       });
 
       setSelectedNodeId((curSelected) =>
@@ -928,11 +934,16 @@ export function App() {
 
       pushUndoSnapshot(prev);
 
-      commitDesignState((cur) => ({
-        ...cur,
-        edges: cur.edges.filter((e) => e.id !== edgeId),
-        packets: cur.packets.filter((p) => p.edgeId !== edgeId),
-      }));
+      commitDesignState((cur) =>
+        recalculateLiveMetrics(
+          {
+            ...cur,
+            edges: cur.edges.filter((e) => e.id !== edgeId),
+            packets: cur.packets.filter((p) => p.edgeId !== edgeId),
+          },
+          missionRef.current
+        )
+      );
 
       soundEngine.playDelete();
     },
@@ -959,14 +970,13 @@ export function App() {
               }
             : n
         );
-        return {
-          ...cur,
-          nodes: nextNodes,
-          telemetry: {
-            ...cur.telemetry,
-            costPerHour: computeTotalHourlyCost(nextNodes, cur.cloudProvider),
+        return recalculateLiveMetrics(
+          {
+            ...cur,
+            nodes: nextNodes,
           },
-        };
+          missionRef.current
+        );
       });
 
       const meta = getNodeDisplayMeta(target.kind, prev.cloudProvider);
@@ -996,14 +1006,13 @@ export function App() {
               }
             : n
         );
-        return {
-          ...cur,
-          nodes: nextNodes,
-          telemetry: {
-            ...cur.telemetry,
-            costPerHour: computeTotalHourlyCost(nextNodes, cur.cloudProvider),
+        return recalculateLiveMetrics(
+          {
+            ...cur,
+            nodes: nextNodes,
           },
-        };
+          missionRef.current
+        );
       });
 
       soundEngine.playPlace();
@@ -1053,10 +1062,15 @@ export function App() {
 
   const handleUpdateSandboxTraffic = useCallback(
     (mix: TrafficMix) => {
-      commitDesignState((cur) => ({
-        ...cur,
-        sandboxTraffic: { ...mix },
-      }));
+      commitDesignState((cur) =>
+        recalculateLiveMetrics(
+          {
+            ...cur,
+            sandboxTraffic: { ...mix },
+          },
+          missionRef.current
+        )
+      );
     },
     [commitDesignState]
   );
@@ -1119,16 +1133,17 @@ export function App() {
     const restoredEdgeIds = new Set(snapshot.edges.map((e) => e.id));
     const restoredNodeIds = new Set(snapshot.nodes.map((n) => n.id));
 
-    commitDesignState((cur) => ({
-      ...cur,
-      nodes: snapshot.nodes,
-      edges: snapshot.edges,
-      packets: cur.packets.filter((p) => restoredEdgeIds.has(p.edgeId)),
-      telemetry: {
-        ...cur.telemetry,
-        costPerHour: computeTotalHourlyCost(snapshot.nodes, cur.cloudProvider),
-      },
-    }));
+    commitDesignState((cur) =>
+      recalculateLiveMetrics(
+        {
+          ...cur,
+          nodes: snapshot.nodes,
+          edges: snapshot.edges,
+          packets: cur.packets.filter((p) => restoredEdgeIds.has(p.edgeId)),
+        },
+        missionRef.current
+      )
+    );
 
     setSelectedNodeId((curSelected) =>
       curSelected && restoredNodeIds.has(curSelected) ? curSelected : null

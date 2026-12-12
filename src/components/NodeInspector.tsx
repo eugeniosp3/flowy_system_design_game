@@ -36,10 +36,9 @@ import {
 } from '../data/componentGuides';
 import { NODE_CATALOG } from '../data/nodeCatalog';
 import {
-  getNodeEffectiveCapacity,
   getNodeEffectiveLatency,
-  getNodeHourlyCost,
   getNodeMaxQueue,
+  getNodePerformanceProfile,
 } from '../engine/simulation';
 import type {
   CityNode,
@@ -425,33 +424,39 @@ export function NodeInspector({
     status: 'healthy',
     health: 100,
   };
-  const currentCapacityQps = Math.round(
-    getNodeEffectiveCapacity(nominalCurrentNode)
-  );
-  const liveCapacityQps = Math.round(getNodeEffectiveCapacity(node));
+  const nominalProfile = getNodePerformanceProfile(nominalCurrentNode, cloudProvider);
+  const liveProfile = getNodePerformanceProfile(node, cloudProvider);
+
+  const currentCapacityQps = Math.round(nominalProfile.readCapacityQps);
+  const currentWriteCapacityQps = Math.round(nominalProfile.writeCapacityQps);
+  const liveCapacityQps = Math.round(liveProfile.readCapacityQps);
   const isCapacityImpaired =
     !isSource && liveCapacityQps !== currentCapacityQps;
+  const hasAsymmetricCapacity =
+    !isSource && currentWriteCapacityQps !== currentCapacityQps;
 
-  const currentCostRaw = getNodeHourlyCost(node, cloudProvider);
+  const currentCostRaw = liveProfile.hourlyCost;
   const currentCostPerHour = Math.round(currentCostRaw * 10) / 10;
+  const readLatencyMs = Math.round(nominalProfile.readLatencyMs);
+  const writeLatencyMs = Math.round(nominalProfile.writeLatencyMs);
   const effectiveLatencyMs = Math.round(
     getNodeEffectiveLatency(node, cloudProvider)
   );
+  const hasAsymmetricLatency =
+    !isSource && readLatencyMs > 0 && writeLatencyMs !== readLatencyMs;
   const effectiveMaxQueue = getNodeMaxQueue(node);
 
   const nextTier: 2 | 3 | null =
     node.tier === 1 ? 2 : node.tier === 2 ? 3 : null;
-  const nextCapacityQps =
+  const nextProfile =
     nextTier !== null
-      ? Math.round(
-          getNodeEffectiveCapacity({ ...nominalCurrentNode, tier: nextTier })
-        )
-      : currentCapacityQps;
-  const nextCostRaw =
-    nextTier !== null
-      ? getNodeHourlyCost({ ...node, tier: nextTier }, cloudProvider)
-      : currentCostRaw;
+      ? getNodePerformanceProfile({ ...nominalCurrentNode, tier: nextTier }, cloudProvider)
+      : nominalProfile;
+  const nextCapacityQps = Math.round(nextProfile.readCapacityQps);
+  const nextWriteCapacityQps = Math.round(nextProfile.writeCapacityQps);
+  const nextCostRaw = nextProfile.hourlyCost;
   const capacityDelta = nextCapacityQps - currentCapacityQps;
+  const writeCapacityDelta = nextWriteCapacityQps - currentWriteCapacityQps;
   const costDelta = Math.round((nextCostRaw - currentCostRaw) * 10) / 10;
 
   // Live meters
@@ -617,7 +622,11 @@ export function NodeInspector({
                 <span className="text-ink-muted">·</span>
                 <span className="text-ink-secondary">
                   {formatHourlyCost(currentCostPerHour)}/hr
-                  {effectiveLatencyMs > 0 ? ` · ${effectiveLatencyMs}ms` : ''}
+                  {effectiveLatencyMs > 0
+                    ? hasAsymmetricLatency
+                      ? ` · ${readLatencyMs}ms R / ${writeLatencyMs}ms W`
+                      : ` · ${readLatencyMs}ms`
+                    : ''}
                 </span>
               </>
             ) : (
@@ -638,6 +647,63 @@ export function NodeInspector({
             </span>
           )}
         </div>
+        {/* Always-visible live metrics strip (updates immediately on Upgrade & Mode/Engine switch) */}
+        {!isSource && (
+          <div
+            aria-label="Live performance numbers"
+            className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-[2px] border border-line bg-card p-2 font-mono-tech text-[10.5px] tabular-nums"
+          >
+            <div className="min-w-0">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-ink-muted">
+                {hasAsymmetricCapacity ? 'Read / Write Cap' : 'Capacity'}
+              </div>
+              <div className="mt-0.5 font-bold text-ink truncate">
+                {hasAsymmetricCapacity
+                  ? `${currentCapacityQps}R / ${currentWriteCapacityQps}W req/s`
+                  : `${currentCapacityQps} req/s`}
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-ink-muted">
+                {hasAsymmetricLatency ? 'Read / Write Speed' : 'Speed'}
+              </div>
+              <div className="mt-0.5 font-bold text-ink truncate">
+                {effectiveLatencyMs > 0
+                  ? hasAsymmetricLatency
+                    ? `${readLatencyMs}ms R / ${writeLatencyMs}ms W`
+                    : `${readLatencyMs} ms`
+                  : '—'}
+              </div>
+            </div>
+
+            <div className="min-w-0 border-t border-line/70 pt-1.5">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-ink-muted">
+                Live Load
+              </div>
+              <div
+                className={`mt-0.5 font-bold ${
+                  node.loadRatio >= 0.95
+                    ? 'text-danger'
+                    : node.loadRatio >= 0.72
+                      ? 'text-warn'
+                      : 'text-ok'
+                }`}
+              >
+                {loadPctRaw}%
+              </div>
+            </div>
+
+            <div className="min-w-0 border-t border-line/70 pt-1.5">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-ink-muted">
+                Hourly Cost
+              </div>
+              <div className="mt-0.5 font-bold text-ink">
+                {formatHourlyCost(currentCostPerHour)}/hr
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* SWISS UNDERLINE TABS */}
@@ -709,8 +775,8 @@ export function NodeInspector({
                 })}
                 <p className="text-xs leading-relaxed text-cyan">
                   In this game, compared with B-tree, LSM-tree gives {node.kind === 'sql_db'
-                    ? '35% more write capacity but adds 15% to database read time.'
-                    : '25% more write capacity on a sharded database. Read time stays the same.'}
+                    ? '35% more write capacity and 25% faster writes, but adds 15% to database read time.'
+                    : '25% more write capacity and 20% faster writes, but adds 15% to database read time.'}
                 </p>
                 <p className="text-xs leading-relaxed text-ink-secondary">
                   Both can support transactions. To book a seat only once, the database must also enforce a rule against double bookings.
@@ -951,7 +1017,9 @@ export function NodeInspector({
                         /{' '}
                         {isCapacityImpaired
                           ? `${liveCapacityQps} of ${currentCapacityQps}`
-                          : currentCapacityQps}{' '}
+                          : hasAsymmetricCapacity
+                            ? `${currentCapacityQps}R · ${currentWriteCapacityQps}W`
+                            : currentCapacityQps}{' '}
                         req/s
                       </span>
                     )}
@@ -1228,7 +1296,11 @@ export function NodeInspector({
 
             {nextTier !== null ? (
               <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums">
-                <span className="text-ok">+{capacityDelta} req/s</span>
+                <span className="text-ok">
+                  {hasAsymmetricCapacity
+                    ? `+${capacityDelta}R/+${writeCapacityDelta}W`
+                    : `+${capacityDelta} req/s`}
+                </span>
                 <span className="text-ink-muted"> · </span>
                 <span className="text-ink-secondary">
                   +{formatHourlyCost(costDelta)}/h
@@ -1236,7 +1308,9 @@ export function NodeInspector({
               </span>
             ) : (
               <span className="font-mono-tech text-[10px] text-ink-muted tabular-nums">
-                {currentCapacityQps} req/s
+                {hasAsymmetricCapacity
+                  ? `${currentCapacityQps}R / ${currentWriteCapacityQps}W req/s`
+                  : `${currentCapacityQps} req/s`}
               </span>
             )}
           </button>

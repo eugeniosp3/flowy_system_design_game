@@ -40,6 +40,10 @@ export function TelemetryBar(props: TelemetryBarProps) {
   const { state, inSolution } = props;
   const stats = state.telemetry;
   const format = (value: number) => Math.round(value).toLocaleString('en-US', { notation: value >= 10000 ? 'compact' : 'standard' });
+  const hasBudget = props.mission.act !== 'sandbox' && props.mission.budgetPerHour > 0;
+  const overBudget = hasBudget && stats.costPerHour > props.mission.budgetPerHour;
+  const formatCost = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(1)}`;
+  const hasSpeedSample = stats.totalCompleted > 0 || stats.deliveredQps > 0;
   const menuAction = (action?: () => void) => () => {
     document.getElementById('workspace-tools')?.hidePopover();
     action?.();
@@ -49,10 +53,17 @@ export function TelemetryBar(props: TelemetryBarProps) {
       <span className="mr-3 hidden text-lg font-semibold tracking-tight xl:block">System Design</span>
       <button onClick={props.onOpenCampaign} aria-expanded={props.isSyllabusOpen}><BookOpen size={17}/> Lessons</button>
       {!props.isLessonRailOpen && <button className="hidden lg:flex" onClick={props.onToggleLessonRail}>{inSolution ? 'Why it works' : 'Open lesson'}</button>}
-      <button popoverTarget="metric-help" className="order-last mx-auto w-full justify-center gap-4 text-xs tabular-nums sm:text-sm lg:order-none lg:w-auto" aria-label="Explain live numbers">
+      <button popoverTarget="metric-help" className="order-last mx-auto w-full justify-center gap-3 sm:gap-4 text-xs tabular-nums sm:text-sm lg:order-none lg:w-auto" aria-label="Explain live numbers">
         <span>Traffic <b>{format(stats.deliveredQps)}/{format(stats.incomingQps)}</b></span>
-        <span>Speed <b>{stats.totalCompleted ? `${format(stats.p99LatencyMs)} ms` : '—'}</b></span>
+        <span>Speed <b>{hasSpeedSample ? `${format(stats.p99LatencyMs)} ms` : '—'}</b></span>
         <span>Uptime <b>{stats.incomingQps ? `${stats.availabilityPct.toFixed(1)}%` : '—'}</b></span>
+        <span>
+          Cost{' '}
+          <b className={overBudget ? 'text-danger' : undefined}>
+            {formatCost(stats.costPerHour)}
+            {hasBudget ? `/${formatCost(props.mission.budgetPerHour)}` : '/hr'}
+          </b>
+        </span>
         <CircleHelp size={15}/>
       </button>
       <div id="metric-help" popover="auto" className="mx-auto mt-24 space-y-3 lg:mt-16">

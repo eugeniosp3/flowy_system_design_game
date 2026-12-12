@@ -1618,6 +1618,43 @@ function renderMachineTile(
 
   renderTileFace(ctx, kind, centerX, centerY, zoom, wallTime, node);
   if (node && !catalog.isSource) {
+    // Crisp corner micro-badges for upgraded level (L2/L3) and DB engine (LSM/B-T)
+    if (zoom >= 0.44 && node.tier > 1) {
+      const badgeText = `L${node.tier}`;
+      const badgeW = 19 * zoom;
+      const badgeH = 12.5 * zoom;
+      const bx = left + width - badgeW - 4.5 * zoom;
+      const by = top + 4.5 * zoom;
+      drawRoundedRectPath(ctx, bx, by, badgeW, badgeH, 3.5 * zoom);
+      ctx.fillStyle = P.voltSolid;
+      ctx.fill();
+      ctx.font = `800 ${8.2 * zoom}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = P.voltOnSolid;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, bx + badgeW * 0.5, by + badgeH * 0.5 + 0.4 * zoom);
+    }
+
+    if (zoom >= 0.5 && (kind === 'sql_db' || kind === 'sharded_db')) {
+      const engine = node.config.storageEngine ?? (kind === 'sql_db' ? 'b-tree' : 'lsm-tree');
+      const engineTag = engine === 'lsm-tree' ? 'LSM' : 'B-T';
+      const tagW = 22 * zoom;
+      const tagH = 12 * zoom;
+      const tx = left + 4.5 * zoom;
+      const ty = top + 4.5 * zoom;
+      drawRoundedRectPath(ctx, tx, ty, tagW, tagH, 3.5 * zoom);
+      ctx.fillStyle = hexWithAlpha(engine === 'lsm-tree' ? P.cyan : accent, P.isLight ? 0.16 : 0.24);
+      ctx.fill();
+      ctx.strokeStyle = hexWithAlpha(engine === 'lsm-tree' ? P.cyan : accent, 0.55);
+      ctx.lineWidth = Math.max(0.75, 0.85 * zoom);
+      ctx.stroke();
+      ctx.font = `700 ${7.4 * zoom}px "JetBrains Mono", monospace`;
+      ctx.fillStyle = P.iconInk;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(engineTag, tx + tagW * 0.5, ty + tagH * 0.5 + 0.3 * zoom);
+    }
+
     const ratio = down ? 1 : repairing ? node.repairProgress : node.loadRatio;
     const barWidth = 46 * zoom;
     const barTop = top + height - 8 * zoom;

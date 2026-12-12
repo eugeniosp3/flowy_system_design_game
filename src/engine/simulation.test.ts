@@ -8,6 +8,8 @@ import {
   getNodeEffectiveLatency,
   getNodeHourlyCost,
   getNodeMaxQueue,
+  getNodePerformanceProfile,
+  recalculateLiveMetrics,
   repairNode,
   stepSimulation,
   triggerChaosEvent,
@@ -1755,5 +1757,320 @@ describe('STRATA Full Campaign & Big Tech Boss Integrity Matrix', () => {
     expect(state.missionComplete).toBe(true);
     const results = evaluateObjectives(state, l3);
     expect(results.every((r) => r.passed)).toBe(true);
+  });
+});
+
+describe('Database Level Upgrades & B-Tree vs LSM-Tree Live Numbers', () => {
+  it('computes distinct read/write capacity, read/write speed, and hourly cost across Lv 1-3 and B-Tree vs LSM-Tree', () => {
+    const sqlLv1Btree = createCityNode({
+      id: 'sql1b',
+      kind: 'sql_db',
+      gridX: 6,
+      gridY: 3,
+      tier: 1,
+      config: { storageEngine: 'b-tree', replicationMode: 'async' },
+    });
+    const sqlLv1Lsm = createCityNode({
+      id: 'sql1l',
+      kind: 'sql_db',
+      gridX: 6,
+      gridY: 3,
+      tier: 1,
+      config: { storageEngine: 'lsm-tree', replicationMode: 'async' },
+    });
+    const sqlLv1Sync = createCityNode({
+      id: 'sql1s',
+      kind: 'sql_db',
+      gridX: 6,
+      gridY: 3,
+      tier: 1,
+      config: { storageEngine: 'b-tree', replicationMode: 'sync' },
+    });
+    const sqlLv2Btree = createCityNode({
+      id: 'sql2b',
+      kind: 'sql_db',
+      gridX: 6,
+      gridY: 3,
+      tier: 2,
+      config: { storageEngine: 'b-tree', replicationMode: 'async' },
+    });
+    const sqlLv3Lsm = createCityNode({
+      id: 'sql3l',
+      kind: 'sql_db',
+      gridX: 6,
+      gridY: 3,
+      tier: 3,
+      config: { storageEngine: 'lsm-tree', replicationMode: 'async' },
+    });
+
+    const p1b = getNodePerformanceProfile(sqlLv1Btree, 'generic');
+    const p1l = getNodePerformanceProfile(sqlLv1Lsm, 'generic');
+    const p1s = getNodePerformanceProfile(sqlLv1Sync, 'generic');
+    const p2b = getNodePerformanceProfile(sqlLv2Btree, 'generic');
+    const p3l = getNodePerformanceProfile(sqlLv3Lsm, 'generic');
+
+    // SQL Lv 1 B-tree baseline
+    expect(Math.round(p1b.readCapacityQps)).toBe(130);
+    expect(Math.round(p1b.writeCapacityQps)).toBe(130);
+    expect(Math.round(p1b.readLatencyMs)).toBe(32);
+    expect(Math.round(p1b.writeLatencyMs)).toBe(32);
+    expect(p1b.hourlyCost).toBeCloseTo(18, 2);
+
+    // SQL Lv 1 LSM-tree: +35% write capacity, -25% write latency, +15% read latency
+    expect(Math.round(p1l.readCapacityQps)).toBe(130);
+    expect(Math.round(p1l.writeCapacityQps)).toBe(176);
+    expect(Math.round(p1l.readLatencyMs)).toBe(37);
+    expect(Math.round(p1l.writeLatencyMs)).toBe(24);
+    expect(p1l.writeCapacityQps).toBeGreaterThan(p1b.writeCapacityQps);
+    expect(p1l.writeLatencyMs).toBeLessThan(p1b.writeLatencyMs);
+    expect(p1l.readLatencyMs).toBeGreaterThan(p1b.readLatencyMs);
+
+    // Sync replication adds +12ms to write speed while read speed stays 32ms
+    expect(Math.round(p1s.readLatencyMs)).toBe(32);
+    expect(Math.round(p1s.writeLatencyMs)).toBe(44);
+
+    // Upgrading Lv 1 -> Lv 2 -> Lv 3 increases capacity & cost and lowers latency
+    expect(Math.round(p2b.readCapacityQps)).toBe(228);
+    expect(p2b.readLatencyMs).toBeLessThan(p1b.readLatencyMs);
+    expect(p2b.hourlyCost).toBeGreaterThan(p1b.hourlyCost);
+
+    expect(Math.round(p3l.readCapacityQps)).toBe(338);
+    expect(Math.round(p3l.writeCapacityQps)).toBe(456);
+    expect(p3l.writeLatencyMs).toBeLessThan(p1l.writeLatencyMs);
+    expect(p3l.hourlyCost).toBeGreaterThan(p2b.hourlyCost);
+
+    // Sharded DB B-tree vs LSM-tree (+25% write capacity, -20% write latency, +15% read latency)
+    const shBtree = createCityNode({
+      id: 'sh-b',
+      kind: 'sharded_db',
+      gridX: 8,
+      gridY: 3,
+      tier: 1,
+      config: { storageEngine: 'b-tree', shardMode: 'consistent-hash', shardCount: 4 },
+    });
+    const shLsm = createCityNode({
+      id: 'sh-l',
+      kind: 'sharded_db',
+      gridX: 8,
+      gridY: 3,
+      tier: 1,
+      config: { storageEngine: 'lsm-tree', shardMode: 'consistent-hash', shardCount: 4 },
+    });
+    const psb = getNodePerformanceProfile(shBtree, 'generic');
+    const psl = getNodePerformanceProfile(shLsm, 'generic');
+
+    expect(Math.round(psb.readCapacityQps)).toBe(650);
+    expect(Math.round(psb.writeCapacityQps)).toBe(650);
+    expect(Math.round(psl.readCapacityQps)).toBe(650);
+    expect(Math.round(psl.writeCapacityQps)).toBe(813);
+    expect(psl.writeLatencyMs).toBeLessThan(psb.writeLatencyMs);
+    expect(psl.readLatencyMs).toBeGreaterThan(psb.readLatencyMs);
+  });
+
+  it('immediately updates load, speed, throughput, uptime, and cost on DB upgrade even when simulation is paused', () => {
+    const overloadedMission = makeTestMission({
+      id: 'db-upgrade-paused',
+      traffic: { read: 110, write: 70 }, // 180 req/s > Lv 1 SQL (130 req/s), fits Lv 2 (227.5 req/s)
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+        { id: 'lb', kind: 'load_balancer', gridX: 2, gridY: 3, tier: 1 },
+        { id: 'app1', kind: 'app_server', gridX: 5, gridY: 2, tier: 1 },
+        { id: 'app2', kind: 'app_server', gridX: 5, gridY: 4, tier: 1 },
+        {
+          id: 'db',
+          kind: 'sql_db',
+          gridX: 9,
+          gridY: 3,
+          tier: 1,
+          config: { storageEngine: 'b-tree', replicationMode: 'async' },
+        },
+      ],
+      edges: [
+        { from: 'net', to: 'lb' },
+        { from: 'lb', to: 'app1' },
+        { from: 'lb', to: 'app2' },
+        { from: 'app1', to: 'db' },
+        { from: 'app2', to: 'db' },
+      ],
+    });
+
+    // Run briefly so traffic is flowing, then PAUSE
+    let state = advance(
+      createInitialSimulationState(overloadedMission, 'generic'),
+      overloadedMission,
+      2,
+      0.1
+    );
+    state = { ...state, running: false };
+
+    const beforeDb = state.nodes.find((n) => n.id === 'db')!;
+    const beforeLoad = beforeDb.loadRatio;
+    const beforeDelivered = state.telemetry.deliveredQps;
+    const beforeAvail = state.telemetry.availabilityPct;
+    const beforeP99 = state.telemetry.p99LatencyMs;
+    const beforeCost = state.telemetry.costPerHour;
+    const beforeElapsed = state.telemetry.elapsedSec;
+
+    expect(beforeLoad).toBeGreaterThan(1.3);
+    expect(beforeAvail).toBeLessThan(85);
+
+    // Upgrade DB Lv 1 -> Lv 2 while PAUSED
+    const lv2State = recalculateLiveMetrics(
+      {
+        ...state,
+        nodes: state.nodes.map((n) => (n.id === 'db' ? { ...n, tier: 2 as const } : n)),
+      },
+      overloadedMission
+    );
+    const lv2Db = lv2State.nodes.find((n) => n.id === 'db')!;
+
+    expect(lv2State.telemetry.elapsedSec).toBe(beforeElapsed); // paused clock did not advance
+    expect(lv2Db.loadRatio).toBeLessThan(beforeLoad - 0.5);
+    expect(lv2Db.loadRatio).toBeLessThan(0.85);
+    expect(lv2Db.status).toBe('healthy');
+    expect(lv2State.telemetry.deliveredQps).toBeGreaterThan(beforeDelivered + 35);
+    expect(lv2State.telemetry.availabilityPct).toBeGreaterThan(99);
+    expect(lv2State.telemetry.p99LatencyMs).toBeLessThan(beforeP99);
+    expect(lv2State.telemetry.costPerHour).toBeGreaterThan(beforeCost);
+
+    // Upgrade DB Lv 2 -> Lv 3 while PAUSED
+    const lv3State = recalculateLiveMetrics(
+      {
+        ...lv2State,
+        nodes: lv2State.nodes.map((n) => (n.id === 'db' ? { ...n, tier: 3 as const } : n)),
+      },
+      overloadedMission
+    );
+    const lv3Db = lv3State.nodes.find((n) => n.id === 'db')!;
+
+    expect(lv3Db.loadRatio).toBeLessThan(lv2Db.loadRatio);
+    expect(lv3State.telemetry.p99LatencyMs).toBeLessThan(lv2State.telemetry.p99LatencyMs);
+    expect(lv3State.telemetry.costPerHour).toBeGreaterThan(lv2State.telemetry.costPerHour);
+  });
+
+  it('immediately changes live latency and load when toggling B-Tree vs LSM-Tree on both SQL and Sharded DBs', () => {
+    // 1. Read-heavy SQL DB: B-tree is faster than LSM-tree
+    const readSqlMission = makeTestMission({
+      id: 'sql-read-compare',
+      traffic: { read: 90 },
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+        { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 1 },
+        { id: 'db', kind: 'sql_db', gridX: 8, gridY: 3, tier: 1, config: { storageEngine: 'b-tree' } },
+      ],
+      edges: [
+        { from: 'net', to: 'app' },
+        { from: 'app', to: 'db' },
+      ],
+    });
+    const sqlReadBtree = recalculateLiveMetrics(
+      createInitialSimulationState(readSqlMission, 'generic'),
+      readSqlMission
+    );
+    const sqlReadLsm = recalculateLiveMetrics(
+      {
+        ...sqlReadBtree,
+        nodes: sqlReadBtree.nodes.map((n) =>
+          n.id === 'db' ? { ...n, config: { ...n.config, storageEngine: 'lsm-tree' } } : n
+        ),
+      },
+      readSqlMission
+    );
+    expect(sqlReadLsm.telemetry.p50LatencyMs).toBeGreaterThan(sqlReadBtree.telemetry.p50LatencyMs);
+    expect(sqlReadLsm.telemetry.p99LatencyMs).toBeGreaterThan(sqlReadBtree.telemetry.p99LatencyMs);
+
+    // 2. Write-heavy SQL DB: LSM-tree is faster AND lower load than B-tree
+    const writeSqlMission = makeTestMission({
+      id: 'sql-write-compare',
+      traffic: { write: 100 },
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+        { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 1 },
+        { id: 'db', kind: 'sql_db', gridX: 8, gridY: 3, tier: 1, config: { storageEngine: 'b-tree' } },
+      ],
+      edges: [
+        { from: 'net', to: 'app' },
+        { from: 'app', to: 'db' },
+      ],
+    });
+    const sqlWriteBtree = recalculateLiveMetrics(
+      createInitialSimulationState(writeSqlMission, 'generic'),
+      writeSqlMission
+    );
+    const sqlWriteLsm = recalculateLiveMetrics(
+      {
+        ...sqlWriteBtree,
+        nodes: sqlWriteBtree.nodes.map((n) =>
+          n.id === 'db' ? { ...n, config: { ...n.config, storageEngine: 'lsm-tree' } } : n
+        ),
+      },
+      writeSqlMission
+    );
+    expect(sqlWriteLsm.nodes.find((n) => n.id === 'db')!.loadRatio).toBeLessThan(
+      sqlWriteBtree.nodes.find((n) => n.id === 'db')!.loadRatio
+    );
+    expect(sqlWriteLsm.telemetry.p50LatencyMs).toBeLessThan(sqlWriteBtree.telemetry.p50LatencyMs);
+    expect(sqlWriteLsm.telemetry.p99LatencyMs).toBeLessThan(sqlWriteBtree.telemetry.p99LatencyMs);
+
+    // 3. Sharded DB (write + payment): LSM-tree lowers load & latency vs B-tree; reads faster on B-tree
+    const writeShardMission = makeTestMission({
+      id: 'shard-write-compare',
+      traffic: { write: 200, payment: 120 },
+      nodes: [
+        { id: 'net', kind: 'internet', gridX: 0, gridY: 3, locked: true },
+        { id: 'app', kind: 'app_server', gridX: 4, gridY: 3, tier: 3 },
+        {
+          id: 'sh',
+          kind: 'sharded_db',
+          gridX: 8,
+          gridY: 3,
+          tier: 1,
+          config: { storageEngine: 'b-tree', shardMode: 'consistent-hash', shardCount: 4 },
+        },
+      ],
+      edges: [
+        { from: 'net', to: 'app' },
+        { from: 'app', to: 'sh' },
+      ],
+    });
+    const shWriteBtree = recalculateLiveMetrics(
+      createInitialSimulationState(writeShardMission, 'generic'),
+      writeShardMission
+    );
+    const shWriteLsm = recalculateLiveMetrics(
+      {
+        ...shWriteBtree,
+        nodes: shWriteBtree.nodes.map((n) =>
+          n.id === 'sh' ? { ...n, config: { ...n.config, storageEngine: 'lsm-tree' } } : n
+        ),
+      },
+      writeShardMission
+    );
+    expect(shWriteLsm.nodes.find((n) => n.id === 'sh')!.loadRatio).toBeLessThan(
+      shWriteBtree.nodes.find((n) => n.id === 'sh')!.loadRatio
+    );
+    expect(shWriteLsm.telemetry.p50LatencyMs).toBeLessThan(shWriteBtree.telemetry.p50LatencyMs);
+    expect(shWriteLsm.telemetry.p99LatencyMs).toBeLessThan(shWriteBtree.telemetry.p99LatencyMs);
+
+    const readShardMission = makeTestMission({
+      id: 'shard-read-compare',
+      traffic: { read: 200 },
+      nodes: writeShardMission.starterNodes,
+      edges: writeShardMission.starterEdges,
+    });
+    const shReadBtree = recalculateLiveMetrics(
+      createInitialSimulationState(readShardMission, 'generic'),
+      readShardMission
+    );
+    const shReadLsm = recalculateLiveMetrics(
+      {
+        ...shReadBtree,
+        nodes: shReadBtree.nodes.map((n) =>
+          n.id === 'sh' ? { ...n, config: { ...n.config, storageEngine: 'lsm-tree' } } : n
+        ),
+      },
+      readShardMission
+    );
+    expect(shReadLsm.telemetry.p50LatencyMs).toBeGreaterThan(shReadBtree.telemetry.p50LatencyMs);
   });
 });
