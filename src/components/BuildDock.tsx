@@ -212,6 +212,19 @@ function buildInlineCount(
   return null;
 }
 
+export function computeHorizontalWheelDelta(
+  deltaX: number,
+  deltaY: number,
+  deltaMode: number,
+  clientWidth: number
+): number {
+  const raw = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
+  if (raw === 0) return 0;
+  if (deltaMode === 1) return raw * 16;
+  if (deltaMode === 2) return raw * Math.max(120, clientWidth * 0.85);
+  return raw;
+}
+
 export function BuildDock({
   mission,
   cloudProvider,
@@ -230,6 +243,7 @@ export function BuildDock({
   onCapBlocked,
 }: BuildDockProps) {
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const paletteStripRef = useRef<HTMLDivElement | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
   const cleanupDragRef = useRef<(() => void) | null>(null);
   const suppressNextClickRef = useRef<boolean>(false);
@@ -253,6 +267,34 @@ export function BuildDock({
       hoverCloseTimerRef.current = null;
     }, 130);
   }, [cancelHoverClose]);
+
+  useEffect(() => {
+    const strip = paletteStripRef.current;
+    if (!strip) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const delta = computeHorizontalWheelDelta(
+        event.deltaX,
+        event.deltaY,
+        event.deltaMode,
+        strip.clientWidth
+      );
+      if (delta === 0) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft += delta;
+      }
+    };
+
+    strip.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      strip.removeEventListener('wheel', handleWheel);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -1092,6 +1134,7 @@ export function BuildDock({
       >
         {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
         <div
+          ref={paletteStripRef}
           className="order-1 sm:order-3 flex w-full sm:w-auto sm:min-w-0 sm:flex-1 items-center gap-1 sm:gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           onScroll={() => {
             cancelHoverClose();

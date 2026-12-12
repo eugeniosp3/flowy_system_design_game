@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BuildDock } from '../components/BuildDock';
+import { BuildDock, computeHorizontalWheelDelta } from '../components/BuildDock';
 import { CampaignModal } from '../components/CampaignModal';
 import { LearningRail } from '../components/LearningRail';
 import { NodeInspector } from '../components/NodeInspector';
@@ -378,5 +378,16 @@ describe('Board editing', () => {
     );
     expect(canvasHtml).toContain('Change grid size');
     expect(canvasHtml).toContain('50×20');
+  });
+
+  it('converts vertical mouse wheel scrolling on the service dock into horizontal scroll deltas', () => {
+    // Vertical wheel down/up without Shift -> horizontal scroll right/left
+    expect(computeHorizontalWheelDelta(0, 100, 0, 500)).toBe(100);
+    expect(computeHorizontalWheelDelta(0, -100, 0, 500)).toBe(-100);
+    // Line-mode vertical wheel (Firefox)
+    expect(computeHorizontalWheelDelta(0, 3, 1, 500)).toBe(48);
+    // Native horizontal swipe or Shift+wheel still respected
+    expect(computeHorizontalWheelDelta(64, 4, 0, 500)).toBe(64);
+    expect(computeHorizontalWheelDelta(0, 0, 0, 500)).toBe(0);
   });
 });
