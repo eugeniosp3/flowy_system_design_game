@@ -7,6 +7,7 @@ import {
   Compass,
   Flame,
   FlaskConical,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import type { MissionAct, MissionDefinition } from '../types/game';
@@ -16,6 +17,7 @@ export interface CampaignModalProps {
   currentMissionId: string;
   completedMissionIds: string[];
   onSelectMission: (missionId: string) => void;
+  onResetAllAppState?: () => void;
   onClose: () => void;
 }
 
@@ -120,6 +122,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
   currentMissionId,
   completedMissionIds,
   onSelectMission,
+  onResetAllAppState,
   onClose,
 }) => {
   const [collapsedActs, setCollapsedActs] = useState<Record<ScoredMissionAct, boolean>>({
@@ -127,9 +130,12 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
     scale: false,
     'staff-boss': false,
   });
+  const [confirmingReset, setConfirmingReset] = useState<boolean>(false);
 
   const drawerRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const resetButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelResetButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const activeRowRef = useRef<HTMLButtonElement | null>(null);
   const sectionRefs = useRef<Record<ScoredMissionAct, HTMLElement | null>>({
@@ -209,6 +215,24 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
       document.body.style.overflow = previousOverflow;
     };
   }, []);
+
+  useEffect(() => {
+    if (confirmingReset) {
+      cancelResetButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [confirmingReset]);
+
+  const handleCancelReset = useCallback((): void => {
+    setConfirmingReset(false);
+    queueMicrotask(() => {
+      resetButtonRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const handleConfirmReset = useCallback((): void => {
+    setConfirmingReset(false);
+    onResetAllAppState?.();
+  }, [onResetAllAppState]);
 
   const completedSet = useMemo(
     () => new Set<string>(completedMissionIds),
@@ -431,7 +455,9 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
 
         <nav
           aria-label="Learning path and lessons"
-          className="flex-1 overflow-y-auto overscroll-contain pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pl-[env(safe-area-inset-left,0px)]"
+          className={`flex-1 overflow-y-auto overscroll-contain pt-3 pl-[env(safe-area-inset-left,0px)] ${
+            onResetAllAppState ? 'pb-4' : 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))]'
+          }`}
         >
           {/* Recommended Next CTA Card & Quick-Jump Path Overview */}
           {(nextUnfinishedMission || allScoredComplete || scoredMissions.length > 0 || sandboxMission) && (
@@ -836,6 +862,52 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
             </section>
           )}
         </nav>
+
+        {onResetAllAppState && (
+          <footer className="shrink-0 border-t border-line bg-panel pr-3 sm:pr-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.75rem+env(safe-area-inset-left,0px))] sm:pl-[calc(1rem+env(safe-area-inset-left,0px))]">
+            {confirmingReset ? (
+              <div
+                role="alert"
+                className="rounded-[2px] border border-danger/50 bg-danger-surface p-2.5"
+              >
+                <p className="text-[11.5px] font-medium leading-snug text-ink">
+                  Reset all lessons, saved builds, and settings?
+                </p>
+                <p className="mt-0.5 text-[10.5px] leading-snug text-ink-secondary">
+                  This clears all progress and returns to Lesson 1.
+                </p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    ref={cancelResetButtonRef}
+                    type="button"
+                    onClick={handleCancelReset}
+                    className="inline-flex min-h-[36px] lg:min-h-[32px] flex-1 items-center justify-center rounded-[2px] border border-line-strong bg-panel px-2.5 py-1 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.05em] text-ink transition-colors hover:bg-card cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmReset}
+                    className="inline-flex min-h-[36px] lg:min-h-[32px] flex-1 items-center justify-center gap-1.5 rounded-[2px] border border-danger bg-danger px-2.5 py-1 font-mono-tech text-[11px] font-bold uppercase tracking-[0.05em] text-panel transition-opacity hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Reset All</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                ref={resetButtonRef}
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                className="inline-flex min-h-[40px] lg:min-h-[36px] w-full items-center justify-center gap-2 rounded-[2px] border border-line-strong bg-card px-3 py-1.5 font-mono-tech text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary transition-colors hover:border-danger/60 hover:bg-danger-surface hover:text-danger cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Reset App State</span>
+              </button>
+            )}
+          </footer>
+        )}
       </aside>
     </div>
   );

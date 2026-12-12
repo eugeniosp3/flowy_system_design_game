@@ -24,6 +24,8 @@ import {
   triggerChaosEvent,
 } from './engine/simulation';
 import {
+  APP_STORAGE_KEYS,
+  clearAllAppStorage,
   clearMissionDesign,
   createRestoredSimulationState,
   hasAnySavedDesign,
@@ -59,13 +61,7 @@ import type {
   TrafficMix,
 } from './types/game';
 
-const STORAGE_KEYS = {
-  completedMissionIds: 'strata.completedMissionIds.v1',
-  cloudProvider: 'strata.cloudProvider.v1',
-  currentMissionId: 'strata.currentMissionId.v1',
-  soundEnabled: 'strata.soundEnabled.v1',
-  theme: 'strata.theme.v1',
-} as const;
+const STORAGE_KEYS = APP_STORAGE_KEYS;
 
 const VALID_CLOUD_PROVIDERS: ReadonlySet<CloudProviderId> = new Set<CloudProviderId>([
   'generic',
@@ -333,6 +329,7 @@ export function App() {
     ghost: boolean;
   } | null>(null);
   const [inSolution, setInSolution] = useState(false);
+  const [resetEpoch, setResetEpoch] = useState(0);
   const nodeCounterRef = useRef<number>(1);
   const toastCounterRef = useRef<number>(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -1123,6 +1120,56 @@ export function App() {
     showToast('Reset to starting setup', 'info');
   }, [dismissCapAlert, pushUndoSnapshot, showToast, syncSeenTrackers]);
 
+  const handleResetAllAppState = useCallback(() => {
+    clearAllAppStorage();
+
+    const firstMission = ALL_MISSIONS[0] ?? getMissionById('L1');
+    practiceRef.current = null;
+    historyRef.current = [];
+    nodeCounterRef.current = 1;
+    missionRef.current = firstMission;
+
+    const freshState = createInitialSimulationState(firstMission, 'generic', false);
+    syncSeenTrackers(freshState);
+    simStateRef.current = freshState;
+    setSimState(freshState);
+
+    setCompletedMissionIds([]);
+    setCloudProvider('generic');
+    setCurrentMissionId(firstMission.id);
+    setSoundEnabled(true);
+    soundEngine.setEnabled(true);
+    setTheme('dark');
+    setInSolution(false);
+    setTool({ mode: 'select' });
+    setSelectedNodeId(null);
+    setShowGhostBlueprint(false);
+    wasMobileRailOpenRef.current = !isDesktopDock;
+    setRailCollapsed(false);
+    setShowTriangleOverlay(false);
+    setChaosOpen(false);
+    setCampaignOpen(false);
+    setDebriefOpen(false);
+    dismissCapAlert();
+    setResetEpoch((epoch) => epoch + 1);
+
+    if (typeof document !== 'undefined') {
+      const openPopovers = document.querySelectorAll<HTMLElement>('header :popover-open');
+      openPopovers.forEach((el) => {
+        if (typeof el.hidePopover === 'function') {
+          try {
+            el.hidePopover();
+          } catch {
+            // Ignore popover hide errors
+          }
+        }
+      });
+    }
+
+    soundEngine.playDelete();
+    showToast('All app progress, builds, and settings reset', 'info');
+  }, [dismissCapAlert, isDesktopDock, showToast, syncSeenTrackers]);
+
   const handleUndo = useCallback(() => {
     const snapshot = historyRef.current.pop();
     if (!snapshot) {
@@ -1549,7 +1596,7 @@ export function App() {
       <div className="flex-1 flex relative overflow-hidden min-h-0">
         {/* Left Pedagogical Learning Rail */}
         <LearningRail
-          key={currentMission.id}
+          key={`${currentMission.id}-${resetEpoch}`}
           inSolution={inSolution}
           steps={guidedSteps}
           onToggleRunning={handleToggleRunning}
@@ -1582,7 +1629,7 @@ export function App() {
         <main inert={!isDesktopDock && !railCollapsed} className="flex-1 flex flex-col md:flex-row relative overflow-hidden min-w-0">
           <section aria-label="Design board" className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
           <IsoCityCanvas
-            key={`${currentMission.id}-${inSolution}`}
+            key={`${currentMission.id}-${inSolution}-${resetEpoch}`}
             state={simState}
             mission={currentMission}
             tool={tool}
@@ -1604,6 +1651,7 @@ export function App() {
           {/* Floating Top-Left Collapsible Traffic Key (hidden on 2-packet beginner lessons) */}
           {showTrafficLegend && (
             <TrafficLegend
+              key={resetEpoch}
               packets={simState.packets}
               traffic={activeTraffic}
               collapsed={true}
@@ -1754,7 +1802,7 @@ export function App() {
 
           {/* Floating GameDay Chaos & Traffic Deck */}
           {(chaosOpen || currentMission.act === 'sandbox') && (
-            <div hidden={!chaosOpen} key={`${currentMission.id}-${inSolution}`}>
+            <div hidden={!chaosOpen} key={`${currentMission.id}-${inSolution}-${resetEpoch}`}>
               <ChaosDeck
                 mission={currentMission}
                 state={simState}
@@ -1767,6 +1815,7 @@ export function App() {
 
           {/* Floating Bottom Build Dock */}
           <BuildDock
+            key={resetEpoch}
             mission={currentMission}
             nodes={simState.nodes}
             cloudProvider={simState.cloudProvider}
@@ -1806,6 +1855,7 @@ export function App() {
           currentMissionId={currentMission.id}
           completedMissionIds={completedMissionIds}
           onSelectMission={handleSelectMission}
+          onResetAllAppState={handleResetAllAppState}
           onClose={() => setCampaignOpen(false)}
         />
       )}
@@ -1813,6 +1863,7 @@ export function App() {
       {/* Full-Screen Staff Architecture & Capacity Debrief Modal */}
       {debriefOpen && (
         <InterviewDebriefModal
+          key={resetEpoch}
           mission={currentMission}
           state={simState}
           onClose={() => setDebriefOpen(false)}

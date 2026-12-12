@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { CampaignModal } from '../components/CampaignModal';
 import { NodeInspector } from '../components/NodeInspector';
 import { TelemetryBar } from '../components/TelemetryBar';
-import { getMissionById } from '../data/missions';
+import { ALL_MISSIONS, getMissionById } from '../data/missions';
 import {
   createCityNode,
   createInitialSimulationState,
@@ -154,5 +155,31 @@ describe('Board editing', () => {
     expect(barAfter).toContain('64 ms');
     expect(upgraded.telemetry.p99LatencyMs).toBeLessThan(wired.telemetry.p99LatencyMs);
     expect(barAfter).not.toBe(barBefore);
+  });
+
+  it('renders a Reset App State button in the footer of the Lessons drawer', () => {
+    const withReset = renderToStaticMarkup(
+      <CampaignModal
+        missions={ALL_MISSIONS}
+        currentMissionId={mission.id}
+        completedMissionIds={['L1']}
+        onSelectMission={vi.fn()}
+        onResetAllAppState={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+    expect(withReset).toContain('<footer');
+    expect(withReset).toContain('Reset App State');
+
+    const withoutReset = renderToStaticMarkup(
+      <CampaignModal
+        missions={ALL_MISSIONS}
+        currentMissionId={mission.id}
+        completedMissionIds={[]}
+        onSelectMission={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+    expect(withoutReset).not.toContain('Reset App State');
   });
 });

@@ -8,6 +8,9 @@ import {
   triggerChaosEvent,
 } from './simulation';
 import {
+  APP_STORAGE_KEYS,
+  clearAllAppStorage,
+  clearAllSavedDesigns,
   clearMissionDesign,
   createRestoredSimulationState,
   extractMissionDesign,
@@ -830,5 +833,68 @@ describe('Design Persistence', () => {
     // Clearing seen flag works cleanly
     saveMobileLessonSeen(false, storage);
     expect(loadMobileLessonSeen(storage)).toBe(false);
+  });
+
+  it('clears all persisted app state, saved designs, and legacy strata.* keys without touching unrelated storage', () => {
+    const map = new Map<string, string>();
+    const enumerableStorage: StorageLike & { readonly length: number; key(index: number): string | null } = {
+      get length() {
+        return map.size;
+      },
+      key(index: number) {
+        return Array.from(map.keys())[index] ?? null;
+      },
+      getItem(key: string) {
+        return map.has(key) ? (map.get(key) ?? null) : null;
+      },
+      setItem(key: string, value: string) {
+        map.set(key, value);
+      },
+      removeItem(key: string) {
+        map.delete(key);
+      },
+    };
+
+    const l1 = getMissionById('L1');
+    const l2 = getMissionById('L2');
+    saveMissionDesign(l1, createInitialSimulationState(l1, 'aws', false), enumerableStorage);
+    saveMissionDesign(l2, createInitialSimulationState(l2, 'aws', false), enumerableStorage);
+    saveMobileLessonSeen(true, enumerableStorage);
+    enumerableStorage.setItem(APP_STORAGE_KEYS.completedMissionIds, JSON.stringify(['L1', 'L2']));
+    enumerableStorage.setItem(APP_STORAGE_KEYS.cloudProvider, 'aws');
+    enumerableStorage.setItem(APP_STORAGE_KEYS.currentMissionId, 'L2');
+    enumerableStorage.setItem(APP_STORAGE_KEYS.soundEnabled, 'false');
+    enumerableStorage.setItem(APP_STORAGE_KEYS.theme, 'light');
+    enumerableStorage.setItem('strata.legacyFlag.v0', '1');
+    enumerableStorage.setItem('unrelated.preference', 'keep-me');
+
+    expect(hasAnySavedDesign(ALL_MISSIONS, enumerableStorage)).toBe(true);
+    expect(clearAllSavedDesigns(enumerableStorage)).toBe(true);
+    expect(hasAnySavedDesign(ALL_MISSIONS, enumerableStorage)).toBe(false);
+    expect(enumerableStorage.getItem(APP_STORAGE_KEYS.cloudProvider)).toBe('aws');
+
+    // Re-save a design and verify clearAllAppStorage wipes every strata.* entry
+    saveMissionDesign(l1, createInitialSimulationState(l1, 'aws', false), enumerableStorage);
+    expect(clearAllAppStorage(enumerableStorage)).toBe(true);
+
+    for (const key of [
+      ...Object.values(APP_STORAGE_KEYS),
+      SAVED_DESIGNS_STORAGE_KEY,
+      MOBILE_LESSON_SEEN_STORAGE_KEY,
+      'strata.legacyFlag.v0',
+    ]) {
+      expect(enumerableStorage.getItem(key)).toBeNull();
+    }
+    expect(enumerableStorage.getItem('unrelated.preference')).toBe('keep-me');
+    expect(hasAnySavedDesign(ALL_MISSIONS, enumerableStorage)).toBe(false);
+    expect(loadMobileLessonSeen(enumerableStorage)).toBe(false);
+    expect(
+      shouldStartLessonRailCollapsed({
+        isDesktopDock: false,
+        completedMissionCount: 0,
+        hasSavedDesign: hasAnySavedDesign(ALL_MISSIONS, enumerableStorage),
+        mobileLessonSeen: loadMobileLessonSeen(enumerableStorage),
+      })
+    ).toBe(false);
   });
 });

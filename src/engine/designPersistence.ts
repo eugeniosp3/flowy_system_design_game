@@ -19,6 +19,14 @@ export const SAVED_DESIGNS_STORAGE_KEY = 'strata.savedDesigns.v1';
 export const SAVED_DESIGNS_SCHEMA_VERSION = 1 as const;
 export const MOBILE_LESSON_SEEN_STORAGE_KEY = 'strata.mobileLessonSeen.v1';
 
+export const APP_STORAGE_KEYS = {
+  completedMissionIds: 'strata.completedMissionIds.v1',
+  cloudProvider: 'strata.cloudProvider.v1',
+  currentMissionId: 'strata.currentMissionId.v1',
+  soundEnabled: 'strata.soundEnabled.v1',
+  theme: 'strata.theme.v1',
+} as const;
+
 const MAX_NODE_ID_LENGTH = 128;
 const MAX_NODE_LABEL_LENGTH = 120;
 const MAX_SANDBOX_CHANNEL_QPS = 1_000_000_000;
@@ -708,6 +716,52 @@ export function clearMissionDesign(
           designs: nextDesigns,
         })
       );
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearAllSavedDesigns(storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) {
+    return false;
+  }
+  try {
+    target.removeItem(SAVED_DESIGNS_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearAllAppStorage(storage?: StorageLike | null): boolean {
+  const target = resolveStorage(storage);
+  if (!target) {
+    return false;
+  }
+  const knownKeys = [
+    ...Object.values(APP_STORAGE_KEYS),
+    SAVED_DESIGNS_STORAGE_KEY,
+    MOBILE_LESSON_SEEN_STORAGE_KEY,
+  ];
+  try {
+    for (const key of knownKeys) {
+      target.removeItem(key);
+    }
+    const enumerable = target as Partial<Storage>;
+    if (typeof enumerable.length === 'number' && typeof enumerable.key === 'function') {
+      const extraKeys: string[] = [];
+      for (let i = 0; i < enumerable.length; i += 1) {
+        const key = enumerable.key(i);
+        if (key && key.startsWith('strata.')) {
+          extraKeys.push(key);
+        }
+      }
+      for (const key of extraKeys) {
+        target.removeItem(key);
+      }
     }
     return true;
   } catch {
