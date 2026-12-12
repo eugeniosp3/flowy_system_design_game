@@ -12,9 +12,8 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       {
         lead: 'The App Server takes your order',
         details: [
-          'Like a waiter, it checks what you asked for and brings back the answer.',
-          'A phone needs an **IP address** to connect. **DNS Lookup** finds that address from a name like example.com.',
-          'Skip this step for now. Assume the phone already knows the address so you can focus on how the app gets the post. In Lesson 2, DNS will point to a load balancer.',
+          'Like a waiter, it checks what you asked for, runs your app code, and brings back the answer.',
+          'It does not permanently store posts — it asks the database for them so you can add more app servers later.',
         ],
       },
       {
@@ -22,6 +21,13 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         details: [
           'Opening a post is a **read**. Saving a new one is a **write**.',
           'Several app servers can share the same records, like a team using one filing cabinet.',
+        ],
+      },
+      {
+        lead: 'DNS is optional in Lesson 1',
+        details: [
+          'In real life, **DNS Lookup** turns a name like example.com into a server’s **IP address** so your phone knows where to connect.',
+          'You can place **DNS** before the App Server if you want, or wire **Public Internet → App Server** directly — both pass this lesson.',
         ],
       },
       {
@@ -35,8 +41,8 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       {
         lead: 'Place components and connect them',
         details: [
-          'Pick a component in the bottom dock, then click an empty square to place it',
-          'Choose **Wire** in the dock and click two components left-to-right to connect them',
+          'Pick a component in the bottom dock, then click an empty square to place it.',
+          'Choose **Wire** in the dock and click two components left-to-right to connect them.',
         ],
       },
     ],
