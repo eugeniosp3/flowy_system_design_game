@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -26,6 +26,30 @@ import {
   type TutorUsageStats,
 } from '../engine/openRouterChat';
 import type { MissionDefinition, SimulationState } from '../types/game';
+
+export const COMPOSER_LINE_HEIGHT_PX = 20;
+export const COMPOSER_VERTICAL_CHROME_PX = 18; // py-2 (16px) + border (2px)
+export const COMPOSER_MIN_LINES = 2;
+export const COMPOSER_MAX_LINES = 10;
+
+export function computeComposerHeight(
+  scrollHeight: number,
+  minLines = COMPOSER_MIN_LINES,
+  maxLines = COMPOSER_MAX_LINES,
+  lineHeight = COMPOSER_LINE_HEIGHT_PX,
+  verticalChrome = COMPOSER_VERTICAL_CHROME_PX,
+): { height: number; overflowY: 'hidden' | 'auto' } {
+  const minHeight = minLines * lineHeight + verticalChrome;
+  const maxHeight = maxLines * lineHeight + verticalChrome;
+  const safeScroll = Number.isFinite(scrollHeight) ? Math.ceil(scrollHeight) : minHeight;
+  if (safeScroll <= minHeight) {
+    return { height: minHeight, overflowY: 'hidden' };
+  }
+  if (safeScroll > maxHeight) {
+    return { height: maxHeight, overflowY: 'auto' };
+  }
+  return { height: safeScroll, overflowY: 'hidden' };
+}
 
 export interface LessonTutorChatProps {
   mission: MissionDefinition;
@@ -196,6 +220,34 @@ export function LessonTutorChat({
   const [sending, setSending] = useState<boolean>(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const syncComposerHeight = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    const { height, overflowY } = computeComposerHeight(el.scrollHeight);
+    el.style.height = `${height}px`;
+    el.style.overflowY = overflowY;
+  }, []);
+
+  useLayoutEffect(() => {
+    syncComposerHeight();
+  }, [question, syncComposerHeight]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let prevW = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (Math.abs(el.clientWidth - prevW) >= 2) {
+        prevW = el.clientWidth;
+        syncComposerHeight();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncComposerHeight]);
 
   const selectedModel = useMemo(
     () => OPENROUTER_MODELS.find((m) => m.id === modelId) ?? OPENROUTER_MODELS[0],
@@ -457,7 +509,7 @@ export function LessonTutorChat({
             </div>
 
             <p className="font-mono-tech text-[10px] leading-snug text-ink-secondary">
-              Saved in <strong className="text-ink">cookies only</strong>. Clearing cookies removes your key and you’ll need to re-enter it.
+              Key &amp; lesson chats are saved in <strong className="text-ink">cookies only</strong>. Clearing cookies removes both and requires re-entering your key.
             </p>
           </form>
         ) : (
@@ -620,7 +672,8 @@ export function LessonTutorChat({
       >
         <div className="flex items-end gap-2">
           <textarea
-            rows={2}
+            ref={textareaRef}
+            rows={COMPOSER_MIN_LINES}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
@@ -636,7 +689,11 @@ export function LessonTutorChat({
                 : 'Add your OpenRouter key above to ask questions…'
             }
             aria-label="Ask a question about this lesson"
-            className="min-h-[44px] max-h-[120px] flex-1 resize-none rounded-lg border border-line bg-card px-3 py-2 text-[13.5px] leading-snug text-ink placeholder:text-ink-muted focus:border-volt-ink focus:outline-none disabled:opacity-60"
+            style={{
+              minHeight: `${COMPOSER_MIN_LINES * COMPOSER_LINE_HEIGHT_PX + COMPOSER_VERTICAL_CHROME_PX}px`,
+              maxHeight: `${COMPOSER_MAX_LINES * COMPOSER_LINE_HEIGHT_PX + COMPOSER_VERTICAL_CHROME_PX}px`,
+            }}
+            className="flex-1 resize-none overflow-y-hidden rounded-lg border border-line bg-card px-3 py-2 text-[13.5px] leading-[20px] text-ink placeholder:text-ink-muted focus:border-volt-ink focus:outline-none disabled:opacity-60"
           />
           {sending ? (
             <button

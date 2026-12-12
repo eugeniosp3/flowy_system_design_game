@@ -4,18 +4,27 @@ import { createCityNode, createInitialSimulationState } from './simulation';
 import {
   buildLiveBoardSnapshot,
   buildOpenRouterRequestPayload,
+  clearAllTutorCookies,
+  clearLessonChatCookie,
   clearOpenRouterKey,
   DEFAULT_OPENROUTER_MODEL_ID,
+  loadLessonChatCookie,
   loadOpenRouterKey,
   loadOpenRouterModel,
+  loadRailWidthCookie,
+  loadTutorChatOpenCookie,
   OPENROUTER_KEY_COOKIE,
   OPENROUTER_MODELS,
   parseUsageStats,
+  saveLessonChatCookie,
   saveOpenRouterKey,
   saveOpenRouterModel,
+  saveRailWidthCookie,
+  saveTutorChatOpenCookie,
   sendOpenRouterTutorRequest,
   type CookieStoreLike,
   type OpenRouterContentPart,
+  type TutorChatMessage,
 } from './openRouterChat';
 
 class FakeCookieJar implements CookieStoreLike {
@@ -234,5 +243,58 @@ describe('openRouterChat', () => {
       cacheWriteTokens: 300,
       costUsd: undefined,
     });
+  });
+
+  it('persists multi-turn lesson chats across chunked cookies and wipes cleanly on clear or cookie reset', () => {
+    const jar = new FakeCookieJar();
+    const longAnswer = 'Explanation: '.concat('Consistent hashing distributes writes evenly across shards. '.repeat(75));
+    const messages: TutorChatMessage[] = [
+      { id: 'u1', role: 'user', content: 'Why shard instead of read replicas?' },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: longAnswer,
+        modelId: 'google/gemini-4-hydrogen',
+        usage: { promptTokens: 2200, completionTokens: 180, cachedTokens: 1950, cacheWriteTokens: 0, costUsd: 0.0008 },
+      },
+      { id: 'u2', role: 'user', content: 'What about LSM-tree vs B-tree?' },
+      { id: 'a2', role: 'assistant', content: 'LSM-tree boosts write throughput via sequential appends.' },
+    ];
+
+    saveLessonChatCookie('L8', 'strata-L8-sticky', messages, jar);
+    // Multi-chunk storage keeps every individual cookie safely under browser 4KB limits
+    expect(jar.cookie).toContain('strata_chat_L8_0=');
+    expect(jar.cookie).toContain('strata_chat_L8_1=');
+
+    const restored = loadLessonChatCookie('L8', jar);
+    expect(restored).not.toBeNull();
+    expect(restored?.sessionId).toBe('strata-L8-sticky');
+    expect(restored?.messages).toHaveLength(4);
+    expect(restored?.messages[1].content).toBe(longAnswer);
+    expect(restored?.messages[1].usage?.cachedTokens).toBe(1950);
+
+    // Replacing with a shorter chat expires trailing old chunk so no corruption happens
+    saveLessonChatCookie('L8', 'strata-L8-sticky', [{ id: 'u3', role: 'user', content: 'Short follow-up' }], jar);
+    const shortened = loadLessonChatCookie('L8', jar);
+    expect(shortened?.messages).toHaveLength(1);
+    expect(shortened?.messages[0].content).toBe('Short follow-up');
+    expect(jar.cookie).not.toContain('strata_chat_L8_1=');
+
+    // Chat-open & rail-width cookies round-trip and clearAllTutorCookies wipes every cookie
+    saveTutorChatOpenCookie(true, jar);
+    saveRailWidthCookie(520, jar);
+    saveOpenRouterKey('sk-or-v1-abc', jar);
+    expect(loadTutorChatOpenCookie(jar)).toBe(true);
+    expect(loadRailWidthCookie(jar)).toBe(520);
+
+    clearLessonChatCookie('L8', jar);
+    expect(loadLessonChatCookie('L8', jar)).toBeNull();
+
+    saveLessonChatCookie('boss-youtube', 'strata-yt-1', [{ id: 'u4', role: 'user', content: 'Hi' }], jar);
+    clearAllTutorCookies(jar);
+    expect(loadLessonChatCookie('boss-youtube', jar)).toBeNull();
+    expect(loadOpenRouterKey(jar)).toBe('');
+    expect(loadTutorChatOpenCookie(jar)).toBe(false);
+    expect(loadRailWidthCookie(jar)).toBeNull();
   });
 });

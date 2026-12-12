@@ -13,7 +13,12 @@ import type {
 export const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const OPENROUTER_KEY_COOKIE = 'strata_openrouter_key';
 export const OPENROUTER_MODEL_COOKIE = 'strata_openrouter_model';
+export const TUTOR_CHAT_OPEN_COOKIE = 'strata_tutor_open';
+export const TUTOR_RAIL_WIDTH_COOKIE = 'strata_rail_width';
+export const TUTOR_CHAT_COOKIE_PREFIX = 'strata_chat_';
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+const MAX_COOKIE_CHUNK_BYTES = 3400;
+const MAX_CHAT_CHUNKS = 6; // ~20 KB per lesson safely within browser per-cookie 4KB limits
 
 export interface CookieStoreLike {
   cookie: string;
@@ -127,28 +132,33 @@ function isSecureOrigin(): boolean {
   return window.location?.protocol === 'https:';
 }
 
-function readCookie(name: string, store?: CookieStoreLike | null): string {
+function readRawCookie(name: string, store?: CookieStoreLike | null): string | null {
   const target = resolveCookieStore(store);
-  if (!target || typeof target.cookie !== 'string') return '';
+  if (!target || typeof target.cookie !== 'string') return null;
   const pairs = target.cookie.split(';');
   const prefix = `${name}=`;
   for (let i = 0; i < pairs.length; i += 1) {
     const trimmed = pairs[i].trim();
     if (trimmed.startsWith(prefix)) {
-      const rawValue = trimmed.slice(prefix.length);
-      try {
-        return decodeURIComponent(rawValue);
-      } catch {
-        return rawValue;
-      }
+      return trimmed.slice(prefix.length);
     }
   }
-  return '';
+  return null;
 }
 
-function writeCookie(
+function readCookie(name: string, store?: CookieStoreLike | null): string {
+  const rawValue = readRawCookie(name, store);
+  if (rawValue === null) return '';
+  try {
+    return decodeURIComponent(rawValue);
+  } catch {
+    return rawValue;
+  }
+}
+
+function writeRawCookie(
   name: string,
-  value: string,
+  rawEncodedValue: string,
   maxAgeSec: number,
   store?: CookieStoreLike | null,
 ): void {
@@ -159,7 +169,16 @@ function writeCookie(
     maxAgeSec <= 0
       ? '; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
       : `; Max-Age=${maxAgeSec}`;
-  target.cookie = `${name}=${encodeURIComponent(value)}; Path=/; SameSite=Lax${expiry}${secureFlag}`;
+  target.cookie = `${name}=${rawEncodedValue}; Path=/; SameSite=Lax${expiry}${secureFlag}`;
+}
+
+function writeCookie(
+  name: string,
+  value: string,
+  maxAgeSec: number,
+  store?: CookieStoreLike | null,
+): void {
+  writeRawCookie(name, encodeURIComponent(value), maxAgeSec, store);
 }
 
 /**
@@ -200,6 +219,204 @@ export function saveOpenRouterModel(modelId: string, store?: CookieStoreLike | n
 
 export function clearOpenRouterModel(store?: CookieStoreLike | null): void {
   writeCookie(OPENROUTER_MODEL_COOKIE, '', 0, store);
+}
+
+function sanitizeMissionCookieKey(missionId: string): string {
+  return missionId.replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+function getChatChunkCookieName(missionId: string, chunkIndex: number): string {
+  return `${TUTOR_CHAT_COOKIE_PREFIX}${sanitizeMissionCookieKey(missionId)}_${chunkIndex}`;
+}
+
+export interface PersistedTutorThread {
+  sessionId: string;
+  messages: TutorChatMessage[];
+}
+
+interface CompactPersistedThread {
+  s: string;
+  m: Array<{
+    r: 'u' | 'a';
+    c: string;
+    m?: string;
+    u?: TutorUsageStats;
+    e?: 1;
+  }>;
+}
+
+function encodeThreadForCookies(sessionId: string, messages: readonly TutorChatMessage[]): string {
+  const payload: CompactPersistedThread = {
+    s: sessionId,
+    m: messages
+      .filter((msg) => msg.content.trim().length > 0)
+      .map((msg) => ({
+        r: msg.role === 'user' ? 'u' : 'a',
+        c: msg.content,
+        ...(msg.modelId ? { m: msg.modelId } : {}),
+        ...(msg.usage ? { u: msg.usage } : {}),
+        ...(msg.error ? { e: 1 as const } : {}),
+      })),
+  };
+  return encodeURIComponent(JSON.stringify(payload));
+}
+
+/**
+ * Loads the persisted chat thread for a lesson from chunked browser cookies.
+ * Returns null if no saved chat exists or cookies were cleared.
+ */
+export function loadLessonChatCookie(
+  missionId: string,
+  store?: CookieStoreLike | null,
+): PersistedTutorThread | null {
+  let encoded = '';
+  for (let i = 0; i < MAX_CHAT_CHUNKS; i += 1) {
+    const chunk = readRawCookie(getChatChunkCookieName(missionId, i), store);
+    if (chunk === null) break;
+    encoded += chunk;
+  }
+  if (!encoded) return null;
+
+  try {
+    const parsed = JSON.parse(decodeURIComponent(encoded)) as Partial<CompactPersistedThread>;
+    if (!parsed || typeof parsed.s !== 'string' || !Array.isArray(parsed.m)) {
+      return null;
+    }
+    const messages: TutorChatMessage[] = [];
+    for (let i = 0; i < parsed.m.length; i += 1) {
+      const item = parsed.m[i];
+      if (!item || (item.r !== 'u' && item.r !== 'a') || typeof item.c !== 'string') {
+        continue;
+      }
+      messages.push({
+        id: `restored-${i}-${item.r}`,
+        role: item.r === 'u' ? 'user' : 'assistant',
+        content: item.c,
+        ...(typeof item.m === 'string' ? { modelId: item.m } : {}),
+        ...(item.u && typeof item.u === 'object' ? { usage: item.u } : {}),
+        ...(item.e === 1 ? { error: true } : {}),
+      });
+    }
+    if (messages.length === 0) return null;
+    return {
+      sessionId: parsed.s,
+      messages,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves a lesson's chat messages + sticky session ID across chunked browser cookies.
+ * Automatically trims oldest messages if the encoded thread exceeds the ~20 KB cookie budget,
+ * and expires any unused trailing chunks so stale bytes never corrupt shorter threads.
+ */
+export function saveLessonChatCookie(
+  missionId: string,
+  sessionId: string,
+  messages: readonly TutorChatMessage[],
+  store?: CookieStoreLike | null,
+): void {
+  const nonEmpty = messages.filter((msg) => msg.content.trim().length > 0);
+  if (nonEmpty.length === 0) {
+    clearLessonChatCookie(missionId, store);
+    return;
+  }
+
+  const maxTotalBytes = MAX_COOKIE_CHUNK_BYTES * MAX_CHAT_CHUNKS;
+  let kept = [...nonEmpty];
+  let encoded = encodeThreadForCookies(sessionId, kept);
+
+  while (encoded.length > maxTotalBytes && kept.length > 1) {
+    kept.shift();
+    encoded = encodeThreadForCookies(sessionId, kept);
+  }
+
+  if (encoded.length > maxTotalBytes && kept.length === 1) {
+    // Truncate an extraordinarily long single message cleanly so it still fits
+    const single = kept[0];
+    const maxChars = Math.max(200, Math.floor((maxTotalBytes - 240) / 3));
+    kept = [{ ...single, content: single.content.slice(-maxChars) }];
+    encoded = encodeThreadForCookies(sessionId, kept);
+  }
+
+  const chunkCount = Math.min(
+    MAX_CHAT_CHUNKS,
+    Math.ceil(encoded.length / MAX_COOKIE_CHUNK_BYTES),
+  );
+  for (let i = 0; i < MAX_CHAT_CHUNKS; i += 1) {
+    const cookieName = getChatChunkCookieName(missionId, i);
+    if (i < chunkCount) {
+      const slice = encoded.slice(
+        i * MAX_COOKIE_CHUNK_BYTES,
+        (i + 1) * MAX_COOKIE_CHUNK_BYTES,
+      );
+      writeRawCookie(cookieName, slice, COOKIE_MAX_AGE_SEC, store);
+    } else {
+      writeRawCookie(cookieName, '', 0, store);
+    }
+  }
+}
+
+export function clearLessonChatCookie(
+  missionId: string,
+  store?: CookieStoreLike | null,
+): void {
+  for (let i = 0; i < MAX_CHAT_CHUNKS; i += 1) {
+    writeRawCookie(getChatChunkCookieName(missionId, i), '', 0, store);
+  }
+}
+
+export function loadTutorChatOpenCookie(store?: CookieStoreLike | null): boolean {
+  return readCookie(TUTOR_CHAT_OPEN_COOKIE, store) === '1';
+}
+
+export function saveTutorChatOpenCookie(open: boolean, store?: CookieStoreLike | null): void {
+  if (open) {
+    writeCookie(TUTOR_CHAT_OPEN_COOKIE, '1', COOKIE_MAX_AGE_SEC, store);
+  } else {
+    writeCookie(TUTOR_CHAT_OPEN_COOKIE, '', 0, store);
+  }
+}
+
+export function loadRailWidthCookie(store?: CookieStoreLike | null): number | null {
+  const raw = readCookie(TUTOR_RAIL_WIDTH_COOKIE, store).trim();
+  if (!raw) return null;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 260 ? parsed : null;
+}
+
+export function saveRailWidthCookie(widthPx: number | null, store?: CookieStoreLike | null): void {
+  if (widthPx === null || !Number.isFinite(widthPx)) {
+    writeCookie(TUTOR_RAIL_WIDTH_COOKIE, '', 0, store);
+    return;
+  }
+  writeCookie(TUTOR_RAIL_WIDTH_COOKIE, String(Math.round(widthPx)), COOKIE_MAX_AGE_SEC, store);
+}
+
+/**
+ * Clears all AI Tutor cookies (API key, selected model, chat-open flag, rail width,
+ * and every per-lesson chat chunk cookie).
+ */
+export function clearAllTutorCookies(store?: CookieStoreLike | null): void {
+  clearOpenRouterKey(store);
+  clearOpenRouterModel(store);
+  saveTutorChatOpenCookie(false, store);
+  saveRailWidthCookie(null, store);
+
+  const target = resolveCookieStore(store);
+  if (!target || typeof target.cookie !== 'string') return;
+  const pairs = target.cookie.split(';');
+  for (let i = 0; i < pairs.length; i += 1) {
+    const trimmed = pairs[i].trim();
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const name = trimmed.slice(0, eqIdx);
+    if (name.startsWith(TUTOR_CHAT_COOKIE_PREFIX)) {
+      writeRawCookie(name, '', 0, store);
+    }
+  }
 }
 
 function formatTrafficLines(traffic: MissionDefinition['traffic']): string {

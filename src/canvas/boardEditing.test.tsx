@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BuildDock, computeHorizontalWheelDelta } from '../components/BuildDock';
 import { CampaignModal } from '../components/CampaignModal';
-import { LearningRail } from '../components/LearningRail';
-import { LessonTutorChat } from '../components/LessonTutorChat';
+import { clampRailWidth, LearningRail, MIN_RAIL_WIDTH } from '../components/LearningRail';
+import { computeComposerHeight, LessonTutorChat } from '../components/LessonTutorChat';
 import { NodeInspector } from '../components/NodeInspector';
 import { TelemetryBar } from '../components/TelemetryBar';
 import { ALL_MISSIONS, getMissionById } from '../data/missions';
@@ -304,8 +304,22 @@ describe('Board editing', () => {
     expect(railHtml).toContain('Lab procedure');
     expect(railHtml).toContain('Config settings to think about');
     expect(railHtml).toContain('Ask AI tutor about this lesson');
+    expect(railHtml).toContain('Resize lesson panel');
     expect(railHtml).not.toContain('Step 1 of');
     expect(railHtml).not.toContain('Place App Server');
+
+    // Desktop rail resize bounds stay readable and never swallow the diagram
+    expect(clampRailWidth(180, 1440)).toBe(MIN_RAIL_WIDTH);
+    expect(clampRailWidth(520, 1440)).toBe(520);
+    expect(clampRailWidth(1100, 1440)).toBe(820);
+    expect(clampRailWidth(700, 1024)).toBe(666);
+
+    // Chat composer grows smoothly from 2 lines (58px) up to 10 lines (218px), then scrolls
+    expect(computeComposerHeight(20)).toEqual({ height: 58, overflowY: 'hidden' });
+    expect(computeComposerHeight(58)).toEqual({ height: 58, overflowY: 'hidden' });
+    expect(computeComposerHeight(124)).toEqual({ height: 124, overflowY: 'hidden' });
+    expect(computeComposerHeight(218)).toEqual({ height: 218, overflowY: 'hidden' });
+    expect(computeComposerHeight(320)).toEqual({ height: 218, overflowY: 'auto' });
 
     const tutorHtml = renderToStaticMarkup(
       <LessonTutorChat

@@ -4,7 +4,7 @@ import {
   applyBlueprintToState,
   createInitialSimulationState,
 } from './simulation';
-import { clearOpenRouterKey, clearOpenRouterModel } from './openRouterChat';
+import { clearAllTutorCookies } from './openRouterChat';
 import type {
   BlueprintEdgeSpec,
   BlueprintNodeSpec,
@@ -787,8 +787,7 @@ export function clearAllAppStorage(storage?: StorageLike | null): boolean {
         target.removeItem(key);
       }
     }
-    clearOpenRouterKey();
-    clearOpenRouterModel();
+    clearAllTutorCookies();
     return true;
   } catch {
     return false;

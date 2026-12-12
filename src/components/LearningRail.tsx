@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -12,11 +12,37 @@ import {
 } from 'lucide-react';
 import type { MissionGuidedStep } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
-import type { TutorChatMessage } from '../engine/openRouterChat';
+import {
+  clearLessonChatCookie,
+  loadLessonChatCookie,
+  loadRailWidthCookie,
+  loadTutorChatOpenCookie,
+  saveLessonChatCookie,
+  saveRailWidthCookie,
+  saveTutorChatOpenCookie,
+  type TutorChatMessage,
+} from '../engine/openRouterChat';
 import type { LessonGuideBullet, MissionDefinition, NodeKind, SimulationState } from '../types/game';
 import { PredictionCheck } from './PredictionCheck';
 import { LessonTerms, rich } from './LessonTerms';
 import { LessonTutorChat } from './LessonTutorChat';
+
+export const MIN_RAIL_WIDTH = 300;
+export const MAX_RAIL_WIDTH_CAP = 820;
+
+export function clampRailWidth(widthPx: number, viewportWidth: number): number {
+  const safeViewport = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
+  const maxWidth = Math.max(
+    MIN_RAIL_WIDTH + 120,
+    Math.min(MAX_RAIL_WIDTH_CAP, Math.round(safeViewport * 0.65)),
+  );
+  const safeWidth = Number.isFinite(widthPx) ? Math.round(widthPx) : 390;
+  return Math.max(MIN_RAIL_WIDTH, Math.min(maxWidth, safeWidth));
+}
+
+function makeFreshSessionId(missionId: string): string {
+  return `strata-${missionId}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export interface LearningRailProps {
   inSolution: boolean;
@@ -70,25 +96,163 @@ export function LearningRail(props: LearningRailProps) {
   }));
   const passedObjectives = objectiveResults.filter(item => item.result.passed).length;
   const hasBudgetLimit = !lab && mission.budgetPerHour > 0 && mission.budgetPerHour < 9000;
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<TutorChatMessage[]>([]);
-  const [chatSessionId, setChatSessionId] = useState(
-    () => `strata-${mission.id}-${Math.random().toString(36).slice(2, 8)}`,
+  const [chatOpen, setChatOpen] = useState<boolean>(() => loadTutorChatOpenCookie());
+  const [chatMessages, setChatMessages] = useState<TutorChatMessage[]>(
+    () => loadLessonChatCookie(mission.id)?.messages ?? [],
   );
+  const [chatSessionId, setChatSessionId] = useState<string>(
+    () => loadLessonChatCookie(mission.id)?.sessionId ?? makeFreshSessionId(mission.id),
+  );
+  const [railWidth, setRailWidth] = useState<number | null>(() => loadRailWidthCookie());
+  const [resizingRail, setResizingRail] = useState(false);
+  const asideRef = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const latestChatRef = useRef({
+    missionId: mission.id,
+    sessionId: chatSessionId,
+    messages: chatMessages,
+  });
+  latestChatRef.current = {
+    missionId: mission.id,
+    sessionId: chatSessionId,
+    messages: chatMessages,
+  };
+
+  // Restore per-lesson chat history from cookies when switching missions
+  const prevMissionIdRef = useRef(mission.id);
+  useEffect(() => {
+    if (prevMissionIdRef.current === mission.id) return;
+    prevMissionIdRef.current = mission.id;
+    const restored = loadLessonChatCookie(mission.id);
+    if (restored) {
+      setChatMessages(restored.messages);
+      setChatSessionId(restored.sessionId);
+    } else {
+      setChatMessages([]);
+      setChatSessionId(makeFreshSessionId(mission.id));
+    }
+  }, [mission.id]);
+
+  // Persist chat-open toggle in cookies so refreshing mid-chat lands right back in chat
+  useEffect(() => {
+    saveTutorChatOpenCookie(chatOpen);
+  }, [chatOpen]);
+
+  // Persist lesson chat messages into chunked cookies (debounced during streaming + immediate on clear/unload)
+  useEffect(() => {
+    if (chatMessages.length === 0) {
+      clearLessonChatCookie(mission.id);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      saveLessonChatCookie(mission.id, chatSessionId, chatMessages);
+    }, 180);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [mission.id, chatSessionId, chatMessages]);
 
   useEffect(() => {
-    setChatMessages([]);
-    setChatSessionId(`strata-${mission.id}-${Math.random().toString(36).slice(2, 8)}`);
-  }, [mission.id]);
+    const flushNow = () => {
+      const cur = latestChatRef.current;
+      if (cur.messages.length > 0) {
+        saveLessonChatCookie(cur.missionId, cur.sessionId, cur.messages);
+      }
+    };
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+      flushNow();
+    };
+  }, []);
+
+  // Re-clamp persisted desktop rail width if the viewport shrinks
+  useEffect(() => {
+    if (typeof window === 'undefined' || railWidth === null) return;
+    const handleResize = () => {
+      setRailWidth((prev) => (prev === null ? null : clampRailWidth(prev, window.innerWidth)));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [railWidth]);
+
+  const handleResizePointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    const asideEl = asideRef.current;
+    if (!asideEl) return;
+
+    const startX = event.clientX;
+    const startWidth = asideEl.getBoundingClientRect().width;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    setResizingRail(true);
+
+    let lastWidth = startWidth;
+    const onMove = (moveEvent: PointerEvent) => {
+      const nextWidth = clampRailWidth(
+        startWidth + (moveEvent.clientX - startX),
+        window.innerWidth,
+      );
+      lastWidth = nextWidth;
+      setRailWidth(nextWidth);
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      setResizingRail(false);
+    };
+    const onUp = () => {
+      cleanup();
+      saveRailWidthCookie(lastWidth);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }, []);
+
+  const handleResizeKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home') {
+      return;
+    }
+    event.preventDefault();
+    if (event.key === 'Home') {
+      setRailWidth(null);
+      saveRailWidthCookie(null);
+      return;
+    }
+    const current = asideRef.current?.getBoundingClientRect().width ?? 390;
+    const delta = event.key === 'ArrowRight' ? 28 : -28;
+    const next = clampRailWidth(current + delta, window.innerWidth);
+    setRailWidth(next);
+    saveRailWidthCookie(next);
+  }, []);
 
   useEffect(() => {
     if (!collapsed && !chatOpen) heading.current?.focus({ preventScroll: true });
   }, [collapsed, inSolution, chatOpen]);
 
   if (collapsed) return null;
+  const effectiveDesktopWidth =
+    !isOverlayMode && railWidth !== null
+      ? clampRailWidth(railWidth, typeof window !== 'undefined' ? window.innerWidth : 1280)
+      : undefined;
+
   return (
-    <aside aria-label={chatOpen ? 'Lesson AI chat' : inSolution ? 'Worked solution' : 'Lesson'} className="lesson absolute inset-0 z-50 flex min-h-0 flex-col border-r border-line bg-panel text-[15px] leading-relaxed text-ink-body lg:static lg:w-[clamp(350px,29vw,440px)] lg:shrink-0">
+    <aside
+      ref={asideRef}
+      aria-label={chatOpen ? 'Lesson AI chat' : inSolution ? 'Worked solution' : 'Lesson'}
+      style={effectiveDesktopWidth !== undefined ? { width: `${effectiveDesktopWidth}px` } : undefined}
+      className="lesson absolute inset-0 z-50 flex min-h-0 flex-col border-r border-line bg-panel text-[15px] leading-relaxed text-ink-body lg:relative lg:inset-auto lg:z-20 lg:w-[clamp(350px,29vw,440px)] lg:shrink-0"
+    >
       <div className="flex items-center justify-between gap-2 px-5 pt-3 text-sm font-medium text-ink-secondary">
         <button className="hover:text-volt-ink cursor-pointer" onClick={props.onOpenCampaignModal}>
           {inSolution ? `Solution · ${mission.title}` : `${lab ? 'Final lab' : `Lesson ${props.lessonNumber} of ${props.totalLessons}`} · ~${minutes} min`}
@@ -256,6 +420,38 @@ export function LearningRail(props: LearningRailProps) {
         {isOverlayMode && <button className="text-volt-ink" onClick={onToggleCollapse}>View diagram</button>}
         <button className="flex min-h-10 items-center" onClick={props.hasNextMission ? props.onNextMission : props.onOpenCampaignModal}>{props.hasNextMission ? 'Next lesson' : 'All lessons'} <ChevronRight size={16}/></button>
       </nav>
+
+      {/* Desktop Drag-to-Resize Handle on Right Border */}
+      {!isOverlayMode && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label="Resize lesson panel"
+          aria-valuemin={MIN_RAIL_WIDTH}
+          aria-valuemax={MAX_RAIL_WIDTH_CAP}
+          aria-valuenow={effectiveDesktopWidth ?? 390}
+          title="Drag to resize · Double-click to reset width"
+          onPointerDown={handleResizePointerDown}
+          onKeyDown={handleResizeKeyDown}
+          onDoubleClick={() => {
+            setRailWidth(null);
+            saveRailWidthCookie(null);
+          }}
+          className={`group hidden lg:flex absolute top-0 -right-1.5 bottom-0 z-30 w-3 cursor-col-resize items-center justify-center touch-none focus-visible:outline-none ${
+            resizingRail ? 'bg-volt/15' : ''
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`w-[3px] rounded-full transition-all ${
+              resizingRail
+                ? 'h-20 bg-volt-ink'
+                : 'h-10 bg-line-strong/65 group-hover:h-16 group-hover:bg-volt-ink group-focus-visible:h-16 group-focus-visible:bg-volt-ink'
+            }`}
+          />
+        </div>
+      )}
     </aside>
   );
 }
