@@ -275,15 +275,15 @@ function evaluateBeltHealth(
 function getDefaultBurstLabel(kind: VisualBurst['kind']): string | null {
   switch (kind) {
     case 'split':
-      return '4x CHUNK';
+      return '4x SPLIT';
     case 'drop':
       return 'DROP';
     case 'block':
-      return 'BLOCK';
+      return 'BLOCKED';
     case 'repair':
       return 'ONLINE';
     case 'fault':
-      return 'FAULT';
+      return 'CRASH!';
     case 'cache_hit':
       return 'HIT';
     case 'complete':
@@ -1950,7 +1950,7 @@ function renderMachineTile(
 
     // 7. Quiet bottom telemetry tag
     if (zoom >= 0.55) {
-      const subTag = node.kind === 'celebrity_source' ? 'HOT-KEY' : 'INGRESS';
+      const subTag = node.kind === 'celebrity_source' ? 'VIRAL' : 'INCOMING';
       ctx.font = `600 ${Math.max(5.5, 6.6 * zoom)}px "JetBrains Mono", monospace`;
       ctx.fillStyle = '#737E96';
       ctx.textAlign = 'center';
@@ -2082,7 +2082,7 @@ function renderMachineTile(
       ctx.fillStyle = isDown ? COLOR_RED : COLOR_VOLT;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`T${node.tier}`, leftTextX, topMidY + 0.3);
+      ctx.fillText(`L${node.tier}`, leftTextX, topMidY + 0.3);
     } else {
       // Tiny crisp 6px-class status indicator dot for T1
       const dotR = Math.max(1.8, 2.5 * zoom);
@@ -2106,7 +2106,7 @@ function renderMachineTile(
       let pctText = `${loadPct}%`;
       let pctColor = loadPct === 0 ? COLOR_MUTED_TEXT : getTrafficSignalColor(node.loadRatio);
       if (isDown) {
-        pctText = 'ERR';
+        pctText = 'DOWN';
         pctColor = COLOR_RED;
       } else if (isRepairing) {
         pctText = `${Math.round(node.repairProgress * 100)}%`;
@@ -2241,7 +2241,7 @@ function getPointerArrowSpec(
   if (node.loadRatio >= 0.65 || queueRatio >= 0.65) {
     const label =
       queueRatio >= 0.65 && node.loadRatio < 0.72
-        ? `Q${Math.round(queueRatio * 100)}%`
+        ? `WAIT ${Math.round(queueRatio * 100)}%`
         : `${pct}%`;
     return {
       level: 'yellow',
@@ -2281,7 +2281,7 @@ function renderPointerArrowBadge(
 
   ctx.font = '800 9px "JetBrains Mono", monospace';
   const textW = ctx.measureText(spec.label).width;
-  const pillW = Math.min(54, Math.max(26, textW + 10));
+  const pillW = Math.min(66, Math.max(26, textW + 10));
   const pillH = 15;
   const arrowH = 4.5;
   const arrowHalfW = 4;
@@ -4608,12 +4608,15 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const loadPct = Math.round(node.loadRatio * 100);
 
         const displayTitle = node.label ?? meta.serviceName;
-        const statusSuffix = isDown
-          ? node.status.toUpperCase()
-          : node.status === 'repairing'
-            ? `FIX ${Math.round(node.repairProgress * 100)}%`
-            : `${loadPct}%`;
-        const tierSuffix = node.tier > 1 ? ` · T${node.tier}` : '';
+        const statusSuffix =
+          node.status === 'down'
+            ? 'DOWN'
+            : node.status === 'degraded'
+              ? 'STRUGGLING'
+              : node.status === 'repairing'
+                ? `Fixing ${Math.round(node.repairProgress * 100)}%`
+                : `${loadPct}%`;
+        const tierSuffix = node.tier > 1 ? ` · Lv ${node.tier}` : '';
         const fullText = `${displayTitle}${tierSuffix} · ${statusSuffix}`;
 
         ctx.font = '600 9.5px "JetBrains Mono", monospace';
@@ -4658,7 +4661,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           ctx.fillStyle = COLOR_YELLOW;
           ctx.textAlign = 'center';
           ctx.fillText(
-            'LOCKED SOURCE',
+            'STARTING SOURCE',
             px + pw * 0.5,
             Math.min(height - 74, py + ph + 9),
           );
@@ -4708,7 +4711,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     if (!src) {
       return null;
     }
-    return src.label ?? getNodeDisplayMeta(src.kind, state.cloudProvider).shortLabel;
+    return src.label ?? getNodeDisplayMeta(src.kind, state.cloudProvider).serviceName;
   })();
 
   const placeMeta =
@@ -4738,7 +4741,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex shrink-0 items-center gap-1.5 rounded-[2px] border border-[#D8FF00] bg-[#111318] px-2.5 py-1">
             <Pause className="h-3 w-3 shrink-0 text-[#D8FF00]" />
             <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#D8FF00] whitespace-nowrap">
-              PAUSED · BLUEPRINT
+              PAUSED · EDIT MODE
             </span>
           </div>
         )}
@@ -4747,7 +4750,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#D8FF00] bg-[#111318] py-0.5 pr-1 pl-2.5">
             <Layers className="h-3 w-3 shrink-0 text-[#D8FF00]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
-              Place <strong className="text-[#D8FF00]">{placeMeta.shortLabel}</strong> · Tap tile
+              Place <strong className="text-[#D8FF00]">{placeMeta.serviceName}</strong> · Tap empty tile
             </span>
             <button
               type="button"
@@ -4766,8 +4769,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             <Unplug className="h-3 w-3 shrink-0 text-[#00E5FF]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
               {activeConnectName
-                ? `${activeConnectName} → Tap target`
-                : 'Wire · Tap or drag source → target'}
+                ? `${activeConnectName} → Tap building to connect`
+                : 'Wire · Tap or drag between two buildings'}
             </span>
             <button
               type="button"
@@ -4785,7 +4788,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-[#FF2E4C] bg-[#111318] py-0.5 pr-1 pl-2.5">
             <Trash2 className="h-3 w-3 shrink-0 text-[#FF2E4C]" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-[#F4F6F9]">
-              Delete · Tap node or belt
+              Delete · Tap a building or wire
             </span>
             <button
               type="button"
@@ -4831,8 +4834,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         <button
           type="button"
           onClick={handleResetView}
-          aria-label="Reset camera view"
-          title="Fit factory floor to viewport"
+          aria-label="Fit map to screen"
+          title="Fit map to screen"
           className="flex h-8 min-w-8 items-center justify-center gap-1 rounded-[2px] font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#9DA5B4] transition hover:bg-[#1B1F2A] hover:text-[#D8FF00] cursor-pointer @[460px]:px-2 2xl:h-9 2xl:min-w-9"
         >
           <Maximize2 className="h-3.5 w-3.5 shrink-0" />

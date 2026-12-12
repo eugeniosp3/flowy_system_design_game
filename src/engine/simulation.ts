@@ -650,12 +650,12 @@ export function triggerChaosEvent(
 
       pushBurst(bursts, victim.gridX, victim.gridY, 'fault', 'CRASH!', 1.6);
 
-      const victimName = victim.label ?? NODE_CATALOG[victim.kind].shortName;
+      const victimName = victim.label ?? NODE_CATALOG[victim.kind].name;
       activeChaos.push({
         id: nextEntityId('chaos'),
         type: 'node_crash',
-        title: `Node Crash: ${victimName}`,
-        description: `${victimName} suffered a hard kernel panic. Failover or repair required!`,
+        title: `Server Crash: ${victimName}`,
+        description: `${victimName} went offline unexpectedly. Click it to fix it, or let backup servers take over!`,
         remainingSeconds: 10,
         durationSeconds: 10,
         targetNodeId: victim.id,
@@ -668,8 +668,8 @@ export function triggerChaosEvent(
       activeChaos.push({
         id: nextEntityId('chaos'),
         type: 'celebrity_spike',
-        title: 'Celebrity Viral Spike',
-        description: '2.2x viral read & hot-key storm hitting ingress caches and partitions.',
+        title: 'Viral Traffic Spike',
+        description: 'A viral post is sending 2.2x normal traffic straight to your servers and caches.',
         remainingSeconds: 12,
         durationSeconds: 12,
       });
@@ -685,14 +685,14 @@ export function triggerChaosEvent(
       activeChaos.push({
         id: nextEntityId('chaos'),
         type: 'ddos_wave',
-        title: 'Volumetric DDoS Wave',
-        description: '+180 QPS crimson botnet flood probing for unprotected origins.',
+        title: 'Bot Attack Wave',
+        description: '+180 req/s of fake bot traffic flooding in. Block it with an API Gateway before it reaches your servers.',
         remainingSeconds: 12,
         durationSeconds: 12,
       });
       const src = findSourceNode('internet');
       if (src) {
-        pushBurst(bursts, src.gridX, src.gridY, 'fault', 'DDoS +180', 1.4, '#F43F5E');
+        pushBurst(bursts, src.gridX, src.gridY, 'fault', 'ATTACK +180', 1.4, '#F43F5E');
       }
       break;
     }
@@ -702,14 +702,14 @@ export function triggerChaosEvent(
       activeChaos.push({
         id: nextEntityId('chaos'),
         type: 'freight_surge',
-        title: '4K Freight Upload Surge',
-        description: '+70 QPS heavy 4MB+ payloads flooding ingestion pipelines.',
+        title: 'Heavy Video Upload Surge',
+        description: '+70 req/s of huge video uploads arriving. Split them with a File Chunker so your servers do not jam.',
         remainingSeconds: 12,
         durationSeconds: 12,
       });
       const src = findSourceNode('internet');
       if (src) {
-        pushBurst(bursts, src.gridX, src.gridY, 'fault', 'FREIGHT +70', 1.4, '#F59E0B');
+        pushBurst(bursts, src.gridX, src.gridY, 'fault', 'UPLOADS +70', 1.4, '#F59E0B');
       }
       break;
     }
@@ -762,7 +762,7 @@ export function triggerChaosEvent(
             targetNode.gridX,
             targetNode.gridY,
             'fault',
-            'LINK LOST',
+            'WIRE LOST',
             1.4,
             '#FACC15'
           );
@@ -787,17 +787,17 @@ export function triggerChaosEvent(
         target.status = 'stressed';
         target.pulseIntensity = 1;
         brownoutNodeId = target.id;
-        pushBurst(bursts, target.gridX, target.gridY, 'fault', 'BROWNOUT 45%', 1.5, '#FACC15');
+        pushBurst(bursts, target.gridX, target.gridY, 'fault', 'SLOWDOWN 45%', 1.5, '#FACC15');
       }
 
       activeChaos.push({
         id: nextEntityId('chaos'),
         type: 'region_brownout',
-        title: 'AZ Region Brownout',
+        title: 'Region Slowdown',
         description:
           severedCount > 0
-            ? `${severedCount} network conduit${severedCount > 1 ? 's' : ''} severed & AZ compute slowed to 45% health.`
-            : 'Regional latency spike & compute degraded to 45% health.',
+            ? `${severedCount} wire${severedCount > 1 ? 's' : ''} went down and a server slowed to 45% health.`
+            : 'Network slowdown hit your region — a server dropped to 45% health.',
         remainingSeconds: 12,
         durationSeconds: 12,
         targetNodeId: brownoutNodeId,
@@ -850,7 +850,7 @@ export function repairNode(
     updated.repairProgress = boostedProgress;
     updated.health = Math.max(updated.health, Math.round(20 + boostedProgress * 65));
     updated.pulseIntensity = 1;
-    pushBurst(bursts, updated.gridX, updated.gridY, 'repair', 'REPAIRING', 1.0);
+    pushBurst(bursts, updated.gridX, updated.gridY, 'repair', 'FIXING', 1.0);
   }
 
   return {
@@ -3511,7 +3511,7 @@ function stepVisualPackets(
       // Link severed or node deleted mid-flight -> visual drop burst
       const fromNode = ctx.nodeMap.get(pkt.fromNodeId);
       if (fromNode) {
-        tryBurst(fromNode, 'drop', 'LINK DROP', 0.35, 0.8);
+        tryBurst(fromNode, 'drop', 'WIRE LOST', 0.35, 0.8);
       }
       continue;
     }
@@ -3582,17 +3582,17 @@ function stepVisualPackets(
         toNode.kind === 'read_replica' ||
         toNode.kind === 'object_storage')
     ) {
-      tryBurst(toNode, 'drop', 'BREACH', 0.45, 0.9);
+      tryBurst(toNode, 'drop', 'LEAKED!', 0.45, 0.9);
       continue;
     }
 
     // Freight Truck at Chunker -> MAGIC SPLIT into 3-4 fast golden chunks!
     if (pkt.kind === 'freight_truck' && toNode.kind === 'chunker') {
       const factor = getChunkFactor(toNode);
-      tryBurst(toNode, 'split', `${factor}x CHUNK`, 0.9, 1.1);
+      tryBurst(toNode, 'split', `${factor}x SPLIT`, 0.9, 1.1);
       const chunkRoutes = selectOutgoingRoutes(toNode, 'chunk', ctx, flags, loadHints);
       if (chunkRoutes.length === 0) {
-        tryBurst(toNode, 'drop', 'NO STORE', 0.7, 0.9);
+        tryBurst(toNode, 'drop', 'NO STORAGE', 0.7, 0.9);
         continue;
       }
       const spawnCount = Math.min(factor, Math.max(1, HARD_PACKET_CAP - nextPackets.length));
@@ -3667,7 +3667,7 @@ function stepVisualPackets(
     // Read replica rejects writes/payments!
     if (toNode.kind === 'read_replica') {
       if (pkt.kind === 'write' || pkt.kind === 'payment') {
-        tryBurst(toNode, 'drop', 'RO ONLY', 0.8, 0.95);
+        tryBurst(toNode, 'drop', 'READ ONLY', 0.8, 0.95);
       } else {
         tryBurst(toNode, 'complete', undefined, 0.08, 0.6);
       }
@@ -3722,7 +3722,7 @@ function stepVisualPackets(
         }
       }
       if (pkt.kind === 'payment') {
-        tryBurst(toNode, 'drop', 'NO ACID', 0.75, 0.95);
+        tryBurst(toNode, 'drop', 'UNSAFE DB', 0.75, 0.95);
       } else {
         tryBurst(toNode, 'complete', pkt.kind === 'chunk' ? 'STORED' : undefined, 0.2, 0.75);
       }

@@ -10,27 +10,27 @@ export interface CategoryMeta {
 
 export const CATEGORY_META: Record<BuildableCategory, CategoryMeta> = {
   edge: {
-    label: 'Edge & Ingress',
+    label: 'Front Door & Edge',
     color: '#00E5FF',
     order: 1,
   },
   compute: {
-    label: 'Compute & Media',
+    label: 'App & Media Servers',
     color: '#D8FF00',
     order: 2,
   },
   async: {
-    label: 'Async & Queues',
+    label: 'Background Queues',
     color: '#FF6B1A',
     order: 3,
   },
   data: {
-    label: 'Data & Storage',
+    label: 'Storage & Cache',
     color: '#7A5CFF',
     order: 4,
   },
   reliability: {
-    label: 'Reliability & Ops',
+    label: 'Health & Repair',
     color: '#00E599',
     order: 5,
   },
@@ -49,8 +49,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 0,
     maxQueue: 500,
     description:
-      'External client traffic ingress originating from browsers, mobile devices, payment terminals, and botnets worldwide.',
-    ddiaConcept: 'Ch. 1 — Load Parameters & Traffic Profiles',
+      'Everyday users, mobile apps, payment machines, and bad bots sending live requests into your system.',
+    ddiaConcept: 'Understanding Live Traffic Mix (Load Profiles)',
     handles: [
       'read',
       'write',
@@ -67,7 +67,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   celebrity_source: {
     kind: 'celebrity_source',
     category: 'source',
-    name: 'Celebrity Hot-Key',
+    name: 'Viral Celebrity Traffic',
     shortName: 'VIP',
     accentColor: '#FF3B9A',
     heightUnits: 1.8,
@@ -76,8 +76,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 0,
     maxQueue: 500,
     description:
-      'Ultra-skewed viral traffic from high-follower accounts that triggers thundering herds and hot-partition meltdowns.',
-    ddiaConcept: 'Ch. 1 & Ch. 6 — Twitter Fan-Out & Skewed Hot Keys',
+      'Massive sudden traffic rushes from famous accounts whose posts millions of fans try to load at once.',
+    ddiaConcept: 'Handling Viral Spikes (Hot Keys & Skew)',
     handles: ['celebrity', 'read', 'write', 'static'],
     typicalDownstream: ['cdn', 'gateway', 'load_balancer', 'fanout_worker'],
     isSource: true,
@@ -86,7 +86,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   dns: {
     kind: 'dns',
     category: 'edge',
-    name: 'Anycast DNS',
+    name: 'DNS Server',
     shortName: 'DNS',
     accentColor: '#00E5FF',
     heightUnits: 1.8,
@@ -95,8 +95,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 2,
     maxQueue: 250,
     description:
-      'Geo-aware authoritative resolution routing clients to the nearest healthy edge PoP with automated failover.',
-    ddiaConcept: 'Ch. 1 — Geographic Routing & Active-Active Failover',
+      'The internet phonebook that sends each user to the closest healthy entry point around the world.',
+    ddiaConcept: 'Smart Global Routing (Anycast DNS & Failover)',
     handles: [
       'read',
       'write',
@@ -122,8 +122,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 6,
     maxQueue: 220,
     description:
-      'Globally distributed edge PoPs serving immutable static assets and transcoded media chunks close to users.',
-    ddiaConcept: 'Ch. 1 — Edge Offloading & Read Amplification Reduction',
+      'Local servers near users that deliver images, web files, and video clips fast without hitting your main servers.',
+    ddiaConcept: 'Serving Files Close to Users (Edge Caching)',
     handles: ['static', 'chunk'],
     typicalDownstream: ['gateway', 'load_balancer', 'object_storage'],
   },
@@ -131,7 +131,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   gateway: {
     kind: 'gateway',
     category: 'edge',
-    name: 'API Gateway & WAF',
+    name: 'API Gateway & Firewall',
     shortName: 'GW',
     accentColor: '#FFD000',
     heightUnits: 1.6,
@@ -140,8 +140,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 8,
     maxQueue: 180,
     description:
-      'L7 perimeter enforcing TLS termination, token-bucket rate limits, and WAF rules to drop DDoS attacks at the edge.',
-    ddiaConcept: 'Ch. 1 & Ch. 8 — Backpressure, Rate Limiting & Fault Isolation',
+      'Your front-door security guard that checks logins, limits greedy callers, and blocks attack floods (WAF).',
+    ddiaConcept: 'Blocking Overload (Backpressure & Rate Limiting)',
     handles: ['attack', 'read', 'write', 'payment', 'celebrity', 'freight_truck'],
     typicalDownstream: ['load_balancer', 'ws_gateway', 'chunker', 'app_server', 'queue'],
   },
@@ -158,8 +158,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 7,
     maxQueue: 200,
     description:
-      'Health-checked L4/L7 traffic distributor spreading concurrent requests across stateless compute pools.',
-    ddiaConcept: 'Ch. 1 — Horizontal Scaling & Stateless Request Distribution',
+      'A traffic cop that spreads incoming requests evenly across healthy servers and skips crashed ones.',
+    ddiaConcept: 'Sharing Work Across Servers (Horizontal Scaling)',
     handles: ['read', 'write', 'payment', 'celebrity', 'realtime', 'freight_truck'],
     typicalDownstream: ['app_server', 'ws_gateway', 'chunker', 'fanout_worker'],
   },
@@ -176,8 +176,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 12,
     maxQueue: 60,
     description:
-      'Stateless application compute handling business logic and API orchestration. Jams severely if fed raw freight uploads.',
-    ddiaConcept: 'Ch. 1 — Shared-Nothing Stateless Compute & Tail Latency',
+      'Runs your website and API code; fast for everyday requests, but jams badly if fed huge raw video uploads.',
+    ddiaConcept: 'Interchangeable Web Servers (Stateless Compute)',
     handles: ['read', 'write', 'payment', 'celebrity'],
     typicalDownstream: [
       'cache',
@@ -193,7 +193,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   ws_gateway: {
     kind: 'ws_gateway',
     category: 'compute',
-    name: 'WebSocket Gateway',
+    name: 'Live WebSocket Server',
     shortName: 'WS',
     accentColor: '#38F2D6',
     heightUnits: 1.9,
@@ -202,8 +202,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 14,
     maxQueue: 140,
     description:
-      'Stateful full-duplex connection tier maintaining persistent low-latency sockets for chat, presence, and live feeds.',
-    ddiaConcept: 'Ch. 4 & Ch. 11 — Stateful Bi-Directional Streaming Channels',
+      'Keeps live two-way connections open so chat messages, online status, and live updates arrive instantly.',
+    ddiaConcept: 'Always-Open Live Channels (WebSockets)',
     handles: ['realtime'],
     typicalDownstream: ['queue', 'cache', 'sharded_db', 'fanout_worker'],
   },
@@ -211,7 +211,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   chunker: {
     kind: 'chunker',
     category: 'compute',
-    name: 'Upload Chunker',
+    name: 'File Splitter',
     shortName: 'CHNK',
     accentColor: '#FFD000',
     heightUnits: 1.7,
@@ -220,8 +220,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 14,
     maxQueue: 80,
     description:
-      'Resumable multipart ingestion engine splitting massive video and binary freight trucks into parallelizable chunks.',
-    ddiaConcept: 'Ch. 11 — Stream Partitioning & Resumable Multipart Ingestion',
+      'Slices giant video and file uploads into small, resumable pieces so they process safely without jamming servers.',
+    ddiaConcept: 'Splitting Huge Uploads (Multipart Chunking)',
     handles: ['freight_truck', 'chunk'],
     typicalDownstream: ['object_storage', 'queue', 'transcoder'],
   },
@@ -229,7 +229,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   transcoder: {
     kind: 'transcoder',
     category: 'compute',
-    name: 'Media Transcoder',
+    name: 'Video Encoder',
     shortName: 'XCOD',
     accentColor: '#FF6B1A',
     heightUnits: 2.1,
@@ -238,8 +238,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 18,
     maxQueue: 110,
     description:
-      'DAG-driven encoding workers converting queued raw media chunks into adaptive bitrate HLS/DASH streams for CDN delivery.',
-    ddiaConcept: 'Ch. 10 & Ch. 11 — Async DAG Pipelines & Worker Pools',
+      'Background workers that convert raw uploaded video chunks into smooth 4K, 1080p, and mobile streaming clips.',
+    ddiaConcept: 'Parallel Video Conversion (Async Worker Pipelines)',
     handles: ['chunk'],
     typicalDownstream: ['object_storage', 'cdn'],
   },
@@ -247,7 +247,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   fanout_worker: {
     kind: 'fanout_worker',
     category: 'compute',
-    name: 'Fan-Out Worker',
+    name: 'Feed Worker (Fan-Out)',
     shortName: 'FAN',
     accentColor: '#FF3B9A',
     heightUnits: 1.8,
@@ -256,8 +256,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 16,
     maxQueue: 140,
     description:
-      'Hybrid push/pull timeline assembler absorbing celebrity write amplification and pre-materializing follower feeds.',
-    ddiaConcept: 'Ch. 1 — Hybrid Push-on-Write / Pull-on-Read Fan-Out',
+      'Prepares social feeds in the background and blends viral celebrity posts smartly so databases never melt.',
+    ddiaConcept: 'Building Social Feeds at Scale (Hybrid Fan-Out)',
     handles: ['celebrity', 'write', 'realtime'],
     typicalDownstream: ['cache', 'sharded_db', 'read_replica', 'ws_gateway'],
   },
@@ -274,8 +274,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 9,
     maxQueue: 400,
     description:
-      'Durable log-backed broker decoupling producers from slow consumers to absorb bursts and smooth downstream load.',
-    ddiaConcept: 'Ch. 11 — Partitioned Event Logs, Backpressure & Load Leveling',
+      'A waiting line between fast incoming requests and slower background workers that absorbs sudden traffic spikes.',
+    ddiaConcept: 'Buffering Background Work (Async Queues & Load Leveling)',
     handles: ['write', 'chunk', 'celebrity', 'payment', 'realtime'],
     typicalDownstream: [
       'transcoder',
@@ -290,7 +290,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   cache: {
     kind: 'cache',
     category: 'data',
-    name: 'In-Memory Cache',
+    name: 'Memory Cache',
     shortName: 'CACHE',
     accentColor: '#00E599',
     heightUnits: 1.5,
@@ -299,8 +299,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 11,
     maxQueue: 180,
     description:
-      'Sub-millisecond RAM key-value store shielding databases from repetitive reads and viral celebrity hot-key spikes.',
-    ddiaConcept: 'Ch. 3 & Ch. 5 — Cache-Aside, TTL Jitter & Stampede Protection',
+      'Ultra-fast memory storage (RAM) in front of your database that answers repeat reads in just a few milliseconds.',
+    ddiaConcept: 'Speeding Up Repeat Reads (In-Memory Caching)',
     handles: ['read', 'celebrity'],
     typicalDownstream: ['read_replica', 'sql_db', 'sharded_db'],
   },
@@ -308,7 +308,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   sql_db: {
     kind: 'sql_db',
     category: 'data',
-    name: 'Primary SQL DB',
+    name: 'Main SQL Database',
     shortName: 'SQL',
     accentColor: '#3B82F6',
     heightUnits: 2.4,
@@ -317,8 +317,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 18,
     maxQueue: 55,
     description:
-      'Single-leader relational store guaranteeing strict ACID transactions and serializable integrity for payments and core writes.',
-    ddiaConcept: 'Ch. 3 & Ch. 7 — B-Tree Storage, WAL & ACID Transactions',
+      'Your single source of truth for strict, accurate records like payments, orders, and user accounts (ACID).',
+    ddiaConcept: 'Strict Reliable Records (ACID Transactions)',
     handles: ['write', 'read', 'payment'],
     typicalDownstream: ['read_replica', 'queue'],
   },
@@ -335,8 +335,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 13,
     maxQueue: 90,
     description:
-      'Follower database streaming WAL changes from the primary to horizontally scale read-heavy queries with bounded lag.',
-    ddiaConcept: 'Ch. 5 — Leader-Follower Replication & Read-After-Write Consistency',
+      'A read-only copy of your main database that stays synced in the background to handle heavy read traffic.',
+    ddiaConcept: 'Sharing Read Traffic (Leader-Follower Replication)',
     handles: ['read', 'celebrity'],
     typicalDownstream: ['cache'],
   },
@@ -344,7 +344,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   sharded_db: {
     kind: 'sharded_db',
     category: 'data',
-    name: 'Sharded NoSQL DB',
+    name: 'Sharded Database',
     shortName: 'SHRD',
     accentColor: '#7A5CFF',
     heightUnits: 2.5,
@@ -353,8 +353,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 26,
     maxQueue: 180,
     description:
-      'LSM-backed distributed datastore partitioning keys via consistent hashing for massive write throughput and low-latency reads.',
-    ddiaConcept: 'Ch. 3 & Ch. 6 — LSM-Trees, Consistent Hashing & Partitioning',
+      'Splits your data across multiple database machines so you can handle huge write volumes beyond one server.',
+    ddiaConcept: 'Splitting Data Across Machines (Horizontal Sharding)',
     handles: ['write', 'read', 'realtime', 'celebrity'],
     typicalDownstream: ['cache', 'queue'],
   },
@@ -371,8 +371,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 7,
     maxQueue: 260,
     description:
-      'Erasure-coded durable blob store designed for massive immutable media chunks, static assets, and cold archival payloads.',
-    ddiaConcept: 'Ch. 1 & Ch. 5 — Erasure Coding & 11-Nines Blob Durability',
+      'Cheap, ultra-safe cloud vault built for big files like videos, photos, and web assets—not database rows.',
+    ddiaConcept: 'Storing Big Files Safely (Durable Blob Storage)',
     handles: ['chunk', 'static', 'freight_truck'],
     typicalDownstream: ['cdn', 'transcoder', 'queue'],
   },
@@ -380,7 +380,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   monitor: {
     kind: 'monitor',
     category: 'reliability',
-    name: 'Observability & Repair',
+    name: 'Health Monitor',
     shortName: 'OBS',
     accentColor: '#00E599',
     heightUnits: 2.2,
@@ -389,8 +389,8 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 10,
     maxQueue: 120,
     description:
-      'Control-plane telemetry, distributed tracing, and automated self-healing controller that detects faults and repairs crashed nodes.',
-    ddiaConcept: 'Ch. 1 & Ch. 8 — Operability, MTTR Reduction & Chaos Resilience',
+      'Watches your entire system for crashes and automatically repairs broken buildings to keep downtime tiny.',
+    ddiaConcept: 'Watching & Auto-Healing Systems (Observability)',
     handles: [],
     typicalDownstream: [],
   },

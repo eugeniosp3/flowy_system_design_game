@@ -100,7 +100,7 @@ function getCloudTriggerLabel(id: CloudProviderId): string {
 }
 
 function getCloudMenuName(id: CloudProviderId): string {
-  if (id === 'generic') return 'Standard (DDIA Core)';
+  if (id === 'generic') return 'Standard (Universal)';
   return CLOUD_PROVIDERS[id].name;
 }
 
@@ -423,7 +423,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               type="button"
               onClick={onOpenCampaign}
               aria-expanded={Boolean(isSyllabusOpen)}
-              title="Open course syllabus"
+              title="Browse all lessons"
               className={`group relative overflow-hidden h-9 lg:h-8 2xl:h-9 px-2 sm:px-2.5 rounded-[2px] border flex items-center gap-1.5 transition-colors cursor-pointer min-w-0 max-w-[100px] sm:max-w-[200px] lg:max-w-[152px] xl:max-w-[208px] 2xl:max-w-[264px] ${
                 isSyllabusOpen
                   ? 'bg-[#1F232C] border-[#D8FF00]'
@@ -457,12 +457,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               {hasChaos ? (
                 <Flame
                   className="w-3.5 h-3.5 text-[#FF2E4C] shrink-0"
-                  aria-label="Active chaos event"
+                  aria-label="Active stress test"
                 />
               ) : missionCleared ? (
                 <CheckCircle2
                   className="w-3.5 h-3.5 text-[#22E584] shrink-0"
-                  aria-label="Mission complete"
+                  aria-label="Lesson complete"
                 />
               ) : null}
 
@@ -502,7 +502,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 }}
                 aria-haspopup="menu"
                 aria-expanded={cloudMenuOpen}
-                title={`Active Cloud Stack: ${activeCloudMenuName} — Click to switch`}
+                title={`Cloud Platform: ${activeCloudMenuName} — Click to switch`}
                 className={`h-9 lg:h-8 2xl:h-9 px-2 2xl:px-2.5 rounded-[2px] bg-[#181B22] hover:bg-[#1F232C] border flex items-center gap-1.5 transition-colors cursor-pointer ${
                   cloudMenuOpen
                     ? 'border-[#D8FF00]'
@@ -529,12 +529,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               {cloudMenuOpen && (
                 <div
                   role="menu"
-                  aria-label="Select cloud provider stack"
+                  aria-label="Select cloud platform"
                   className="absolute right-0 top-[calc(100%+6px)] w-64 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
                 >
                   <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A] flex items-center justify-between">
                     <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
-                      CLOUD STACK
+                      Cloud Platform
                     </span>
                     <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
                       {activeCloudTriggerLabel}
@@ -603,8 +603,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
               <button
                 type="button"
                 onClick={onOpenDebrief}
-                aria-label="Open Architecture Report"
-                title="Open Architecture Report & Capacity Estimator"
+                aria-label="Open System Report"
+                title="Open System Report & Capacity Estimator"
                 className={`group hidden md:flex h-9 w-9 lg:h-8 lg:w-8 xl:w-auto xl:px-2 2xl:h-9 2xl:px-2.5 rounded-[2px] border bg-[#181B22] hover:bg-[#1F232C] hover:border-[#D8FF00] text-[#F4F6F9] items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
                   state.missionComplete
                     ? 'border-[#22E584]'
@@ -707,8 +707,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                   }}
                   aria-haspopup="menu"
                   aria-expanded={toolsMenuOpen}
-                  aria-label="Architecture tools menu"
-                  title="Architecture tools"
+                  aria-label="More tools"
+                  title="More tools"
                   className={`relative w-9 h-9 lg:w-8 lg:h-8 2xl:w-9 2xl:h-9 rounded-[2px] border flex items-center justify-center transition-colors cursor-pointer ${
                     toolsMenuOpen
                       ? 'bg-[#1F232C] border-[#D8FF00] text-[#D8FF00]'
@@ -727,7 +727,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 {toolsMenuOpen && (
                   <div
                     role="menu"
-                    aria-label="Architecture tools"
+                    aria-label="More tools"
                     className="absolute right-0 top-[calc(100%+6px)] w-56 sm:w-52 max-w-[calc(100vw-1rem)] bg-[#111318] border border-[#3D4457] rounded-[2px] z-50 shadow-[0_14px_32px_rgba(0,0,0,0.75)] overflow-hidden"
                   >
                     <div className="px-3 py-1.5 bg-[#090A0D] border-b border-[#282D3A]">
@@ -772,7 +772,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                             active={false}
                           />
                           <span className="font-display text-[12px] font-medium truncate">
-                            Architecture Radar
+                            Health Radar
                           </span>
                         </span>
                         {showTriangleOverlay && (
@@ -795,7 +795,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                         >
                           <ClipboardList className="w-3.5 h-3.5 text-[#9BA3B4] shrink-0" />
                           <span className="font-display text-[12px] font-medium truncate">
-                            Architecture Report
+                            System Report
                           </span>
                         </button>
                       )}
@@ -817,7 +817,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                               }`}
                             />
                             <span className="font-display text-[12px] font-medium truncate">
-                              Chaos Lab
+                              Stress Tests
                             </span>
                           </span>
                           {hasChaos && (
@@ -862,7 +862,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                       <div className="sm:hidden bg-[#0D0F14] px-3 py-2.5">
                         <div className="flex items-center justify-between mb-2">
                           <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.14em] text-[#5E6678]">
-                            CLOUD STACK
+                            Cloud Platform
                           </span>
                           <span className="font-mono-tech text-[9.5px] font-semibold tracking-[0.06em] text-[#D8FF00]">
                             {activeCloudTriggerLabel}
@@ -926,25 +926,25 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         {/* Center Zone (Row 2 on < lg / Center Strip on lg+): Unboxed Swiss Telemetry + Progressive Grade Pill */}
         <div
           className="lg:order-2 w-full lg:w-auto h-9 px-2.5 sm:px-3 bg-[#0D0F14] border-t border-[#282D3A] flex items-center justify-between gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:h-auto lg:bg-transparent lg:border-t-0 lg:px-0 lg:justify-center lg:gap-1.5 xl:gap-3 2xl:gap-4 min-w-0"
-          aria-label="Live golden telemetry signals"
+          aria-label="Live system metrics"
         >
-          {/* QPS */}
+          {/* Traffic (QPS) */}
           <div
             className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
             title={
               isEmptyUnwired
-                ? `Requests per second — wire nodes to route ${Math.round(
+                ? `Traffic (requests per second) — wire buildings to handle ${Math.round(
                     telemetry.incomingQps
-                  )} incoming QPS`
-                : `Requests per second — ${Math.round(
+                  )} incoming req/s`
+                : `Traffic (requests per second) — ${Math.round(
                     telemetry.deliveredQps
-                  )} delivered of ${Math.round(
+                  )} handled of ${Math.round(
                     telemetry.incomingQps
-                  )} incoming (${Math.round(telemetry.droppedQps)} dropped)`
+                  )} incoming req/s (${Math.round(telemetry.droppedQps)} dropped)`
             }
           >
             <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-              QPS
+              Traffic
             </span>
             <span
               className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${qpsTone}`}
@@ -961,19 +961,19 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
           <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
 
-          {/* P99 */}
+          {/* Speed (P99) */}
           <div
             className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
             title={
               isEmptyUnwired
-                ? '99th-percentile latency — awaiting connected traffic'
-                : `99th-percentile latency — P99: ${Math.round(
+                ? 'Response speed (slowest 1% of requests) — waiting for wired traffic'
+                : `Response speed (slowest 1% of requests) — ${Math.round(
                     telemetry.p99LatencyMs
-                  )} ms · P50: ${Math.round(telemetry.p50LatencyMs)} ms`
+                  )} ms · Typical: ${Math.round(telemetry.p50LatencyMs)} ms`
             }
           >
             <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-              P99
+              Speed
             </span>
             <span
               className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${p99Tone}`}
@@ -993,20 +993,20 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
           <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
 
-          {/* AVAIL */}
+          {/* Uptime (Availability) */}
           <div
             className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
             title={
               isEmptyUnwired
-                ? 'Availability — awaiting connected traffic'
-                : `Availability — ${telemetry.availabilityPct.toFixed(3)}% (${
+                ? 'Uptime — % of requests succeeding (waiting for wired traffic)'
+                : `Uptime — % of requests succeeding: ${telemetry.availabilityPct.toFixed(3)}% (${
                     telemetry.availabilityNines
                   })`
             }
           >
             <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-              <span className="sm:hidden">AVL</span>
-              <span className="hidden sm:inline">AVAIL</span>
+              <span className="sm:hidden">UP</span>
+              <span className="hidden sm:inline">Uptime</span>
             </span>
             <span
               className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${availTone}`}
@@ -1017,21 +1017,21 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
 
           <div className="h-4 w-px bg-[#282D3A] shrink-0" aria-hidden="true" />
 
-          {/* COST */}
+          {/* Cost */}
           <div
             className="flex items-baseline gap-1 xl:gap-1.5 shrink-0"
             title={
               hasBudget
-                ? `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                ? `Hourly server cost — $${telemetry.costPerHour.toFixed(
                     2
                   )}/hr (Budget: $${mission.budgetPerHour}/hr)`
-                : `Hourly infrastructure cost — $${telemetry.costPerHour.toFixed(
+                : `Hourly server cost — $${telemetry.costPerHour.toFixed(
                     2
                   )}/hr`
             }
           >
             <span className="font-mono-tech text-[10px] font-medium uppercase tracking-[0.12em] text-[#5E6678]">
-              COST
+              Cost
             </span>
             <span
               className={`font-mono-tech tabular-nums text-[12px] font-semibold leading-none ${costTone}`}
@@ -1052,7 +1052,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
             </span>
           </div>
 
-          {/* Progressive DDIA Grade & Radar Pill (hidden on beginner Lessons 01–02) */}
+          {/* Progressive Health Grade & Radar Pill (hidden on beginner Lessons 01–02) */}
           {showGradePill && (
             <>
               <div
@@ -1067,16 +1067,16 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                 aria-expanded={showTriangleOverlay}
                 title={
                   isEmptyUnwired
-                    ? 'Architecture Radar — wire your nodes to compute live grade (Click to toggle)'
-                    : `Architecture Radar · Reliability ${Math.round(
+                    ? 'Health Radar — wire your buildings to see your live grade (Click to toggle)'
+                    : `Health Radar — Reliability ${Math.round(
                         telemetry.reliabilityScore
-                      )} · Availability ${Math.round(
+                      )} · Uptime ${Math.round(
                         telemetry.availabilityScore
-                      )} · Scalability ${Math.round(
+                      )} · Scale ${Math.round(
                         telemetry.scalabilityScore
                       )}${
                         spofCount > 0
-                          ? ` · ${spofCount} SPOF warning${
+                          ? ` · ${spofCount} single failure point${
                               spofCount > 1 ? 's' : ''
                             }`
                           : ''
@@ -1114,7 +1114,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
                     className={`w-1.5 h-1.5 rounded-full bg-[#FFD000] shrink-0 ${
                       showTriangleOverlay ? 'ring-1 ring-[#090A0D]' : ''
                     }`}
-                    aria-label={`${spofCount} single point of failure warnings`}
+                    aria-label={`${spofCount} single failure point warnings`}
                   />
                 )}
               </button>

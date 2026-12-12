@@ -89,27 +89,27 @@ function parseConsistencyBadge(posture: ConsistencyPosture): {
   switch (posture) {
     case 'CP (Strong ACID)':
       return {
-        short: 'CP',
-        detail: 'ACID',
+        short: 'STRICT',
+        detail: 'ZERO-LOSS',
         accentClass: 'text-[#00E5FF]',
       };
     case 'AP (Eventual)':
       return {
-        short: 'AP',
-        detail: 'EVENTUAL',
+        short: 'FAST',
+        detail: 'SPEED-FIRST',
         accentClass: 'text-[#22E584]',
       };
     case 'Hybrid (ACID + Edge)':
       return {
-        short: 'HYBRID',
-        detail: 'ACID+EDGE',
+        short: 'BALANCED',
+        detail: 'SAFE + FAST',
         accentClass: 'text-[#D8FF00]',
       };
     case 'Degraded':
     default:
       return {
-        short: 'DEGRADED',
-        detail: 'UNSTABLE',
+        short: 'STRUGGLING',
+        detail: 'ISSUES',
         accentClass: 'text-[#FF2E4C]',
       };
   }
@@ -246,18 +246,18 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
     <div className="rounded-[2px] bg-[#090A0D] border border-[#282D3A] p-3">
       <div className="flex items-center justify-between gap-2 mb-2">
         <span className="font-mono-tech text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#5E6678]">
-          OSC // LIVE TRACE
+          LIVE HISTORY
         </span>
 
-        <div className="flex items-center gap-3 font-mono-tech tabular-nums text-[10px]">
+        <div className="flex items-center gap-2.5 font-mono-tech tabular-nums text-[10px]">
           <span className="inline-flex items-center gap-1.5 text-[#F4F6F9]">
             <span className="w-2.5 h-[2px] bg-[#00E5FF]" aria-hidden="true" />
-            <span className="text-[#00E5FF] font-semibold">QPS</span>
-            <span>{formatCompactQps(currentQps)}</span>
+            <span className="text-[#00E5FF] font-semibold">Traffic</span>
+            <span>{formatCompactQps(currentQps)} req/s</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-[#F4F6F9]">
             <span className="w-2.5 h-[2px] bg-[#D8FF00]" aria-hidden="true" />
-            <span className="text-[#D8FF00] font-semibold">P99</span>
+            <span className="text-[#D8FF00] font-semibold">Speed</span>
             <span>{Math.round(currentP99Ms)}ms</span>
           </span>
         </div>
@@ -267,7 +267,7 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full h-[72px] overflow-visible block"
         role="img"
-        aria-label="Live QPS and P99 latency dual-trace oscilloscope chart"
+        aria-label="Live traffic and response speed history chart"
       >
         {/* Subtle vertical oscilloscope time divisions */}
         {[0.25, 0.5, 0.75].map((ratio) => {
@@ -370,16 +370,16 @@ const LiveTelemetrySparkline: React.FC<SparklineProps> = ({
             letterSpacing="1.2"
             fontFamily="JetBrains Mono, ui-monospace, monospace"
           >
-            ACQUIRING LIVE SIGNAL...
+            WAITING FOR TRAFFIC...
           </text>
         )}
       </svg>
 
       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-[#1D212C] font-mono-tech tabular-nums text-[9.5px] text-[#5E6678]">
         <span>
-          {windowSpanSec > 0 ? `-${windowSpanSec}s` : 'T-0s'} · PEAK{' '}
+          {windowSpanSec > 0 ? `-${windowSpanSec}s` : '0s'} · PEAK{' '}
           <span className="text-[#00E5FF] font-semibold">
-            {formatCompactQps(maxQps)} QPS
+            {formatCompactQps(maxQps)} req/s
           </span>
         </span>
         <span>
@@ -498,7 +498,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
   const metrics: HairlineMetricItem[] = [
     {
-      label: 'ERR RATE',
+      label: 'ERROR RATE',
       value: `${telemetry.errorRatePct.toFixed(2)}%`,
       valueClass:
         telemetry.errorRatePct <= 0.5
@@ -508,7 +508,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             : 'text-[#FF2E4C]',
     },
     {
-      label: 'DURABILITY',
+      label: 'DATA SAFETY',
       value: `${telemetry.durabilityPct.toFixed(2)}%`,
       valueClass:
         telemetry.durabilityPct >= 99
@@ -518,7 +518,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             : 'text-[#FF2E4C]',
     },
     {
-      label: 'AVAIL NINES',
+      label: 'UPTIME RATING',
       value: telemetry.availabilityNines,
       valueClass:
         telemetry.availabilityPct >= 99.9
@@ -530,7 +530,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               : 'text-[#FF2E4C]',
     },
     {
-      label: 'P50 / P99',
+      label: 'AVG / SLOWEST',
       value: `${Math.round(telemetry.p50LatencyMs)}/${Math.round(telemetry.p99LatencyMs)}ms`,
       valueClass:
         telemetry.p99LatencyMs <= 90
@@ -542,7 +542,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               : 'text-[#FF2E4C]',
     },
     {
-      label: 'CACHE HIT',
+      label: 'CACHE HITS',
       value: `${telemetry.cacheHitRatePct.toFixed(1)}%`,
       valueClass:
         telemetry.cacheHitRatePct >= 40
@@ -550,7 +550,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
           : 'text-[#5E6678]',
     },
     {
-      label: 'CDN OFFLOAD',
+      label: 'CDN HANDLED',
       value: `${telemetry.cdnOffloadPct.toFixed(1)}%`,
       valueClass:
         telemetry.cdnOffloadPct >= 25
@@ -558,7 +558,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
           : 'text-[#5E6678]',
     },
     {
-      label: 'CHUNK RATE',
+      label: 'FILES SPLIT',
       value: `${telemetry.chunkedFreightPct.toFixed(1)}%`,
       valueClass:
         telemetry.chunkedFreightPct >= 40
@@ -566,7 +566,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
           : 'text-[#5E6678]',
     },
     {
-      label: 'REPL LAG',
+      label: 'SYNC DELAY',
       value: `${Math.round(telemetry.replicationLagMs)}ms`,
       valueClass:
         telemetry.replicationLagMs <= 150
@@ -579,7 +579,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
   return (
     <section
-      aria-label="DDIA System Design Triangle Radar"
+      aria-label="System Health Radar"
       className={`relative flex max-h-full flex-col overflow-hidden rounded-t-[4px] sm:rounded-[2px] bg-[#111318] border-t sm:border border-[#3D4457] shadow-[0_16px_40px_rgba(0,0,0,0.72)] text-[#F4F6F9] select-none transition-[width] duration-200 ${
         isCompact
           ? 'w-full md:w-[304px] 2xl:w-[328px] max-w-full'
@@ -596,7 +596,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
       <div className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 sm:py-3 bg-[#111318] border-b border-[#282D3A]">
         <div className="min-w-0">
           <div className="font-mono-tech text-[9.5px] font-medium uppercase tracking-[0.16em] text-[#5E6678] leading-none">
-            SYS // DDIA TRIAD
+            SYSTEM HEALTH
           </div>
           <div className="flex items-center gap-2 mt-1">
             <span
@@ -609,7 +609,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
                 fontFamily: "'Space Grotesk', var(--font-display), sans-serif",
               }}
             >
-              DDIA Triangle
+              Health Radar
             </h2>
           </div>
         </div>
@@ -619,18 +619,18 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             className="hidden min-[380px]:inline-block font-mono-tech tabular-nums text-[10px] text-[#9BA3B5] px-2 py-0.5 rounded-[2px] bg-[#090A0D] border border-[#282D3A]"
             title="Simulation elapsed time"
           >
-            T+{formatElapsed(telemetry.elapsedSec)}
+            Time {formatElapsed(telemetry.elapsedSec)}
           </span>
           <button
             type="button"
             onClick={handleToggleMode}
             title={
               isCompact
-                ? 'Expand full telemetry breakdown'
-                : 'Switch to compact radar'
+                ? 'Expand detailed stats'
+                : 'Switch to compact view'
             }
             aria-label={
-              isCompact ? 'Expand telemetry radar' : 'Compact telemetry radar'
+              isCompact ? 'Expand health radar' : 'Compact health radar'
             }
             className="hidden md:flex w-8 h-8 rounded-[2px] border border-transparent hover:border-[#282D3A] hover:bg-[#181B22] text-[#5E6678] hover:text-[#F4F6F9] items-center justify-center transition-colors cursor-pointer"
           >
@@ -644,8 +644,8 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             <button
               type="button"
               onClick={onClose}
-              title="Close DDIA Triangle overlay"
-              aria-label="Close DDIA Triangle overlay"
+              title="Close Health Radar"
+              aria-label="Close Health Radar"
               className="w-9 h-9 lg:w-7 lg:h-7 rounded-[2px] border border-transparent hover:border-[#FF2E4C]/60 hover:bg-[#181B22] text-[#5E6678] hover:text-[#FF2E4C] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
@@ -659,8 +659,8 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
         {/* Stark Obsidian (#090A0D) Triangle Oscilloscope Plot Field */}
         <div className="rounded-[2px] bg-[#090A0D] border border-[#282D3A] p-3 relative">
           <div className="flex items-center justify-between font-mono-tech text-[9px] uppercase tracking-[0.14em] text-[#5E6678] mb-1">
-            <span>PLOT // 01</span>
-            <span>REL · AVL · SCL</span>
+            <span>3 CORE PILLARS</span>
+            <span>RELIABILITY · UPTIME · SCALE</span>
           </div>
 
           <svg
@@ -671,7 +671,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
                 : 'max-h-[168px] sm:max-h-[192px] md:max-h-[212px] 2xl:max-h-[244px]'
             }`}
             role="img"
-            aria-label={`DDIA radar: Reliability ${Math.round(rel)}, Availability ${Math.round(
+            aria-label={`System health radar: Reliability ${Math.round(rel)}, Uptime ${Math.round(
               avl
             )}, Scalability ${Math.round(scl)}, Grade ${telemetry.overallGrade}`}
           >
@@ -907,7 +907,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               {Math.round(scl)}
             </text>
 
-            {/* Bottom-Right: AVAILABILITY */}
+            {/* Bottom-Right: UPTIME */}
             <text
               x={256}
               y={216}
@@ -918,7 +918,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
               letterSpacing="1.6"
               fontFamily="Space Grotesk, Barlow Condensed, sans-serif"
             >
-              AVAILABILITY
+              UPTIME
             </text>
             <text
               x={256}
@@ -934,14 +934,14 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
           </svg>
         </div>
 
-        {/* Flush Hairline Posture Strip (Consistency · Maintainability · SPOF) */}
+        {/* Flush Hairline Posture Strip (Data Mode · Simplicity · Weak Spots) */}
         <div className="grid grid-cols-3 border border-[#282D3A] rounded-[2px] divide-x divide-[#282D3A] bg-[#090A0D]">
           <div
             className="px-2.5 py-2 min-w-0"
-            title={`Consistency posture: ${telemetry.consistencyPosture}`}
+            title={`Data mode: ${consistency.short} (${consistency.detail})`}
           >
             <div className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#5E6678] leading-none">
-              POSTURE
+              DATA MODE
             </div>
             <div
               className={`font-mono-tech text-[11px] font-bold tracking-[0.04em] mt-1 truncate ${consistency.accentClass}`}
@@ -952,10 +952,10 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
 
           <div
             className="px-2.5 py-2 min-w-0"
-            title={`Maintainability score: ${Math.round(maint)}/100`}
+            title={`Simplicity score: ${Math.round(maint)}/100`}
           >
             <div className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#5E6678] leading-none">
-              MAINT
+              SIMPLICITY
             </div>
             <div
               className={`font-mono-tech tabular-nums text-[11px] font-bold mt-1 ${scoreColorClass(maint)}`}
@@ -969,19 +969,19 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             className="px-2.5 py-2 min-w-0"
             title={
               spofCount === 0
-                ? 'No Single Points of Failure detected'
-                : `Single Points of Failure (${spofCount}): ${spofLabels.join(', ')}`
+                ? 'No Single Failure Points detected'
+                : `Single Failure Points (${spofCount}): ${spofLabels.join(', ')}`
             }
           >
             <div className="font-mono-tech text-[9px] uppercase tracking-[0.12em] text-[#5E6678] leading-none">
-              SPOF
+              WEAK SPOTS
             </div>
             <div
               className={`font-mono-tech tabular-nums text-[11px] font-bold mt-1 truncate ${
                 spofCount === 0 ? 'text-[#22E584]' : 'text-[#FFD000]'
               }`}
             >
-              {spofCount === 0 ? '0 RISK' : `${spofCount} WARN`}
+              {spofCount === 0 ? '0 RISKS' : `${spofCount} AT RISK`}
             </div>
           </div>
         </div>
@@ -992,7 +992,7 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="font-mono-tech text-[9.5px] font-medium uppercase tracking-[0.16em] text-[#5E6678]">
-                  TEL // DIAGNOSTIC READOUT
+                  DETAILED STATS
                 </span>
                 <span className="font-mono-tech text-[9.5px] uppercase tracking-[0.12em] text-[#5E6678]">
                   {consistency.detail}
@@ -1049,13 +1049,14 @@ export const TriangleRadar: React.FC<TriangleRadarProps> = ({
                 <div className="min-w-0 leading-snug text-[#F4F6F9]">
                   {telemetry.activeFaults > 0 && (
                     <span className="font-mono-tech font-bold text-[#FF2E4C] uppercase mr-1.5">
-                      {telemetry.activeFaults} ACTIVE FAULT
-                      {telemetry.activeFaults > 1 ? 'S' : ''} ·
+                      {telemetry.activeFaults} ACTIVE ISSUE
+                      {telemetry.activeFaults > 1 ? 'S' : ''}
+                      {spofCount > 0 ? ' ·' : ''}
                     </span>
                   )}
                   {spofCount > 0 && (
                     <span className="text-[#9BA3B5]">
-                      SPOF:{' '}
+                      Single Failure Point:{' '}
                       <span className="font-mono-tech text-[#FFD000]">
                         {spofLabels.slice(0, 4).join(', ')}
                         {spofLabels.length > 4

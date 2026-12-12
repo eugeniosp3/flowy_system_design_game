@@ -43,43 +43,43 @@ interface ChaosCardSpec {
 const CHAOS_CARDS: readonly ChaosCardSpec[] = [
   {
     type: 'node_crash',
-    title: 'Kill Random Node',
-    subtitle: 'Terminates a live node to expose SPOFs & test failover',
+    title: 'Crash a Random Server',
+    subtitle: 'Knocks out one building to test if your backups keep traffic running',
     icon: ServerCrash,
     accentColor: '#FF2E4C',
-    badgeText: 'FAULT',
+    badgeText: 'CRASH',
   },
   {
     type: 'celebrity_spike',
-    title: 'Celebrity 3x Spike',
-    subtitle: 'Viral hot-key flood hammering edge caches & databases',
+    title: 'Viral Traffic Spike (3x)',
+    subtitle: 'A sudden viral post floods your caches and databases with 3x traffic',
     icon: Flame,
     accentColor: '#FFD000',
-    badgeText: 'HOT-KEY',
+    badgeText: 'SPIKE',
   },
   {
     type: 'ddos_wave',
-    title: 'DDoS Attack Wave',
-    subtitle: 'Abusive botnet surge testing WAF & rate limiters',
+    title: 'Bot Attack Wave',
+    subtitle: 'A flood of fake bot traffic tests your Firewall and traffic limits',
     icon: ShieldAlert,
     accentColor: '#FF2E4C',
-    badgeText: 'SEC',
+    badgeText: 'ATTACK',
   },
   {
     type: 'freight_surge',
-    title: '4K Freight Surge',
-    subtitle: 'Heavy 4MB+ upload wave stressing chunkers & storage',
+    title: 'Heavy Video Upload Surge',
+    subtitle: 'Huge video uploads hit at once, testing your file splitters and storage',
     icon: Truck,
     accentColor: '#FF6B1A',
-    badgeText: 'MEDIA',
+    badgeText: 'UPLOADS',
   },
   {
     type: 'region_brownout',
-    title: 'Region Brownout',
-    subtitle: 'Degrades AZ latency & drains node health across the city grid',
+    title: 'Region Slowdown',
+    subtitle: 'Slows down your data center and weakens buildings across the map',
     icon: CloudOff,
     accentColor: '#FFD000',
-    badgeText: 'AZ-LOSS',
+    badgeText: 'OUTAGE',
     fullWidth: true,
   },
 ];
@@ -97,8 +97,8 @@ interface TrafficChannelSpec {
 const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   {
     key: 'read',
-    label: 'Reads',
-    tag: 'GET',
+    label: 'Page & Data Reads',
+    tag: 'READ',
     colorHex: '#00E5FF',
     maxQps: 260,
     step: 5,
@@ -106,8 +106,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'write',
-    label: 'Writes',
-    tag: 'POST',
+    label: 'Saves & Updates',
+    tag: 'SAVE',
     colorHex: '#FF6B1A',
     maxQps: 180,
     step: 5,
@@ -115,8 +115,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'static',
-    label: 'Static',
-    tag: 'CDN',
+    label: 'Images & Videos',
+    tag: 'MEDIA',
     colorHex: '#22E584',
     maxQps: 220,
     step: 5,
@@ -124,8 +124,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'freight_truck',
-    label: '4K Freight Trucks',
-    tag: '4MB+',
+    label: 'Large Video Uploads',
+    tag: 'BIG FILE',
     colorHex: '#FFD000',
     maxQps: 60,
     step: 1,
@@ -133,8 +133,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'realtime',
-    label: 'Realtime WS',
-    tag: 'WSS',
+    label: 'Live Chat',
+    tag: 'CHAT',
     colorHex: '#38F2D6',
     maxQps: 180,
     step: 5,
@@ -142,8 +142,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'celebrity',
-    label: 'Celebrity Hot-Keys',
-    tag: 'HOT',
+    label: 'Viral Spikes',
+    tag: 'VIRAL',
     colorHex: '#FF3B9A',
     maxQps: 160,
     step: 5,
@@ -151,8 +151,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'payment',
-    label: 'Payments',
-    tag: 'ACID',
+    label: 'Checkout Payments',
+    tag: 'SAFE',
     colorHex: '#F4F6F9',
     maxQps: 90,
     step: 2,
@@ -160,8 +160,8 @@ const TRAFFIC_CHANNELS: readonly TrafficChannelSpec[] = [
   },
   {
     key: 'attack',
-    label: 'Attacks',
-    tag: 'DDoS',
+    label: 'Bot Attacks',
+    tag: 'BOTS',
     colorHex: '#FF2E4C',
     maxQps: 160,
     step: 5,
@@ -192,7 +192,7 @@ const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   },
   {
     id: 'youtube',
-    label: '4K Media',
+    label: 'Heavy Video',
     mix: {
       read: 90,
       write: 20,
@@ -220,7 +220,7 @@ const SANDBOX_PRESETS: readonly SandboxPreset[] = [
   },
   {
     id: 'siege',
-    label: 'DDoS Siege',
+    label: 'Bot Attack',
     mix: {
       read: 70,
       write: 30,
@@ -322,7 +322,7 @@ export function ChaosDeck({
 
   return (
     <aside
-      aria-label="GameDay Chaos and Traffic Deck"
+      aria-label="Stress Tests and Traffic Mix"
       className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[72dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-[#3D4457] bg-[#111318] shadow-[0_-12px_36px_rgba(0,0,0,0.75)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(60dvh,450px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:right-3 md:z-30 md:w-[356px] xl:w-[376px] 2xl:w-[404px] md:max-h-[calc(100%-8.5rem-env(safe-area-inset-bottom,0px))] md:shadow-[0_14px_34px_rgba(0,0,0,0.72)]"
     >
       {/* Top 2px Marathon crimson accent bar */}
@@ -334,7 +334,7 @@ export function ChaosDeck({
           <div className="flex min-w-0 items-center gap-2">
             <Flame className="h-4 w-4 shrink-0 text-[#FF2E4C]" />
             <h2 className="truncate font-display text-[15px] font-bold leading-tight tracking-[-0.01em] text-[#F4F6F9]">
-              GameDay Chaos Deck
+              Stress Tests
             </h2>
             {activeChaosCount > 0 && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-[2px] bg-[#FF2E4C] px-1.5 py-0.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-wider text-[#090A0D]">
@@ -347,7 +347,7 @@ export function ChaosDeck({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Chaos Deck"
+            aria-label="Close Stress Tests"
             className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
           >
             <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
@@ -356,11 +356,11 @@ export function ChaosDeck({
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] leading-none">
           <span className="uppercase tracking-[0.14em] text-[#5E6678]">
-            Fault Injection // Traffic Mix
+            Failure Tests · Traffic Mix
           </span>
           <span className="inline-flex items-center gap-1 font-semibold text-[#22E584] tabular-nums">
             <ShieldCheck className="h-3 w-3" />
-            Survived: {state.chaosSurvivedCount}
+            Passed: {state.chaosSurvivedCount}
           </span>
         </div>
       </header>
@@ -374,10 +374,10 @@ export function ChaosDeck({
               id="chaos-injector-heading"
               className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]"
             >
-              Chaos Injector
+              Trigger a Stress Test
             </h3>
             <span className="font-mono-tech text-[10px] text-[#5E6678]">
-              1-Click Faults
+              1-Click Tests
             </span>
           </div>
 
@@ -448,7 +448,7 @@ export function ChaosDeck({
               id="traffic-mix-heading"
               className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]"
             >
-              {isSandbox ? 'Sandbox Traffic Storm' : 'Live Traffic Mix'}
+              {isSandbox ? 'Custom Traffic Mix' : 'Lesson Traffic Mix'}
             </h3>
 
             <div className="flex items-center gap-2">
@@ -459,10 +459,10 @@ export function ChaosDeck({
                     : 'border border-[#282D3A] bg-[#181B22] text-[#7C8599]'
                 }`}
               >
-                {isSandbox ? 'Interactive' : 'Mission'}
+                {isSandbox ? 'Custom' : 'Fixed'}
               </span>
               <span className="font-mono-tech text-[11px] font-bold text-[#F4F6F9] tabular-nums">
-                {Math.round(totalConfiguredQps)} QPS
+                {Math.round(totalConfiguredQps)} req/s
               </span>
             </div>
           </div>
@@ -478,7 +478,7 @@ export function ChaosDeck({
                   return (
                     <div
                       key={ch.key}
-                      title={`${ch.label}: ${val} QPS (${Math.round(share)}%)`}
+                      title={`${ch.label}: ${val} req/s (${Math.round(share)}%)`}
                       className="h-full transition-[width] duration-200"
                       style={{
                         width: `${share}%`,
@@ -494,9 +494,9 @@ export function ChaosDeck({
 
             {Math.abs(state.telemetry.incomingQps - totalConfiguredQps) >= 3 && (
               <div className="flex items-center justify-between font-mono-tech text-[10px] font-semibold text-[#FFD000]">
-                <span>Live chaos-adjusted ingress</span>
+                <span>Live traffic with active stress tests</span>
                 <span className="tabular-nums">
-                  {Math.round(state.telemetry.incomingQps)} QPS
+                  {Math.round(state.telemetry.incomingQps)} req/s
                 </span>
               </div>
             )}
@@ -551,7 +551,7 @@ export function ChaosDeck({
                         <span className="truncate text-[12px] font-medium text-[#F4F6F9]">
                           {ch.label}
                         </span>
-                        <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-[#5E6678]">
+                        <span className="shrink-0 whitespace-nowrap font-mono-tech text-[9px] font-semibold uppercase tracking-wider text-[#5E6678]">
                           {ch.tag}
                         </span>
                       </div>
@@ -559,7 +559,7 @@ export function ChaosDeck({
                         <span className="font-bold text-[#F4F6F9]">
                           {value}
                         </span>
-                        <span className="text-[9.5px] text-[#5E6678]">QPS</span>
+                        <span className="text-[9.5px] text-[#5E6678]">req/s</span>
                       </div>
                     </div>
 
@@ -567,7 +567,7 @@ export function ChaosDeck({
                       <div className="flex min-w-0 flex-1 items-center py-2 touch-pan-x">
                         <input
                           type="range"
-                          aria-label={`${ch.label} QPS`}
+                          aria-label={`${ch.label} requests per second`}
                           min={0}
                           max={ch.maxQps}
                           step={ch.step}
@@ -619,7 +619,7 @@ export function ChaosDeck({
                         <span className="shrink-0 font-mono-tech text-[10.5px] font-bold text-[#F4F6F9] tabular-nums">
                           {value}{' '}
                           <span className="font-normal text-[#7C8599]">
-                            QPS · {sharePct}%
+                            req/s · {sharePct}%
                           </span>
                         </span>
                       </div>
@@ -641,9 +641,9 @@ export function ChaosDeck({
 
           {!isSandbox && (
             <p className="rounded-[2px] border border-[#282D3A] border-l-2 border-l-[#FFD000] bg-[#181B22] px-3 py-2 text-[11px] leading-snug text-[#9BA3B4]">
-              Mission traffic profile is fixed for objective scoring. Switch to{' '}
-              <span className="font-semibold text-[#D8FF00]">Sandbox</span> to
-              unlock custom storm sliders.
+              Traffic levels are locked in lessons so scoring stays fair. Switch
+              to <span className="font-semibold text-[#D8FF00]">Sandbox</span>{' '}
+              to unlock custom traffic sliders.
             </p>
           )}
         </section>

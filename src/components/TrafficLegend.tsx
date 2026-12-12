@@ -31,59 +31,59 @@ const PACKET_ORDER: readonly PacketKind[] = [
 const PACKET_SPECS: Readonly<Record<PacketKind, PacketLegendSpec>> = {
   read: {
     kind: 'read',
-    label: 'API Read',
+    label: 'Page & Data Reads',
     dotClass: 'bg-[#00E5FF]',
     hintClass: 'text-[#00E5FF]',
   },
   write: {
     kind: 'write',
-    label: 'DB Write',
+    label: 'Saves & Updates',
     dotClass: 'bg-[#FF6B1A]',
     hintClass: 'text-[#FF6B1A]',
   },
   static: {
     kind: 'static',
-    label: 'Static / Media',
-    hint: 'wants CDN',
+    label: 'Images & Videos',
+    hint: 'send to CDN',
     dotClass: 'bg-[#22E584]',
     hintClass: 'text-[#22E584]',
   },
   freight_truck: {
     kind: 'freight_truck',
-    label: 'Large File / 4K Truck',
-    hint: 'route to Chunker',
+    label: 'Large Video Uploads',
+    hint: 'send to File Splitter',
     dotClass: 'bg-[#FF6B1A]',
     hintClass: 'text-[#FF6B1A]',
   },
   chunk: {
     kind: 'chunk',
-    label: 'Split File Chunks',
+    label: 'Split File Pieces',
     dotClass: 'bg-[#FFD000]',
     hintClass: 'text-[#FFD000]',
   },
   realtime: {
     kind: 'realtime',
-    label: 'WebSocket Chat',
+    label: 'Live Chat Messages',
     dotClass: 'bg-[#00E5FF]',
     hintClass: 'text-[#00E5FF]',
   },
   celebrity: {
     kind: 'celebrity',
-    label: 'Celebrity Hot-Key',
+    label: 'Viral Celebrity Spike',
     dotClass: 'bg-[#FF3B9A]',
     hintClass: 'text-[#FF3B9A]',
   },
   payment: {
     kind: 'payment',
-    label: 'ACID Payment',
-    hint: '0% loss',
+    label: 'Checkout Payments',
+    hint: 'must never drop',
     dotClass: 'bg-[#FFD000]',
     hintClass: 'text-[#FFD000]',
   },
   attack: {
     kind: 'attack',
-    label: 'DDoS Attack',
-    hint: 'block at WAF Gateway',
+    label: 'Bot Attack Flood',
+    hint: 'block at Firewall',
     dotClass: 'bg-[#FF2E4C]',
     hintClass: 'text-[#FF2E4C]',
   },
@@ -434,7 +434,7 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
             aria-hidden="true"
           />
           <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.12em] text-[#9BA3B4] transition-colors group-hover:text-[#F4F6F9]">
-            <span className="min-[380px]:hidden">PKT</span>
+            <span className="min-[380px]:hidden">LIVE</span>
             <span className="hidden min-[380px]:inline">TRAFFIC</span>
           </span>
           <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums text-[#F4F6F9]">
@@ -520,8 +520,8 @@ export const TrafficLegend: React.FC<TrafficLegendProps> = ({
 
             const tooltipText =
               kind === 'chunk'
-                ? `${spec.label} • ${liveCount} in flight`
-                : `${spec.label}${spec.hint ? ` (${spec.hint})` : ''} • ${liveCount} in flight • ${formatQps(qps)} QPS`;
+                ? `${spec.label} • ${liveCount} active now`
+                : `${spec.label}${spec.hint ? ` (${spec.hint})` : ''} • ${liveCount} active now • ${formatQps(qps)} req/s`;
 
             return (
               <div

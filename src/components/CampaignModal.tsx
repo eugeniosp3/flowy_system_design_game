@@ -17,36 +17,45 @@ interface SyllabusSection {
 }
 
 const SYLLABUS_SECTIONS: readonly SyllabusSection[] = [
-  { act: 'foundations', label: '1. Foundations' },
-  { act: 'scale', label: '2. Scaling' },
-  { act: 'staff-boss', label: '3. Big Tech Challenges' },
-  { act: 'sandbox', label: '4. Sandbox', rightTag: 'Free Lab' },
+  { act: 'foundations', label: '1. The Basics' },
+  { act: 'scale', label: '2. Scaling Up' },
+  { act: 'staff-boss', label: '3. Real-World Apps' },
+  { act: 'sandbox', label: '4. Sandbox', rightTag: 'Free Build' },
 ];
 
 const CONCISE_TITLES: Record<string, string> = {
+  L1: 'Your First Web App',
+  L2: 'Handle Traffic Spikes',
+  L3: 'Speed Up Slow Reads',
+  L4: 'Fast Files Worldwide',
+  L5: 'Scale Database Reads',
+  L6: 'Handle Huge Uploads',
+  L7: 'Block Bad Traffic',
+  L8: 'Split a Huge Database',
+  L9: 'Survive Server Crashes',
   B1: 'Build YouTube',
   B2: 'Build Meta News Feed',
   B3: 'Build WhatsApp',
   B4: 'Build Stripe',
   B5: 'Build Netflix',
-  sandbox: 'Architect Sandbox',
+  sandbox: 'Free-Build Sandbox',
 };
 
 const TOPIC_LABELS: Record<string, string> = {
   L1: 'Web Basics',
-  L2: 'Load Balancing',
-  L3: 'Caching',
-  L4: 'Edge CDN',
-  L5: 'Read Replicas',
-  L6: 'Async Queues',
-  L7: 'Rate Limiting',
+  L2: 'Splitting Traffic',
+  L3: 'Fast Caching',
+  L4: 'Global Files',
+  L5: 'Database Copies',
+  L6: 'Big Uploads',
+  L7: 'Bot Protection',
   L8: 'DB Sharding',
-  L9: 'Zero SPOF',
-  B1: 'Video Pipeline',
-  B2: 'Fan-Out Feed',
-  B3: 'Realtime Chat',
-  B4: 'ACID Ledger',
-  B5: 'Multi-Region',
+  L9: 'Crash Recovery',
+  B1: 'Video Uploads',
+  B2: 'Viral Posts',
+  B3: 'Live Chat',
+  B4: 'Safe Payments',
+  B5: 'Global Stream',
   sandbox: 'Free Build',
 };
 
@@ -153,13 +162,13 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
               id="syllabus-drawer-title"
               className="font-display text-[15px] font-bold tracking-tight text-[#F4F6F9]"
             >
-              Course Syllabus
+              All Lessons
             </h2>
             <button
               type="button"
               onClick={onClose}
               title="Close (Esc)"
-              aria-label="Close syllabus"
+              aria-label="Close lessons"
               className="inline-flex items-center justify-center w-9 h-9 lg:w-8 lg:h-8 rounded-[2px] text-[#9BA3B4] hover:text-[#F4F6F9] hover:bg-[#181B22] border border-transparent hover:border-[#282D3A] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#D8FF00]"
             >
               <X className="w-4 h-4" />
@@ -195,7 +204,7 @@ export const CampaignModal: React.FC<CampaignModalProps> = ({
         </header>
 
         <nav
-          aria-label="Course syllabus lessons"
+          aria-label="All lessons"
           className="flex-1 overflow-y-auto overscroll-contain pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-[env(safe-area-inset-left,0px)]"
         >
           {SYLLABUS_SECTIONS.map((section) => {

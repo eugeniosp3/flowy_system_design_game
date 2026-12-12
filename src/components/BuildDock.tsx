@@ -437,7 +437,7 @@ export function BuildDock({
                 {/* Hairline Spec Strip */}
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-[#282D3A] pt-2 font-mono-tech text-[10px] leading-none tabular-nums text-[#9BA3B4]">
                   <span className="text-[#F4F6F9]">
-                    {hoveredEntry.baseCapacityQps} QPS
+                    {hoveredEntry.baseCapacityQps} req/s
                   </span>
                   <span className="text-[#454D61]">·</span>
                   <span>{hoveredMeta.effectiveLatency}ms</span>
@@ -451,16 +451,16 @@ export function BuildDock({
                         : 'font-semibold text-[#FF2E4C]'
                     }
                   >
-                    Cap {hoveredCap.currentCount}/{hoveredCap.maxCount}
+                    Limit {hoveredCap.currentCount}/{hoveredCap.maxCount}
                   </span>
                 </div>
 
                 {/* Selectable Variants / Modes preview */}
                 {hoveredGuide.variants && hoveredGuide.variants.length > 0 && (
                   <div className="text-[10.5px] leading-snug text-[#00E5FF]">
-                    Modes:{' '}
+                    Options:{' '}
                     {hoveredGuide.variants.map((v) => v.label).join(' / ')}{' '}
-                    (click after drop)
+                    (click building after placing)
                   </div>
                 )}
 
@@ -473,7 +473,7 @@ export function BuildDock({
                   >
                     {hoveredCap.allowed
                       ? 'Right-click for guide'
-                      : 'Hard cap reached'}
+                      : 'Limit reached'}
                   </span>
                   <button
                     type="button"
@@ -498,7 +498,7 @@ export function BuildDock({
         PinnedIcon && (
           <div
             role="dialog"
-            aria-label={`${pinnedMeta.serviceName} Quick Reference`}
+            aria-label={`${pinnedMeta.serviceName} Guide`}
             className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto translate-x-0 flex-col overflow-hidden rounded-[2px] border border-[#3D4457] bg-[#111318] shadow-[0_16px_36px_rgba(0,0,0,0.82)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:max-h-[min(62dvh,calc(100dvh-10rem),520px)] sm:w-[400px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 2xl:w-[436px]"
           >
             {/* Top 2px solid color bar */}
@@ -549,7 +549,7 @@ export function BuildDock({
               <button
                 type="button"
                 onClick={() => setPinnedKind(null)}
-                aria-label="Close quick reference"
+                aria-label="Close guide"
                 className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#111318] text-[#9BA3B4] transition-colors hover:border-[#3D4457] hover:text-[#F4F6F9] cursor-pointer"
               >
                 <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
@@ -583,7 +583,7 @@ export function BuildDock({
                 <div className="grid grid-cols-3 divide-x divide-[#282D3A] rounded-[2px] border border-[#282D3A] bg-[#111318] font-mono-tech tabular-nums">
                   <div className="px-2 py-1.5">
                     <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
-                      On Canvas
+                      Placed
                     </div>
                     <div
                       className={`mt-0.5 text-xs font-bold ${
@@ -595,7 +595,7 @@ export function BuildDock({
                   </div>
                   <div className="px-2 py-1.5">
                     <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
-                      Expected
+                      Suggested
                     </div>
                     <div
                       className={`mt-0.5 text-xs font-bold ${
@@ -614,7 +614,7 @@ export function BuildDock({
                   </div>
                   <div className="px-2 py-1.5">
                     <div className="text-[8.5px] uppercase tracking-[0.08em] text-[#6E778B]">
-                      Hard Cap
+                      Max Limit
                     </div>
                     <div className="mt-0.5 text-xs font-bold text-[#F4F6F9]">
                       max {pinnedCap.maxCount}
@@ -624,7 +624,7 @@ export function BuildDock({
 
                 <div className="text-[11px] leading-snug text-[#9BA3B4]">
                   <span className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#FFD000]">
-                    Sweet Spot ({pinnedGuide.sweetSpot}):{' '}
+                    Recommended ({pinnedGuide.sweetSpot}):{' '}
                   </span>
                   {pinnedGuide.scalingRule}
                 </div>
@@ -646,7 +646,7 @@ export function BuildDock({
                     <span>
                       {!pinnedCap.allowed
                         ? pinnedGuide.capTitle
-                        : `Why Hard-Capped at ${pinnedCap.maxCount}?`}
+                        : `Why limited to ${pinnedCap.maxCount}?`}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] leading-snug text-[#9BA3B4]">
@@ -654,7 +654,7 @@ export function BuildDock({
                   </p>
                   <p className="mt-1 text-[10.5px] leading-snug text-[#FFD000]">
                     <span className="font-mono-tech text-[9px] font-bold uppercase tracking-[0.08em]">
-                      Better Scaling:{' '}
+                      Try instead:{' '}
                     </span>
                     {pinnedGuide.recommendedAlternative}
                   </p>
@@ -667,10 +667,10 @@ export function BuildDock({
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#00E5FF]">
                       <Sliders className="h-3 w-3" />
-                      {pinnedGuide.variantGroupLabel ?? 'Selectable Modes'}
+                      {pinnedGuide.variantGroupLabel ?? 'Options'}
                     </span>
                     <span className="font-mono-tech text-[9px] text-[#6E778B]">
-                      Tap node after drop
+                      Click building after placing
                     </span>
                   </div>
 
@@ -749,7 +749,7 @@ export function BuildDock({
                               {variant.bestFor}
                             </div>
                             <div className="font-mono-tech text-[9.5px] text-[#00E5FF]">
-                              Sim: {variant.simEffect}
+                              Effect: {variant.simEffect}
                             </div>
                           </div>
                         </div>
@@ -764,12 +764,12 @@ export function BuildDock({
                 <div className="px-2.5 py-1.5">
                   <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#6E778B]">
                     <Gauge className="h-2.5 w-2.5 text-[#00E5FF]" />
-                    Capacity
+                    Max Traffic
                   </div>
                   <div className="mt-0.5 font-mono-tech text-xs font-semibold text-[#F4F6F9] tabular-nums">
                     {pinnedEntry.baseCapacityQps}{' '}
                     <span className="text-[10px] font-normal text-[#6E778B]">
-                      QPS
+                      req/s
                     </span>
                   </div>
                 </div>
@@ -777,7 +777,7 @@ export function BuildDock({
                 <div className="px-2.5 py-1.5">
                   <div className="flex items-center gap-1 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[#6E778B]">
                     <Timer className="h-2.5 w-2.5 text-[#22E584]" />
-                    Latency
+                    Delay
                   </div>
                   <div className="mt-0.5 flex items-baseline gap-1 font-mono-tech text-xs font-semibold text-[#F4F6F9] tabular-nums">
                     <span>{pinnedMeta.effectiveLatency}ms</span>
@@ -817,7 +817,7 @@ export function BuildDock({
                   <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
                   <div className="min-w-0">
                     <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#6E778B]">
-                      DDIA Concept
+                      Core Concept
                     </span>
                     <p className="text-[11px] font-medium leading-snug text-[#F4F6F9]">
                       {pinnedEntry.ddiaConcept}
@@ -829,7 +829,7 @@ export function BuildDock({
                   <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FFD000]" />
                   <div className="min-w-0">
                     <span className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-[#FFD000]">
-                      Staff Note · {providerProfile.name}
+                      Pro Tip · {providerProfile.name}
                     </span>
                     <p className="mt-0.5 text-[11px] leading-snug text-[#9BA3B4]">
                       {pinnedMeta.staffNote}
@@ -844,9 +844,9 @@ export function BuildDock({
               <span className="font-mono-tech text-[9.5px] text-[#6E778B]">
                 {pinnedCap.allowed
                   ? pinnedGuide.variants && pinnedGuide.variants.length > 0
-                    ? 'Drop on canvas, then tap to switch modes.'
-                    : 'Tap Guide or right-click a building for specs'
-                  : `Hard-capped at ${pinnedCap.maxCount} for realistic scaling.`}
+                    ? 'Place on map, then click to switch options.'
+                    : 'Click Guide or right-click a building for details'
+                  : `Limited to ${pinnedCap.maxCount} for realistic scaling.`}
               </span>
 
               {pinnedCap.allowed ? (
@@ -858,7 +858,7 @@ export function BuildDock({
                   }}
                   className="shrink-0 rounded-[2px] border border-[#D8FF00] bg-[#D8FF00] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#090A0D] transition-colors hover:bg-[#E4FF4D] cursor-pointer"
                 >
-                  Place {pinnedMeta.shortLabel}
+                  Place {pinnedEntry.name}
                 </button>
               ) : (
                 <button
@@ -870,7 +870,7 @@ export function BuildDock({
                   className="flex shrink-0 items-center gap-1 rounded-[2px] border border-[#FF2E4C] bg-[#FF2E4C] px-2.5 py-1.5 lg:py-1 font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:bg-[#E02440] cursor-pointer"
                 >
                   <Lock className="h-3 w-3" />
-                  MAX {pinnedCap.currentCount}/{pinnedCap.maxCount}
+                  Limit Reached ({pinnedCap.currentCount}/{pinnedCap.maxCount})
                 </button>
               )}
             </div>
@@ -879,7 +879,7 @@ export function BuildDock({
 
       {/* 2-Row Compact Mobile (< sm) -> Single-Row Tablet/Desktop (sm+) Marathon Build Dock */}
       <nav
-        aria-label="Architecture Build Dock"
+        aria-label="Building Dock"
         className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-[2px] border border-[#282D3A] bg-[#111318] p-1.5 sm:px-2 sm:py-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
       >
         {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
@@ -944,8 +944,8 @@ export function BuildDock({
                       aria-pressed={isPlacing}
                       aria-label={
                         isCapped
-                          ? `${meta.serviceName} capped at ${cap.currentCount} of ${cap.maxCount}. Tap for scaling guidance, right-click for guide.`
-                          : `Place ${meta.serviceName}. Tap Guide or right-click for quick guide.`
+                          ? `${meta.serviceName} limit reached (${cap.currentCount} of ${cap.maxCount}). Click for tips, right-click for guide.`
+                          : `Place ${meta.serviceName}. Click Guide or right-click for building guide.`
                       }
                       onClick={() => handlePlaceClick(kind)}
                       onContextMenu={(e) => {
@@ -1027,8 +1027,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'select' })}
-              title="Select & Inspect Nodes (V)"
-              aria-label="Select and Inspect Nodes"
+              title="Select & Inspect Buildings (V)"
+              aria-label="Select and Inspect Buildings"
               aria-pressed={tool.mode === 'select'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'select'
@@ -1054,8 +1054,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'connect', fromNodeId: null })}
-              title="Wire Conduit Between Nodes (W)"
-              aria-label="Wire Conduit Between Nodes"
+              title="Connect Wire Between Buildings (W)"
+              aria-label="Connect Wire Between Buildings"
               aria-pressed={tool.mode === 'connect'}
               className={`relative flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'connect'
@@ -1091,8 +1091,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'delete' })}
-              title="Delete Node or Conduit (X)"
-              aria-label="Delete Node or Conduit"
+              title="Remove Building or Wire (X)"
+              aria-label="Remove Building or Wire"
               aria-pressed={tool.mode === 'delete'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                 tool.mode === 'delete'
@@ -1119,8 +1119,8 @@ export function BuildDock({
               <button
                 type="button"
                 onClick={() => handleToggleQuickRef(tool.kind)}
-                title={`Quick Reference Guide: ${placingMeta.serviceName}`}
-                aria-label={`Quick Reference Guide for ${placingMeta.serviceName}`}
+                title={`Building Guide: ${placingMeta.serviceName}`}
+                aria-label={`Building Guide for ${placingMeta.serviceName}`}
                 aria-expanded={pinnedKind === tool.kind}
                 className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                   pinnedKind === tool.kind
@@ -1161,10 +1161,10 @@ export function BuildDock({
                 aria-expanded={chaosOpen}
                 aria-label={
                   activeChaosCount > 0
-                    ? `Toggle GameDay Chaos & Traffic Deck (${activeChaosCount} active)`
-                    : 'Toggle GameDay Chaos & Traffic Deck'
+                    ? `Open Stress Tests & Traffic Controls (${activeChaosCount} active)`
+                    : 'Open Stress Tests & Traffic Controls'
                 }
-                title="Toggle GameDay Chaos & Traffic Deck"
+                title="Open Stress Tests & Traffic Controls"
                 className={`flex h-10 2xl:h-11 flex-auto sm:order-5 sm:flex-none sm:min-w-[40px] shrink-0 items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer ${
                   activeChaosCount > 0
                     ? 'border-[#FF2E4C] bg-[#FF2E4C] font-bold text-[#F4F6F9] hover:bg-[#E02440]'
@@ -1178,8 +1178,8 @@ export function BuildDock({
                     activeChaosCount > 0 ? 'text-[#F4F6F9]' : 'text-[#FF6B1A]'
                   }`}
                 />
-                <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none">
-                  Chaos
+                <span className="inline sm:hidden lg:inline text-[10px] min-[380px]:text-[11px] leading-none whitespace-nowrap">
+                  Stress Test
                 </span>
                 {activeChaosCount > 0 && (
                   <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-[#F4F6F9]">

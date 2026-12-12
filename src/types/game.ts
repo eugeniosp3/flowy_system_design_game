@@ -394,3 +394,22 @@ export interface SimulationState {
   /** Custom traffic override in Sandbox mode */
   sandboxTraffic: TrafficMix;
 }
+
+export interface LessonTermCallout {
+  term: string;
+  plainMeaning: string;
+}
+
+export interface LessonGuideContent {
+  /** Part 1: Short (~1-page) plain-English summary of everything you need to know */
+  guideHeadline: string;
+  guideParagraphs: string[];
+  guideTerms: LessonTermCallout[];
+  /** Part 2: The challenge clearly written in plain English */
+  challengeSummary: string;
+  /** Part 3: ~Half-page plain-English explanation of the solution with important terms called out */
+  solutionHeadline: string;
+  solutionParagraphs: string[];
+  calledOutTerms: LessonTermCallout[];
+  whatsNextTeaser: string;
+}

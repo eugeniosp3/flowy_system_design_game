@@ -67,20 +67,20 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     order: 10,
     tier: 'Staff',
     title: 'Build YouTube',
-    subtitle: 'Global Video Upload, Chunking, DAG Transcoding & Adaptive CDN',
+    subtitle: 'Global Video Uploads, Encoding & Fast Streaming',
     companyTag: 'YouTube',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 260,
     sustainSeconds: 4,
-    conceptTitle: 'Media Plane vs. Metadata Plane & Async DAG Transcoding',
+    conceptTitle: 'Separate Video Files from Video Info & Encode in Parallel',
     conceptBrief:
-      'YouTube serves a ~200:1 global read-to-write ratio, yet 4K creator uploads arrive as massive Freight Trucks that will jam ordinary app servers. Decouple the architecture into two planes: route static playback through an Edge CDN (GGC), send raw uploads through Gateway -> Chunker (multipart split) -> Object Storage & Transcode Queue -> DAG Transcoder (HLS/DASH adaptive renditions) -> CDN/Object Storage, and serve video metadata via Load Balancer -> redundant App Servers -> Cache -> Sharded DB.',
-    ddiaReference: 'DDIA Ch. 11 (Stream & DAG Pipelines) · Ch. 6 (Metadata Partitioning)',
+      'YouTube gets roughly 200 views for every 1 upload, yet 4K creator uploads arrive as giant Freight Trucks that jam ordinary App Servers. Split your design into two clean lanes: stream video playback globally from an Edge CDN (nearby edge servers), send raw uploads through Gateway -> Upload Chunker (splits huge files) -> Object Storage & Queue -> Media Transcoder (encodes videos in parallel into multiple qualities) -> Object Storage, and serve video titles/views via Load Balancer -> App Servers -> Cache -> Sharded DB.',
+    ddiaReference: 'DDIA Ch. 11 (Parallel Encoding Pipelines) · Ch. 6 (Sharded Metadata)',
     interviewRule:
-      'Never stream raw multi-GB video uploads through stateless API servers. Split uploads into resumable chunks at the edge, persist to blob storage, and transcode asynchronously via a DAG pipeline.',
+      'Keep giant video files completely out of your regular App Servers. Split uploads into resumable chunks, save them to file storage, convert them in the background, and stream finished videos from a global CDN.',
     sqlBoltChecklistTip:
-      'Back-of-the-envelope: 500 hours of video uploaded/min × multi-bitrate ABR ladder = petabytes/day (Object Storage + Edge CDN), while metadata is ~1 KB/video (Cache + Sharded DB).',
+      'Quick scale math: 500 hours of video uploaded/min across multiple resolutions means petabytes/day (Object Storage + CDN), while titles and view counts are tiny (~1 KB/video in Cache + Sharded DB).',
     unlockedKinds: [
       'dns',
       'cdn',
@@ -134,7 +134,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 3,
           gridY: 1,
           tier: 1,
-          label: 'GGC Edge CDN',
+          label: 'YouTube Edge CDN',
         },
         {
           id: 'yt-gw',
@@ -142,7 +142,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 4,
           tier: 1,
-          label: 'API Gateway & WAF',
+          label: 'Firewall & API Gateway (WAF)',
           config: { rateLimitRps: 700 },
         },
         {
@@ -151,7 +151,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 5,
           gridY: 2,
           tier: 1,
-          label: 'Resumable Upload Chunker',
+          label: 'Upload Chunker',
           config: { chunkFactor: 4 },
         },
         {
@@ -160,7 +160,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 2,
           tier: 1,
-          label: 'DAG Transcode Queue',
+          label: 'Video Encode Queue',
         },
         {
           id: 'yt-trans1',
@@ -168,7 +168,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 0,
           tier: 1,
-          label: 'HLS/DASH Transcoder A',
+          label: 'Video Transcoder A',
         },
         {
           id: 'yt-trans2',
@@ -176,7 +176,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 2,
           tier: 1,
-          label: 'HLS/DASH Transcoder B',
+          label: 'Video Transcoder B',
         },
         {
           id: 'yt-obj',
@@ -184,7 +184,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 2,
           tier: 1,
-          label: 'Raw & Encoded Blob Vault',
+          label: 'Raw & Encoded Video Storage',
         },
         {
           id: 'yt-lb',
@@ -192,7 +192,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 6,
           tier: 1,
-          label: 'Metadata L7 LB',
+          label: 'Video Info Load Balancer',
         },
         {
           id: 'yt-app1',
@@ -200,7 +200,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 4,
           tier: 2,
-          label: 'Video API Node A',
+          label: 'Video API Server A',
         },
         {
           id: 'yt-app2',
@@ -208,7 +208,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 6,
           tier: 2,
-          label: 'Video API Node B',
+          label: 'Video API Server B',
         },
         {
           id: 'yt-app3',
@@ -216,7 +216,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 8,
           tier: 2,
-          label: 'Video API Node C',
+          label: 'Video API Server C',
         },
         {
           id: 'yt-cache',
@@ -224,7 +224,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 5,
           tier: 1,
-          label: 'Video Metadata Cache',
+          label: 'Video Info Cache',
           config: { cacheStrategy: 'cache-aside' },
         },
         {
@@ -233,7 +233,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 6,
           tier: 1,
-          label: 'Vitess Metadata Shards',
+          label: 'Sharded Video Info DB',
           config: { shardCount: 8, storageEngine: 'b-tree' },
         },
         {
@@ -242,7 +242,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 8,
           tier: 1,
-          label: 'SRE Telemetry & Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -272,9 +272,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'yt-avail',
-        label: 'Global Playback & Upload Availability',
+        label: 'Keep Playback & Uploads Online',
         detail:
-          'Sustain at least 96.0% overall availability across playback, metadata, and creator uploads.',
+          'Keep overall uptime at or above 96.0% across streaming, video info, and creator uploads.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 96 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -283,9 +283,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'yt-pipeline',
-        label: 'Multipart Chunking & DAG Transcoding',
+        label: 'Chunk & Transcode Video Uploads',
         detail:
-          'Route Freight Trucks through Chunker -> Object Storage & Queue -> Transcoder with >= 85% chunked.',
+          'Route Freight Truck uploads through Chunker -> Object Storage & Queue -> Transcoder with >= 85% chunked.',
         evaluate: ({ nodes, edges, telemetry }) => {
           const wired =
             hasKind(nodes, 'chunker') &&
@@ -299,15 +299,15 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
             currentText: wired
               ? `${fmtPct(telemetry.chunkedFreightPct)} chunked`
               : 'Pipeline incomplete',
-            targetText: 'DAG wired & >= 85%',
+            targetText: 'Pipeline wired & >= 85%',
           };
         },
       },
       {
         id: 'yt-cdn',
-        label: 'Edge CDN Static Video Offload',
+        label: 'Stream Videos from Nearby CDN Servers',
         detail:
-          'Serve global adaptive bitrate segments from Edge CDN (>= 65% offload).',
+          'Serve global video playback directly from your Edge CDN (>= 65% offload).',
         evaluate: ({ nodes, telemetry }) => ({
           passed: hasKind(nodes, 'cdn') && telemetry.cdnOffloadPct >= 65,
           currentText: fmtPct(telemetry.cdnOffloadPct),
@@ -316,9 +316,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'yt-metadata',
-        label: 'Cached Sharded Metadata Plane',
+        label: 'Fast Video Info (Cache + Sharded DB)',
         detail:
-          'Pair Cache + Sharded DB behind stateless API compute and keep p99 latency <= 220ms.',
+          'Pair a Cache and Sharded DB behind App Servers and keep slowest responses (p99) <= 220ms.',
         evaluate: ({ nodes, telemetry }) => {
           const hasPlane =
             hasKind(nodes, 'cache') &&
@@ -331,15 +331,15 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
               telemetry.totalCompleted > 0,
             currentText: hasPlane
               ? fmtMs(telemetry.p99LatencyMs)
-              : 'Missing metadata tier',
+              : 'Missing info tier',
             targetText: '<= 220ms',
           };
         },
       },
       {
         id: 'yt-budget',
-        label: 'Infrastructure Budget Control',
-        detail: 'Keep total hourly burn within $260/hr.',
+        label: 'Stay Under Budget',
+        detail: 'Keep your hourly budget at or below $260/hr.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.costPerHour > 0 && telemetry.costPerHour <= 260,
           currentText: `$${Math.round(telemetry.costPerHour)}/hr`,
@@ -348,31 +348,31 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Split traffic at the edge: connect Internet directly to both CDN (for 420 QPS static video segments) and Gateway (to block attacks and dispatch uploads + metadata).',
-      'Wire Gateway -> Chunker -> Object Storage AND Chunker -> Queue -> two Transcoders -> Object Storage & CDN so 4K Freight Trucks split cleanly without overwhelming a single encoder.',
-      'For video metadata (260 read / 60 write), wire Gateway -> Load Balancer -> 3 App Servers (or Tier 2 compute) -> Cache -> Sharded DB.',
+      'Split traffic at the front door: connect Internet directly to BOTH a CDN (for 420 req/s of video streaming) and an API Gateway (to block attacks and route uploads + video info).',
+      'Wire Gateway -> Chunker -> Object Storage AND Chunker -> Queue -> two Transcoders -> Object Storage so giant 4K uploads split cleanly without overloading one encoder.',
+      'For video info (260 reads/sec + 60 writes/sec), wire Gateway -> Load Balancer -> 3 App Servers (Tier 2) -> Cache -> Sharded DB.',
     ],
     staffProbes: [
       {
         question:
-          'Why does YouTube transcode a 2-hour 4K creator upload as a parallel GOP-level DAG instead of processing the file sequentially on one worker?',
+          'Why does YouTube split a 2-hour 4K creator video into short clips and encode them in parallel instead of processing the whole file on one worker?',
         staffAnswer:
-          'Sequential encoding creates multi-hour publish delays and fragile retries. By splitting on Group-of-Pictures (GOP) keyframes during chunked upload, a DAG orchestrator fans out hundreds of short 4-second segments across preemptible worker fleets simultaneously—generating AV1/VP9/H.264 ladders, audio tracks, thumbnails, and ContentID fingerprints in minutes, while isolating single-chunk retries.',
-        ddiaTag: 'DDIA Ch. 11 · DAG Stream & Batch Pipelines',
+          'Encoding a 2-hour movie on one computer takes hours and breaks if that machine crashes—splitting it into short pieces lets hundreds of workers finish the whole job in minutes. During chunked upload, YouTube splits on Group-of-Pictures (GOP) keyframes and runs a Directed Acyclic Graph (DAG) pipeline across preemptible workers to build 4K/1080p/mobile formats, audio tracks, thumbnails, and ContentID checks in parallel while isolating single-chunk retries.',
+        ddiaTag: 'DDIA Ch. 11 · Parallel Encoding Pipelines (DAG)',
       },
       {
         question:
-          'How does Google Global Cache (GGC) decide which videos live inside ISP-embedded edge servers versus regional PoPs or origin Object Storage?',
+          'How does YouTube’s worldwide CDN (Google Global Cache) decide which videos live inside local internet providers versus central Object Storage?',
         staffAnswer:
-          'Video popularity follows a steep Zipf distribution: the top ~5% of trending videos account for >80% of bytes served. GGC places NVMe/RAM appliances directly inside ISP networks to absorb hot segments with sub-10ms RTT, uses regional mid-tier caches for warm catalog videos, and falls back to multi-region Object Storage for cold long-tail uploads via origin shielding.',
-        ddiaTag: 'DDIA Ch. 1 · Read-Heavy Scaling & Edge Caching',
+          'A tiny slice of trending videos drives most global views, so it pays to park popular videos right next to viewers while leaving rare clips in cheaper central storage. Because popularity follows a steep Zipf curve (~5% of videos account for >80% of bytes), Google Global Cache puts fast NVMe/RAM servers inside local ISPs for sub-10ms streaming, uses regional mid-tier hubs for warm videos, and pulls long-tail clips from Object Storage via origin shielding.',
+        ddiaTag: 'DDIA Ch. 1 · Edge Caching & Popularity Skew',
       },
       {
         question:
-          'A superstar drops a music video and 50 million viewers increment the view counter in 10 minutes. How do you avoid hot-row lock contention in Vitess?',
+          'A superstar drops a music video and 50 million people watch in 10 minutes. How do you count views without locking up a single database row?',
         staffAnswer:
-          'Never execute synchronous UPDATE videos SET views = views + 1 per playback. Emit view events into a partitioned log (Kafka/PubSub), run streaming tumbling-window pre-aggregation (e.g., 5-second batches per video_id) plus async bot/fraud filtering, and flush batched increments to sharded Vitess tables—trading a few seconds of eventual consistency for 10,000x write amplification reduction.',
-        ddiaTag: 'DDIA Ch. 6 · Relieving Hot Spots',
+          'Instead of running 50 million separate "+1" database updates on the exact same row, collect views in batches for a few seconds and save one combined total. Emit view events into a partitioned log (like Kafka/PubSub), pre-aggregate them in 5-second windows per video while filtering bots, and flush batched increments to sharded Vitess tables—trading a few seconds of delay for 10,000x fewer database writes.',
+        ddiaTag: 'DDIA Ch. 6 · Relieving Viral Hot Rows',
       },
     ],
   },
@@ -386,21 +386,21 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     act: 'staff-boss',
     order: 11,
     tier: 'Staff',
-    title: 'Build Meta / Facebook News Feed',
-    subtitle: 'Hybrid Fan-Out & Celebrity Hot-Key Shield',
+    title: 'Build Meta News Feed',
+    subtitle: 'Handle Viral Celebrity Posts Without Crashing',
     companyTag: 'Meta',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 280,
     sustainSeconds: 4,
-    conceptTitle: 'Hybrid Fan-Out (Push vs. Pull) & Celebrity Hot-Key Shield',
+    conceptTitle: 'Hybrid Fan-Out (Pre-Built Feeds + On-Demand Celebrity Merge)',
     conceptBrief:
-      'The classic Meta/Twitter Staff problem: pushing a regular user post to 500 followers on write (fan-out-on-write via Queue + Fan-Out Worker into precomputed Cache timelines) makes feed reads lightning fast. Yet pushing a 100M-follower celebrity post on write explodes write amplification and triggers hot-key storms! Combine push fan-out for ordinary users with pull-on-read + a Hot-Key Cache Shield (TAO-style) for celebrity spikes, fronted by Edge CDN, WAF Gateways, redundant Feed Mixers, Sharded DB, and an Auto-Healer Monitor.',
-    ddiaReference: 'DDIA Ch. 1 (Home Timeline Fan-Out) · Ch. 6 (Skewed Workloads & Hot Keys)',
+      'Here is the classic social-feed challenge! When a regular user posts, copying it ahead of time to 500 followers’ cached feeds (Push Fan-Out via Queue + Fan-Out Workers) makes reading super fast. But if a celebrity with 100M followers posts, copying it 100M times melts your servers! Use a Hybrid design: pre-build normal feeds with Fan-Out Workers, merge viral celebrity posts on demand from a Hot-Key Cache Shield, and guard everything with CDN, Firewall Gateways, Sharded DB, and an Auto-Healer Monitor.',
+    ddiaReference: 'DDIA Ch. 1 (Timeline Fan-Out) · Ch. 6 (Celebrity Hot Keys)',
     interviewRule:
-      'Use a hybrid threshold (~10k–100k followers): fan-out-on-write into pre-materialized follower caches for normal users, and merge celebrity posts on read from a replicated hot-key cache.',
+      'Use Hybrid Fan-Out: pre-build follower feeds in cache for everyday users, and merge viral celebrity posts on read from a dedicated fast cache.',
     sqlBoltChecklistTip:
-      'Watch for power-law skew: 0.01% of accounts generate massive read/write fan-out. Partitioning by user_id alone creates hot shards unless shielded by a hot-key cache + hybrid fan-out engine.',
+      'Watch out for viral skew: 0.01% of accounts generate massive spikes. Pair a Hot-Key Cache Shield with Fan-Out Workers and a Sharded Database so viral posts never melt one shard.',
     unlockedKinds: [
       'dns',
       'cdn',
@@ -441,7 +441,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 5,
         locked: true,
-        label: 'Mega-Celebrity Spikes',
+        label: 'Viral Celebrity Spikes',
       },
     ],
     starterEdges: [],
@@ -461,7 +461,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 5,
           locked: true,
-          label: 'Mega-Celebrity Spikes',
+          label: 'Viral Celebrity Spikes',
         },
         {
           id: 'meta-cdn',
@@ -469,7 +469,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 3,
           gridY: 0,
           tier: 1,
-          label: 'Feed Media Edge CDN',
+          label: 'Feed Media CDN',
         },
         {
           id: 'meta-gw1',
@@ -477,7 +477,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 3,
           tier: 1,
-          label: 'Edge Gateway & WAF A',
+          label: 'Firewall Gateway A',
           config: { rateLimitRps: 900 },
         },
         {
@@ -486,7 +486,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 5,
           tier: 1,
-          label: 'Edge Gateway & WAF B',
+          label: 'Firewall Gateway B',
           config: { rateLimitRps: 900 },
         },
         {
@@ -495,7 +495,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 4,
           tier: 1,
-          label: 'Feed L7 Load Balancer',
+          label: 'Feed Load Balancer',
         },
         {
           id: 'meta-app1',
@@ -503,7 +503,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 1,
           tier: 2,
-          label: 'Feed Mixer API A',
+          label: 'Feed Server A',
         },
         {
           id: 'meta-app2',
@@ -511,7 +511,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 3,
           tier: 2,
-          label: 'Feed Mixer API B',
+          label: 'Feed Server B',
         },
         {
           id: 'meta-app3',
@@ -519,7 +519,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 5,
           tier: 2,
-          label: 'Feed Mixer API C',
+          label: 'Feed Server C',
         },
         {
           id: 'meta-q',
@@ -527,7 +527,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 7,
           tier: 1,
-          label: 'Post Ingestion Queue',
+          label: 'New Posts Queue',
         },
         {
           id: 'meta-fan1',
@@ -535,7 +535,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 6,
           tier: 1,
-          label: 'Hybrid Fan-Out Engine A',
+          label: 'Fan-Out Worker A',
         },
         {
           id: 'meta-fan2',
@@ -543,7 +543,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 8,
           tier: 1,
-          label: 'Hybrid Fan-Out Engine B',
+          label: 'Fan-Out Worker B',
         },
         {
           id: 'meta-cache1',
@@ -551,7 +551,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 2,
           tier: 2,
-          label: 'TAO Timeline Cache',
+          label: 'Timeline Memory Cache',
           config: { cacheStrategy: 'cache-aside' },
         },
         {
@@ -560,7 +560,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 4,
           tier: 2,
-          label: 'Celebrity Hot-Key Shield',
+          label: 'Celebrity Hot-Key Cache',
           config: { cacheStrategy: 'read-through' },
         },
         {
@@ -569,7 +569,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 4,
           tier: 1,
-          label: 'Sharded Social Graph DB',
+          label: 'Sharded Social Database',
           config: { shardCount: 12, storageEngine: 'lsm-tree' },
         },
         {
@@ -578,7 +578,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 7,
           tier: 1,
-          label: 'Hot-Key Watchdog & Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -614,9 +614,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'meta-avail',
-        label: 'Feed Availability Under Viral Spikes',
+        label: 'Stay Online During Viral Spikes',
         detail:
-          'Maintain >= 96.0% availability while absorbing 180 QPS of celebrity spikes and 80 QPS of attacks.',
+          'Keep uptime >= 96.0% while handling 180 req/s of viral celebrity spikes and 80 req/s of bot attacks.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 96 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -625,9 +625,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'meta-p99',
-        label: 'Sub-180ms Feed Read p99 Latency',
+        label: 'Keep Feeds Snappy (<= 180ms)',
         detail:
-          'Keep global News Feed p99 latency <= 180ms through edge CDN + dual-tier caching.',
+          'Keep slowest News Feed responses (p99) <= 180ms using your CDN and dual caches.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.p99LatencyMs <= 180 && telemetry.totalCompleted > 0,
           currentText: fmtMs(telemetry.p99LatencyMs),
@@ -636,9 +636,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'meta-cache',
-        label: 'TAO & Hot-Key Cache Hit Rate',
+        label: 'Absorb Reads in Fast Memory Cache',
         detail:
-          'Achieve >= 55.0% cache hit rate across timeline and celebrity hot-key caches.',
+          'Serve >= 55.0% of timeline and viral celebrity reads directly from Cache.',
         evaluate: ({ nodes, telemetry }) => ({
           passed: hasKind(nodes, 'cache') && telemetry.cacheHitRatePct >= 55,
           currentText: fmtPct(telemetry.cacheHitRatePct),
@@ -647,9 +647,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'meta-hybrid',
-        label: 'Hybrid Fan-Out & Sharded Social Graph',
+        label: 'Build Hybrid Fan-Out & Sharded Storage',
         detail:
-          'Deploy Fan-Out Worker + Message Queue + Sharded DB + Monitor to tame celebrity write amplification.',
+          'Deploy a Fan-Out Worker, Message Queue, Sharded DB, and Auto-Healer Monitor to handle viral traffic.',
         evaluate: ({ nodes }) => {
           const ok =
             hasKind(nodes, 'fanout_worker') &&
@@ -658,15 +658,15 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
             hasKind(nodes, 'monitor');
           return {
             passed: ok,
-            currentText: ok ? 'Hybrid topology active' : 'Missing core tier',
+            currentText: ok ? 'Hybrid setup active' : 'Missing core tier',
             targetText: 'Fan-Out + Queue + Sharded DB + Monitor',
           };
         },
       },
       {
         id: 'meta-budget',
-        label: 'Infrastructure Budget Control',
-        detail: 'Keep total hourly burn within $280/hr.',
+        label: 'Stay Under Budget',
+        detail: 'Keep your hourly budget at or below $280/hr.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.costPerHour > 0 && telemetry.costPerHour <= 280,
           currentText: `$${Math.round(telemetry.costPerHour)}/hr`,
@@ -675,30 +675,30 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Connect BOTH locked sources—Global Social Users AND Mega-Celebrity Spikes—into redundant Edge Gateways so WAF blocks attacks and celebrity spikes enter the controlled plane.',
-      'Offload 260 QPS of feed images/thumbnails by wiring Global Social Users directly to an Edge CDN, and size your Feed Mixer App Servers (3x Tier 2) to absorb 480+ QPS of reads and writes.',
-      'Combine two Cache nodes (Timeline Cache + Celebrity Hot-Key Shield) with a Queue -> Fan-Out Worker fleet -> Sharded DB pipeline to avoid hot-shard collapse.',
+      'Connect BOTH locked traffic sources—Global Social Users AND Viral Celebrity Spikes—into redundant Firewall Gateways so attacks get blocked and spikes flow safely.',
+      'Offload 260 req/s of feed photos by wiring Global Social Users directly to an Edge CDN, and use 3 Tier-2 App Servers to handle 480+ req/s of reads and writes.',
+      'Combine two Cache nodes (Timeline Cache + Celebrity Hot-Key Cache) with a Queue -> Fan-Out Workers -> Sharded DB pipeline so viral posts never overload one shard.',
     ],
     staffProbes: [
       {
         question:
-          'How does Meta’s TAO (The Associations and Objects) two-tier cache stop a single viral celebrity post from causing a thundering-herd stampede on MySQL shards?',
+          'How does Meta’s two-tier cache (TAO) stop one viral celebrity post from unleashing a thundering-herd stampede on MySQL shards?',
         staffAnswer:
-          'TAO separates caches into regional follower tiers and a single leader tier per MySQL shard. Follower cache misses route through the leader tier, which uses request coalescing (single-flight leases) so 50,000 concurrent misses for the same post trigger only ONE database query; writes pass through the leader and asynchronously broadcast refill/invalidation messages to follower tiers.',
-        ddiaTag: 'DDIA Ch. 5 · Leader/Follower Caching & Leases',
+          'Instead of letting every regional cache query the database on its own, a single leader cache coordinates fetches so 50,000 simultaneous requests trigger just ONE database read. TAO separates caches into regional follower tiers and one leader tier per MySQL shard; the leader uses request coalescing (leases) to merge duplicate misses and asynchronously broadcasts updates back to follower caches.',
+        ddiaTag: 'DDIA Ch. 5 · Two-Tier Caching & Request Leases',
       },
       {
         question:
-          'If you pull celebrity posts on read, how do you stop 500,000 users reading the same celebrity cache key simultaneously from saturating one Redis/Memcached shard NIC?',
+          'If 500,000 people fetch the exact same celebrity post from cache at the same second, how do you stop one cache server’s network card from maxing out?',
         staffAnswer:
-          'Apply key replication / salting (store identical copies under celeb_post:{id}#0..N and pick a random replica on read) plus an L1 in-process cache on each Feed Mixer API node with a short jittered TTL (2–5s). Together these spread hot-key fan-in horizontally across the entire cache and compute fleet without touching the database.',
-        ddiaTag: 'DDIA Ch. 6 · Salted Keys for Skewed Reads',
+          'Make several copies of that ultra-popular item across different cache servers so no single machine has to answer half a million users alone. Apply key replication / salting (storing copies under celeb_post:{id}#0..N and picking one at random) plus a short 2–5 second local in-memory cache on each Feed Server to spread reads horizontally across the whole fleet.',
+        ddiaTag: 'DDIA Ch. 6 · Splitting Hot Cache Keys (Salting)',
       },
       {
         question:
-          'How should the hybrid fan-out threshold adapt when an ordinary creator goes viral overnight and jumps from 2,000 to 2,000,000 followers?',
+          'How should Hybrid Fan-Out adapt when an ordinary creator goes viral overnight and jumps from 2,000 to 2,000,000 followers?',
         staffAnswer:
-          'Never hardcode celebrity IDs. Maintain a dynamic author-tier flag updated asynchronously from follower-count streams: once an account crosses the cutoff (e.g., 50k followers), stop pushing new posts to follower timeline lists and add their author_id to the viewer’s pull-on-read celebrity subscription set. Further optimize push fan-out by skipping inactive users who have not opened the app in 14+ days.',
+          'Never hardcode a static celebrity list—automatically switch an account from pre-built push feeds to on-demand pull the moment their follower count crosses a cutoff. Track follower counts via a live event stream; once an account passes ~50k followers, flip their author-tier flag so viewers merge their posts on read instead of fanning out millions of writes, and skip pushing updates to inactive accounts.',
         ddiaTag: 'DDIA Ch. 1 · Dynamic Hybrid Fan-Out',
       },
     ],
@@ -714,20 +714,20 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     order: 12,
     tier: 'Staff',
     title: 'Build WhatsApp',
-    subtitle: 'Global Real-Time Chat, WebSockets & Offline Delivery',
+    subtitle: 'Instant Two-Way Live Chat & Photo Sharing',
     companyTag: 'WhatsApp',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 260,
     sustainSeconds: 4,
-    conceptTitle: 'Stateful WebSocket Fleets, Offline Queues & Snowflake Sharding',
+    conceptTitle: 'Live WebSockets, Offline Message Queues & Media Offload',
     conceptBrief:
-      'Real-time chat breaks stateless HTTP assumptions: 460 QPS of persistent messaging and presence heartbeats require a horizontally scaled, stateful WebSocket Gateway fleet (Erlang/BEAM style) backed by a durable Message Queue for offline delivery and group fan-out, plus a write-optimized LSM-tree Sharded DB partitioned by channel_id and time-ordered Snowflake IDs. Meanwhile, heavy media attachments (voice notes, photos, videos) bypass chat sockets entirely via Chunker -> Object Storage -> Edge CDN, with a Monitor keeping stateful fleets auto-healed.',
-    ddiaReference: 'DDIA Ch. 3 (LSM-Trees for Chat Append Logs) · Ch. 6 (Channel Sharding)',
+      'Live chat needs instant two-way connections instead of normal web page reloads. Route 460 req/s of real-time chat through redundant WebSocket Gateways (servers holding open two-way live chat lines), backed by a Message Queue (to store messages for offline phones) and a fast-writing LSM-tree Sharded DB. Send heavy photos, voice notes, and videos down a separate lane via Upload Chunker -> Object Storage -> Edge CDN, with an Auto-Healer Monitor keeping everything healthy.',
+    ddiaReference: 'DDIA Ch. 3 (Fast Append Storage) · Ch. 6 (Channel Sharding)',
     interviewRule:
-      'Separate persistent WebSocket edge gateways from durable message persistence, store user->gateway session mappings in a fast distributed cache, and always offload media blobs out-of-band to Object Storage + CDN.',
+      'Use dedicated WebSocket Gateways for instant two-way chat, look up who is online in a fast Cache, hold offline messages in a Queue, and always send photos/videos via Object Storage + CDN.',
     sqlBoltChecklistTip:
-      'Why LSM-trees (Cassandra/HBase/ScyllaDB) for chat history? Chat is overwhelmingly append-heavy writes with recent range scans by (channel_id, message_id DESC)—ideal for sequential SSTable flushes.',
+      'Why use an append-fast LSM-tree Sharded DB for chat history? Chat is mostly nonstop new messages plus loading the latest ~50 lines of a chat—the exact sweet spot for sequential LSM storage.',
     unlockedKinds: [
       'dns',
       'cdn',
@@ -759,7 +759,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 4,
         locked: true,
-        label: '2B Mobile Clients',
+        label: '2B Mobile Phones',
       },
     ],
     starterEdges: [],
@@ -771,7 +771,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 4,
           locked: true,
-          label: '2B Mobile Clients',
+          label: '2B Mobile Phones',
         },
         {
           id: 'wa-dns',
@@ -779,7 +779,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 4,
           tier: 1,
-          label: 'Geo-DNS Edge Router',
+          label: 'Global DNS Router',
         },
         {
           id: 'wa-cdn',
@@ -795,7 +795,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 6,
           tier: 1,
-          label: 'Edge Firewall & Rate Limit',
+          label: 'Firewall & Rate Limiter',
           config: { rateLimitRps: 900 },
         },
         {
@@ -804,7 +804,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 1,
           tier: 1,
-          label: 'Attachment Chunker',
+          label: 'Photo & Video Chunker',
           config: { chunkFactor: 4 },
         },
         {
@@ -813,7 +813,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 1,
           tier: 1,
-          label: 'E2EE Media Blob Store',
+          label: 'Encrypted Media Storage',
         },
         {
           id: 'wa-ws1',
@@ -821,7 +821,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 5,
           gridY: 3,
           tier: 1,
-          label: 'WS Chat Fleet A',
+          label: 'Live Chat WebSocket A',
         },
         {
           id: 'wa-ws2',
@@ -829,7 +829,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 5,
           gridY: 5,
           tier: 1,
-          label: 'WS Chat Fleet B',
+          label: 'Live Chat WebSocket B',
         },
         {
           id: 'wa-q',
@@ -837,7 +837,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 4,
           tier: 1,
-          label: 'Offline & Group Fanout Bus',
+          label: 'Offline & Group Chat Queue',
         },
         {
           id: 'wa-lb',
@@ -845,7 +845,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 7,
           tier: 1,
-          label: 'Profile & Sync LB',
+          label: 'Profile & Sync Load Balancer',
         },
         {
           id: 'wa-app1',
@@ -853,7 +853,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 6,
           tier: 2,
-          label: 'Auth & Roster API A',
+          label: 'Auth & Profile Server A',
         },
         {
           id: 'wa-app2',
@@ -861,7 +861,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 8,
           tier: 2,
-          label: 'Auth & Roster API B',
+          label: 'Auth & Profile Server B',
         },
         {
           id: 'wa-cache',
@@ -869,7 +869,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 6,
           tier: 1,
-          label: 'Presence & Session Map',
+          label: 'Online Presence Cache',
           config: { cacheStrategy: 'write-through' },
         },
         {
@@ -878,7 +878,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 4,
           tier: 2,
-          label: 'LSM Message Shards',
+          label: 'Sharded Message Database',
           config: { shardCount: 16, storageEngine: 'lsm-tree' },
         },
         {
@@ -887,7 +887,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 7,
           tier: 1,
-          label: 'Fleet Auto-Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -918,9 +918,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'wa-avail',
-        label: 'Global Real-Time Messaging Availability',
+        label: 'Keep Live Chat Online',
         detail:
-          'Sustain >= 96.0% delivery availability across 460 QPS realtime chat, APIs, and media.',
+          'Keep uptime >= 96.0% across 460 req/s of live chat, account APIs, and media attachments.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 96 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -929,8 +929,8 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'wa-latency',
-        label: 'Low-Latency Real-Time Chat p99',
-        detail: 'Keep end-to-end p99 delivery latency <= 150ms.',
+        label: 'Instant Chat Delivery (<= 150ms)',
+        detail: 'Keep slowest end-to-end delivery speeds (p99) at or below 150ms.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.p99LatencyMs <= 150 && telemetry.totalCompleted > 0,
           currentText: fmtMs(telemetry.p99LatencyMs),
@@ -939,9 +939,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'wa-ws-fleet',
-        label: 'Redundant WebSocket Fleet & Offline Persistence',
+        label: 'Redundant Live Chat & Offline Queue',
         detail:
-          'Run >= 2 WebSocket Gateways feeding a durable Queue + Sharded DB + Auto-Healer Monitor.',
+          'Run >= 2 WebSocket Gateways feeding a durable Queue, Sharded DB, and Auto-Healer Monitor.',
         evaluate: ({ nodes }) => {
           const wsCount = countKind(nodes, 'ws_gateway');
           const ok =
@@ -951,16 +951,16 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
             hasKind(nodes, 'monitor');
           return {
             passed: ok,
-            currentText: `${wsCount} WS nodes${ok ? ' · full stack' : ' · incomplete'}`,
+            currentText: `${wsCount} WebSocket node(s)${ok ? ' · full stack' : ' · incomplete'}`,
             targetText: '>= 2 WS + Queue + Sharded DB + Monitor',
           };
         },
       },
       {
         id: 'wa-media',
-        label: 'Out-of-Band Encrypted Media Pipeline',
+        label: 'Separate Photo & Video Pipeline',
         detail:
-          'Offload media Freight Trucks via Chunker -> Object Storage + CDN (>= 80% chunked).',
+          'Offload heavy media attachments via Upload Chunker -> Object Storage + CDN (>= 80% chunked).',
         evaluate: ({ nodes, telemetry }) => {
           const hasMedia =
             hasKind(nodes, 'chunker') &&
@@ -977,8 +977,8 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'wa-budget',
-        label: 'Infrastructure Budget Control',
-        detail: 'Keep total hourly burn within $260/hr.',
+        label: 'Stay Under Budget',
+        detail: 'Keep your hourly budget at or below $260/hr.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.costPerHour > 0 && telemetry.costPerHour <= 260,
           currentText: `$${Math.round(telemetry.costPerHour)}/hr`,
@@ -987,31 +987,31 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Front traffic with Geo-DNS splitting directly to Edge CDN (static), TWO WebSocket Gateways (460 QPS realtime), and API Gateway (HTTP APIs, uploads, and WAF).',
-      'Wire both WS Gateways into a durable Queue -> Tier-2 Sharded DB (LSM-tree) for offline delivery, and into a Cache for fast presence/session lookups.',
-      'Route heavy media attachments out-of-band: Gateway -> Chunker -> Object Storage, while two Tier-2 App Servers handle 280 QPS of profile/group sync.',
+      'Put a Global DNS Router at the front splitting traffic to Edge CDN (static files), TWO WebSocket Gateways (460 req/s live chat), and an API Gateway (logins, uploads, and Firewall defense).',
+      'Wire both WebSocket Gateways into a Message Queue -> Tier-2 Sharded DB (LSM-tree) for offline delivery, and into a Cache for fast "who is online" lookups.',
+      'Route heavy photos and videos out of chat servers: Gateway -> Upload Chunker -> Object Storage, while two Tier-2 App Servers handle 280 req/s of profile and group sync.',
     ],
     staffProbes: [
       {
         question:
-          'User A is connected to ws-gateway-12 while User B is on ws-gateway-47. How do you route messages in <50ms without broadcasting to the entire fleet, and how do you prevent presence storms?',
+          'Alice is connected to Chat Server 12 while Bob is on Chat Server 47. How do you route Alice’s message in <50ms without broadcasting to every server, and how do you avoid "online status" storms?',
         staffAnswer:
-          'Maintain a lightweight session directory in Redis/in-memory KV mapping user_id -> gateway_node_id (updated via TTL heartbeats). Gateway-12 looks up User B’s host and forwards the envelope directly over an internal gRPC/pub-sub mesh, falling back to the offline inbox queue + APNs/FCM push if absent. Avoid presence storms by querying "last seen/online" lazily only for contacts in the currently open chat screen rather than broadcasting every reconnect to 1,000 friends.',
-        ddiaTag: 'DDIA Ch. 11 · Stateful Routing & Event Streams',
+          'Keep a fast central directory in memory that remembers which chat server each person is currently plugged into, like a hotel switchboard. Server 12 looks up Bob’s server in Redis and forwards the message directly over an internal gRPC/pub-sub link—falling back to Bob’s offline queue + mobile push notification if absent. Prevent presence storms by fetching "last seen/online" lazily only for contacts visible in the active chat screen rather than broadcasting every reconnect to 1,000 friends.',
+        ddiaTag: 'DDIA Ch. 11 · Direct Chat Routing & Presence',
       },
       {
         question:
-          'Why do distributed chat systems reject client wall-clock timestamps for message ordering, and how do Snowflake IDs plus per-channel sequences solve offline catch-up?',
+          'Why can’t chat systems trust phone clocks to order messages, and how do server IDs plus per-chat sequence numbers fix offline catch-up?',
         staffAnswer:
-          'Client clocks drift by seconds or minutes due to NTP skew or manual changes, causing scrambled conversations. Generating 64-bit k-sortable Snowflake IDs (41-bit timestamp | 10-bit worker_id | 12-bit sequence) on the server creates globally unique, roughly time-ordered primary keys, while a per-channel monotonic sequence number (or Lamport clock) guarantees deterministic ordering and lets reconnecting mobile devices request exact missing ranges (seq > last_acked_seq).',
-        ddiaTag: 'DDIA Ch. 8 · Unreliable Clocks & Logical Ordering',
+          'People’s phone clocks can be seconds or minutes wrong, so sorting by phone time would scramble replies before questions. Generating time-ordered 64-bit Snowflake IDs (timestamp + worker ID + counter) on servers creates globally unique keys, while a per-channel sequence number (1, 2, 3…) guarantees exact ordering and lets reconnecting phones request only missed messages (seq > last_acked_seq).',
+        ddiaTag: 'DDIA Ch. 8 · Unreliable Clocks & Ordered Chat History',
       },
       {
         question:
-          'How does WhatsApp deliver a 40MB encrypted video to a 256-person group chat without decrypting the payload on servers or uploading 256 copies?',
+          'How does WhatsApp deliver a 40 MB private video to a 256-person group chat without uploading 256 copies or letting servers see the video?',
         staffAnswer:
-          'The sender encrypts the media blob ONCE locally using a fresh random 256-bit AES key, uploads the single ciphertext file via chunked HTTP to Object Storage behind a CDN, and sends only the compact media URL + SHA-256 integrity hash + symmetric key encrypted individually per recipient via the Signal Double Ratchet protocol over the WebSocket plane.',
-        ddiaTag: 'DDIA Ch. 12 · End-to-End Integrity & Media Offload',
+          'The sender locks the video in one encrypted box, uploads that single box once to file storage, and then mails a tiny private key to each group member. Specifically, the phone encrypts the media once with a random 256-bit AES key, uploads the single ciphertext file via chunked HTTP to Object Storage behind a CDN, and sends only the download URL, SHA-256 hash, and per-recipient encrypted key via the Signal protocol over WebSockets.',
+        ddiaTag: 'DDIA Ch. 12 · End-to-End Encrypted Media Sharing',
       },
     ],
   },
@@ -1026,20 +1026,20 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     order: 13,
     tier: 'Staff',
     title: 'Build Stripe',
-    subtitle: 'Distributed ACID Payment Ledger & Zero-Loss Reliability',
+    subtitle: 'Zero-Loss Checkout Payments & Attack Defense',
     companyTag: 'Stripe',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 250,
     sustainSeconds: 5,
-    conceptTitle: 'Strong ACID Payments, Idempotency Keys & Transactional Outbox',
+    conceptTitle: 'Strict ACID Payments, Idempotency Keys & Zero-Loss Failover',
     conceptBrief:
-      'In global financial infrastructure, losing or double-charging a single payment destroys trust. Here, 160 QPS of ACID payments arrive alongside 120 QPS of fraud/DDoS waves while automated chaos crashes nodes every 9 seconds! Front your fleet with redundant Idempotency & WAF Gateways, redundant Load Balancers and App Servers, Synchronous ACID SQL primaries (replicationMode: sync) paired with a Read Replica for merchant analytics, a Message Queue implementing the Transactional Outbox / Saga pattern for webhooks & settlement, and an Auto-Healer Monitor. Target >= 99.5% durability with zero lost payments!',
-    ddiaReference: 'DDIA Ch. 7 (Serializable ACID Transactions) · Ch. 9 (Linearizability & Consensus)',
+      'In global payments, losing a charge or double-billing a customer destroys trust. Here, 160 req/s of strict ACID payments (all-or-nothing money transactions) arrive alongside 120 req/s of bot attacks while Chaos crashes servers every 9 seconds! Guard your front door with redundant Firewall & Idempotency Gateways (preventing accidental double charges), redundant Load Balancers and App Servers, Synchronous SQL Databases (waiting for a backup copy before confirming), a Read Replica for dashboards, a Message Queue for safe webhooks, and an Auto-Healer Monitor. Target >= 99.5% durability with zero lost payments!',
+    ddiaReference: 'DDIA Ch. 7 (Strict ACID Transactions) · Ch. 9 (Zero-Loss Sync Commit)',
     interviewRule:
-      'Combine client-supplied Idempotency-Keys, an immutable double-entry ACID ledger with synchronous replication (RPO = 0), and the Transactional Outbox pattern to eliminate dual-write bugs.',
+      'Combine unique Idempotency Keys (to stop accidental double charges), an immutable ACID SQL ledger with synchronous backups (zero data loss), and a Transactional Outbox queue for reliable webhooks.',
     sqlBoltChecklistTip:
-      'Why Sync Replication over Async for payments? Async replicas can drop the last 50ms of committed charges during primary failover (RPO > 0). Synchronous quorum commit guarantees zero committed payment loss.',
+      'Why Synchronous Replication over background copying for payments? Background copies can lose the last 50ms of charges during a crash. Waiting for a backup copy guarantees zero lost payments.',
     unlockedKinds: [
       'dns',
       'gateway',
@@ -1072,7 +1072,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 4,
         locked: true,
-        label: 'Global Checkout APIs',
+        label: 'Global Checkout Requests',
       },
     ],
     starterEdges: [],
@@ -1084,7 +1084,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 4,
           locked: true,
-          label: 'Global Checkout APIs',
+          label: 'Global Checkout Requests',
         },
         {
           id: 'st-gw1',
@@ -1092,7 +1092,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 3,
           tier: 1,
-          label: 'Idempotency & WAF A',
+          label: 'Firewall & Idempotency A',
           config: { rateLimitRps: 600 },
         },
         {
@@ -1101,7 +1101,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 5,
           tier: 1,
-          label: 'Idempotency & WAF B',
+          label: 'Firewall & Idempotency B',
           config: { rateLimitRps: 600 },
         },
         {
@@ -1110,7 +1110,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 3,
           tier: 1,
-          label: 'Checkout L7 LB A',
+          label: 'Checkout Load Balancer A',
         },
         {
           id: 'st-lb2',
@@ -1118,7 +1118,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 5,
           tier: 1,
-          label: 'Checkout L7 LB B',
+          label: 'Checkout Load Balancer B',
         },
         {
           id: 'st-app1',
@@ -1126,7 +1126,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 2,
           tier: 2,
-          label: 'Ledger Service A',
+          label: 'Payment Server A',
         },
         {
           id: 'st-app2',
@@ -1134,7 +1134,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 4,
           tier: 2,
-          label: 'Ledger Service B',
+          label: 'Payment Server B',
         },
         {
           id: 'st-app3',
@@ -1142,7 +1142,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 7,
           gridY: 6,
           tier: 2,
-          label: 'Ledger Service C',
+          label: 'Payment Server C',
         },
         {
           id: 'st-sql1',
@@ -1150,7 +1150,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 3,
           tier: 2,
-          label: 'ACID Ledger Primary A (Sync)',
+          label: 'Safe Payment SQL A (Sync)',
           config: { replicationMode: 'sync', storageEngine: 'b-tree' },
         },
         {
@@ -1159,7 +1159,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 5,
           tier: 2,
-          label: 'ACID Ledger Primary B (Sync)',
+          label: 'Safe Payment SQL B (Sync)',
           config: { replicationMode: 'sync', storageEngine: 'b-tree' },
         },
         {
@@ -1168,7 +1168,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 2,
           tier: 1,
-          label: 'Sync Read Replica',
+          label: 'Analytics Read Replica',
         },
         {
           id: 'st-q',
@@ -1176,7 +1176,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 7,
           tier: 1,
-          label: 'Transactional Outbox / Saga',
+          label: 'Webhook & Payout Queue',
         },
         {
           id: 'st-mon',
@@ -1184,7 +1184,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 7,
           tier: 1,
-          label: 'Zero-Loss Auto-Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -1221,9 +1221,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'st-durability',
-        label: 'Zero-Loss ACID Durability (>= 99.5%)',
+        label: 'Zero-Loss Payment Safety (>= 99.5%)',
         detail:
-          'Commit payments to a strong ACID SQL tier with >= 99.5% durability.',
+          'Save payments to a strict ACID SQL Database with >= 99.5% data safety (durability).',
         evaluate: ({ nodes, telemetry }) => ({
           passed:
             hasKind(nodes, 'sql_db') &&
@@ -1235,9 +1235,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'st-avail',
-        label: 'High Availability Through Node Crashes & DDoS',
+        label: 'Stay Online Through Crashes & Attacks',
         detail:
-          'Sustain >= 96.0% availability under automated node crashes and DDoS waves.',
+          'Keep uptime >= 96.0% during automatic server crashes and bot attack waves.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 96 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -1246,9 +1246,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'st-waf',
-        label: 'WAF & Idempotency Edge Protection',
+        label: 'Block Bot Attacks at the Front Door',
         detail:
-          'Block abusive traffic at API Gateways with <= 5/s leaked attack QPS.',
+          'Stop abusive traffic at your API Gateways so <= 5 attacks/sec leak through.',
         evaluate: ({ nodes, telemetry }) => {
           const leakedQps = telemetry.leakedAttackQps;
           const blockedQps = telemetry.blockedAttackQps;
@@ -1269,9 +1269,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'st-ha-outbox',
-        label: 'Redundant Compute + Sync Replica + Outbox + Monitor',
+        label: 'Backup Servers, SQL, Replica, Queue & Monitor',
         detail:
-          'Run >= 2 App Servers, SQL Primary + Read Replica, Outbox Queue, and Auto-Healer Monitor.',
+          'Run >= 2 App Servers, a Main SQL DB + Read Replica, a Webhook Queue, and an Auto-Healer Monitor.',
         evaluate: ({ nodes }) => {
           const apps = countKind(nodes, 'app_server');
           const ok =
@@ -1283,16 +1283,16 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           return {
             passed: ok,
             currentText: ok
-              ? `${apps} APIs · full ACID stack`
-              : 'Missing HA/ACID tier',
+              ? `${apps} APIs · full payment stack`
+              : 'Missing core payment tier',
             targetText: '>= 2 API + SQL + Replica + Queue + Monitor',
           };
         },
       },
       {
         id: 'st-budget',
-        label: 'Infrastructure Budget Control',
-        detail: 'Keep total hourly burn within $250/hr.',
+        label: 'Stay Under Budget',
+        detail: 'Keep your hourly budget at or below $250/hr.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.costPerHour > 0 && telemetry.costPerHour <= 250,
           currentText: `$${Math.round(telemetry.costPerHour)}/hr`,
@@ -1301,31 +1301,31 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Chaos injects live Node Crashes every 9 seconds—cross-wire redundant Gateways, Load Balancers, and 3x Tier-2 App Servers in an active-active mesh plus an Auto-Healer Monitor.',
-      'Payments (160 QPS) + writes (90 QPS) exceed a single Tier-1 SQL DB (130 QPS)—use redundant Tier-2 Sync SQL primaries paired with a Read Replica to offload the 180 QPS of reads.',
-      'Connect your Ledger services and SQL tier to a Message Queue for Transactional Outbox webhooks and async card-network settlement.',
+      'Chaos crashes a server every 9 seconds—cross-wire redundant Gateways, Load Balancers, and 3 Tier-2 App Servers in an active backup mesh, plus an Auto-Healer Monitor.',
+      '160 payments/sec + 90 writes/sec exceed one Tier-1 SQL DB (130 req/s)—use redundant Tier-2 Sync SQL Databases paired with a Read Replica to offload the 180 reads/sec.',
+      'Connect your Payment Servers and SQL Databases to a Message Queue so webhooks and card settlements run safely via a Transactional Outbox.',
     ],
     staffProbes: [
       {
         question:
-          'A merchant’s checkout server times out after Stripe authorizes a card and retries POST /v1/charges three times. How do Idempotency Keys and atomic recovery points prevent triple-charging?',
+          'A store’s checkout server times out right after Stripe charges a card and retries the exact same request three times. How do Idempotency Keys prevent a triple charge?',
         staffAnswer:
-          'Clients generate a unique UUID Idempotency-Key per logical payment intent. Stripe persists (merchant_id, idempotency_key, request_hash, recovery_point, cached_response) inside the same ACID database transaction as ledger mutations. On retry, if the key already completed, Stripe replays the exact saved response; if a prior attempt crashed mid-flight, the state machine resumes cleanly from the last committed recovery point without re-invoking the card network.',
-        ddiaTag: 'DDIA Ch. 11 · Idempotence & Exactly-Once Semantics',
+          'Every checkout carries a unique receipt ID before it is sent, so if the exact same request shows up again, Stripe recognizes that receipt and hands back the saved answer instead of charging again. Clients send a UUID Idempotency-Key; Stripe stores (merchant_id, idempotency_key, request_hash, recovery_point, cached_response) inside the same ACID database transaction as the payment ledger, replaying finished charges or resuming mid-flight crashes without re-calling the card network.',
+        ddiaTag: 'DDIA Ch. 11 · Idempotency & Preventing Double Charges',
       },
       {
         question:
-          'Why does writing to Postgres and then calling kafka.publish() inside application code inevitably cause phantom payouts or missing webhooks, and how does the Transactional Outbox fix it?',
+          'Why is it dangerous to save a payment to PostgreSQL and then separately call queue.publish() for webhooks, and how does the Transactional Outbox fix it?',
         staffAnswer:
-          'Dual writes across two separate systems cannot be atomic: if the worker crashes after DB commit but before Kafka ack, downstream webhooks/payouts vanish; if Kafka succeeds and Postgres rolls back, you settle money that was never charged. With the Transactional Outbox, the service inserts both the ledger rows and an outbox event row in ONE local ACID Postgres transaction, and a WAL/CDC relay (e.g., Debezium) tails committed rows into Kafka with at-least-once delivery to idempotent consumers.',
-        ddiaTag: 'DDIA Ch. 9 · Atomic Commit & Change Data Capture',
+          'Updating two separate systems back-to-back leaves a risky crash window: if your server dies right after saving to SQL, the customer gets charged but the merchant never receives the webhook! With the Transactional Outbox pattern, your service writes both the payment rows and an outbox event row inside ONE atomic SQL transaction, and a background relay (CDC/Debezium) publishes committed outbox rows into Kafka with safe retries.',
+        ddiaTag: 'DDIA Ch. 9 · Atomic Commits & Transactional Outbox',
       },
       {
         question:
-          'Why do production payment systems model balances as an append-only double-entry ledger instead of running UPDATE accounts SET balance = balance - $50?',
+          'Why do payment systems store an append-only double-entry ledger instead of simply running UPDATE accounts SET balance = balance - $50?',
         staffAnswer:
-          'Mutable balance columns destroy audit history, invite lost-update anomalies under concurrency, and make forensic debugging impossible. An immutable double-entry ledger inserts balanced debit and credit postings per transaction (enforcing SUM(entries) == 0), derives account snapshots from immutable history, and runs automated T+1 three-way reconciliation against Stripe, acquiring banks, and Visa/Mastercard settlement files to flag even a $0.01 discrepancy.',
-        ddiaTag: 'DDIA Ch. 7 · Serializable Isolation & Immutable Ledgers',
+          'Overwriting a single balance number erases the paper trail—if a cent ever goes missing under concurrent updates, you have no way to trace why. An immutable double-entry ledger appends balanced debit and credit lines for every transaction (enforcing SUM(entries) == 0), calculates balances from immutable history, and runs automated daily reconciliation against banks and card networks to catch even a $0.01 discrepancy.',
+        ddiaTag: 'DDIA Ch. 7 · Double-Entry Ledgers & Strict Isolation',
       },
     ],
   },
@@ -1339,21 +1339,21 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     act: 'staff-boss',
     order: 14,
     tier: 'Staff',
-    title: 'Build Netflix Chaos Empire',
-    subtitle: 'Multi-Region Streaming under Continuous Chaos Monkey',
+    title: 'Build Netflix',
+    subtitle: 'Global Streaming That Survives Nonstop Failures',
     companyTag: 'Netflix',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 420,
     sustainSeconds: 5,
-    conceptTitle: 'Cell-Based Multi-Region Streaming & Continuous Chaos Engineering',
+    conceptTitle: 'Multi-Lane Global Streaming & Nonstop Chaos Engineering',
     conceptBrief:
-      'The ultimate Staff Capstone: ALL EIGHT traffic classes surge simultaneously while Chaos Monkey kills nodes, triggers global premiere viral spikes, and launches DDoS waves every 10 seconds! Compose every discipline into one fault-isolated city: Geo-DNS -> Open Connect Edge CDN (520 QPS video streaming), redundant Zuul WAF Gateways (130 QPS DDoS shield), Studio Chunker -> Queue -> DAG Transcoder -> Object Storage (70 QPS masters), Playback Sync WebSocket Gateway (120 QPS realtime), redundant Compute + Hybrid Fan-Out + EVCache (380 QPS reads + 140 QPS premiere spikes), Sharded Viewing History DB, ACID Subscription Billing SQL DB (60 QPS payments), and an Auto-Healer Monitor!',
-    ddiaReference: 'DDIA Ch. 8 (Partial Failures & Fault Injection) · Ch. 12 (Multi-Plane Data Systems)',
+      'The ultimate finale: ALL EIGHT traffic types surge at once while Chaos Monkey crashes servers, triggers show-premiere viral spikes, and fires bot attacks every 10 seconds! Combine every pattern into isolated lanes: Global DNS -> Open Connect CDN (520 req/s video streaming), redundant Firewall Gateways (blocking 130 req/s attacks), Studio Chunker -> Queue -> Transcoder -> Object Storage (70 req/s studio masters), Live WebSocket Gateway (120 req/s playback sync), redundant App Servers + Fan-Out + Cache (380 req/s reads + 140 req/s premiere spikes), Sharded Watch-History DB, Strict ACID Billing SQL DB (60 req/s payments), and an Auto-Healer Monitor!',
+    ddiaReference: 'DDIA Ch. 8 (Chaos & Fault Isolation) · Ch. 12 (Multi-Lane Systems)',
     interviewRule:
-      'Isolate failure domains by plane and by cell: Subscription Billing (CP ACID SQL) must stay isolated from Catalog/Playback (AP Sharded DB + Cache) and Video Bytes (Open Connect CDN), with graceful degradation and continuous Chaos Monkey drills.',
+      'Isolate each workload so one failure never takes down everything: keep strict Billing SQL separate from fast Watch History (Sharded DB + Cache) and global Video Streaming (CDN), and practice Chaos drills nonstop.',
     sqlBoltChecklistTip:
-      'At 1,500+ total QPS across 8 workload types, no single database fits all: combine Object Storage + CDN (video), Sharded LSM DB + Cache (viewing history & premiere spikes), and Sync SQL DB (billing).',
+      'At 1,500+ requests/sec across 8 traffic types, one database cannot do it all: combine Object Storage + CDN (video), Sharded DB + Cache (watch history & premieres), and Sync SQL DB (billing).',
     unlockedKinds: [...ALL_BUILDABLE_KINDS],
     traffic: {
       read: 380,
@@ -1376,7 +1376,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 3,
         locked: true,
-        label: 'Global 280M Subscribers',
+        label: '280M Global Viewers',
       },
       {
         id: 'nf-celeb',
@@ -1384,7 +1384,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 5,
         locked: true,
-        label: 'Premiere Drop Viral Spike',
+        label: 'Premiere Viral Spike',
       },
     ],
     starterEdges: [],
@@ -1396,7 +1396,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 3,
           locked: true,
-          label: 'Global 280M Subscribers',
+          label: '280M Global Viewers',
         },
         {
           id: 'nf-celeb',
@@ -1404,7 +1404,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 5,
           locked: true,
-          label: 'Premiere Drop Viral Spike',
+          label: 'Premiere Viral Spike',
         },
         {
           id: 'nf-dns',
@@ -1412,7 +1412,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 4,
           tier: 2,
-          label: 'Geo-DNS Anycast Router',
+          label: 'Global DNS Router',
         },
         {
           id: 'nf-cdn',
@@ -1420,7 +1420,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 0,
           tier: 1,
-          label: 'Open Connect Edge CDN',
+          label: 'Open Connect CDN',
         },
         {
           id: 'nf-gw1',
@@ -1428,7 +1428,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 3,
           tier: 1,
-          label: 'Zuul WAF Gateway A',
+          label: 'Zuul Firewall Gateway A',
           config: { rateLimitRps: 900 },
         },
         {
@@ -1437,7 +1437,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 5,
           tier: 1,
-          label: 'Zuul WAF Gateway B',
+          label: 'Zuul Firewall Gateway B',
           config: { rateLimitRps: 900 },
         },
         {
@@ -1446,7 +1446,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 7,
           tier: 1,
-          label: 'Playback Telemetry WS',
+          label: 'Live Playback WebSocket',
         },
         {
           id: 'nf-chunk',
@@ -1454,7 +1454,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 1,
           tier: 1,
-          label: 'IMF Studio Chunker',
+          label: 'Studio Video Chunker',
           config: { chunkFactor: 4 },
         },
         {
@@ -1463,7 +1463,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 3,
           tier: 1,
-          label: 'Multi-Region L7 LB A',
+          label: 'Global Load Balancer A',
         },
         {
           id: 'nf-lb2',
@@ -1471,7 +1471,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 5,
           tier: 1,
-          label: 'Multi-Region L7 LB B',
+          label: 'Global Load Balancer B',
         },
         {
           id: 'nf-fan',
@@ -1479,7 +1479,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 8,
           tier: 2,
-          label: 'Premiere Fan-Out Engine',
+          label: 'Premiere Fan-Out Worker',
         },
         {
           id: 'nf-trans',
@@ -1487,7 +1487,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 0,
           tier: 2,
-          label: 'Archer DAG Transcoder',
+          label: 'Studio Video Transcoder',
         },
         {
           id: 'nf-q',
@@ -1495,7 +1495,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 2,
           tier: 1,
-          label: 'Encode & Event Stream Bus',
+          label: 'Encode & Event Queue',
         },
         {
           id: 'nf-app1',
@@ -1503,7 +1503,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 4,
           tier: 3,
-          label: 'Playback API Cell A',
+          label: 'Playback API Server A',
         },
         {
           id: 'nf-app2',
@@ -1511,7 +1511,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 6,
           tier: 3,
-          label: 'Playback API Cell B',
+          label: 'Playback API Server B',
         },
         {
           id: 'nf-app3',
@@ -1519,7 +1519,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 8,
           tier: 3,
-          label: 'Playback API Cell C',
+          label: 'Playback API Server C',
         },
         {
           id: 'nf-obj',
@@ -1527,7 +1527,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 1,
           tier: 1,
-          label: 'S3 Encoded Master Vault',
+          label: 'Master Video Storage',
         },
         {
           id: 'nf-cache',
@@ -1535,7 +1535,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 3,
           tier: 2,
-          label: 'EVCache Catalog & Hot-Key',
+          label: 'Catalog & Viral Cache',
           config: { cacheStrategy: 'cache-aside' },
         },
         {
@@ -1544,7 +1544,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 13,
           gridY: 3,
           tier: 2,
-          label: 'Cassandra Viewing Shards',
+          label: 'Sharded Watch History DB',
           config: { shardCount: 16, storageEngine: 'lsm-tree' },
         },
         {
@@ -1553,7 +1553,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 11,
           gridY: 6,
           tier: 2,
-          label: 'ACID Billing Ledger',
+          label: 'Safe Billing SQL DB (Sync)',
           config: { replicationMode: 'sync', storageEngine: 'b-tree' },
         },
         {
@@ -1562,7 +1562,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 8,
           tier: 1,
-          label: 'Chaos Monkey Auto-Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -1614,9 +1614,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'nf-avail',
-        label: 'Streaming Availability Under Chaos Monkey',
+        label: 'Keep Streaming Online During Chaos',
         detail:
-          'Sustain >= 95.0% availability while Chaos Monkey fires every 10 seconds.',
+          'Keep uptime >= 95.0% while Chaos Monkey fires every 10 seconds.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 95 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -1627,7 +1627,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         id: 'nf-chaos',
         label: 'Survive Live Chaos Monkey Faults',
         detail:
-          'Deploy Auto-Healer Monitor and survive at least 1 active Chaos Monkey event.',
+          'Deploy an Auto-Healer Monitor and weather at least 1 active Chaos Monkey event.',
         evaluate: ({ nodes, chaosSurvivedCount }) => ({
           passed: hasKind(nodes, 'monitor') && chaosSurvivedCount >= 1,
           currentText: `${chaosSurvivedCount} survived`,
@@ -1636,9 +1636,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'nf-planes',
-        label: 'Complete Multi-Plane Global Architecture',
+        label: 'Connect Every Global Streaming Lane',
         detail:
-          'Combine Geo-DNS, Edge CDN, WAF Gateway, Chunker + Transcoder, WS Gateway, Fan-Out, Cache, Sharded DB, ACID Billing SQL, and Object Storage.',
+          'Combine DNS, Edge CDN, Firewall Gateway, Chunker + Transcoder, WebSocket, Fan-Out, Cache, Sharded DB, Billing SQL DB, and Object Storage.',
         evaluate: ({ nodes }) => {
           const required: NodeKind[] = [
             'dns',
@@ -1656,16 +1656,16 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           const present = required.filter((kind) => hasKind(nodes, kind)).length;
           return {
             passed: present === required.length,
-            currentText: `${present}/${required.length} planes`,
-            targetText: `${required.length}/${required.length} planes`,
+            currentText: `${present}/${required.length} lanes`,
+            targetText: `${required.length}/${required.length} lanes`,
           };
         },
       },
       {
         id: 'nf-perf',
-        label: 'Global p99 Latency & Billing Durability',
+        label: 'Fast Global Speed & Safe Billing',
         detail:
-          'Maintain p99 <= 220ms and durability >= 98.0% across streaming and billing.',
+          'Keep slowest responses (p99) <= 220ms and billing safety (durability) >= 98.0%.',
         evaluate: ({ telemetry }) => ({
           passed:
             telemetry.p99LatencyMs <= 220 &&
@@ -1677,8 +1677,8 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'nf-budget',
-        label: 'Global Cloud FinOps Budget',
-        detail: 'Keep total hourly burn within $420/hr.',
+        label: 'Stay Under Budget',
+        detail: 'Keep your hourly budget at or below $420/hr.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.costPerHour > 0 && telemetry.costPerHour <= 420,
           currentText: `$${Math.round(telemetry.costPerHour)}/hr`,
@@ -1687,31 +1687,31 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Front BOTH locked traffic sources with a Tier-2 Geo-DNS router fanning out to Open Connect Edge CDN (static), WebSocket Gateway (realtime), and TWO Zuul WAF Gateways (APIs, uploads, payments, and DDoS defense).',
-      'Cross-wire redundant Load Balancers into 3x Tier-3 App Servers so even if Chaos Monkey crashes a compute cell during a premiere spike, playback stays green.',
-      'Isolate every data plane: Chunker -> Queue -> Tier-2 Transcoder -> Object Storage & CDN; Tier-2 Fan-Out + EVCache -> Tier-2 Sharded DB; Sync Tier-2 SQL DB for billing; plus Auto-Healer Monitor.',
+      'Put a Tier-2 Global DNS Router in front of BOTH locked traffic sources, splitting out to Open Connect CDN (video), a WebSocket Gateway (live sync), and TWO Firewall Gateways (APIs, uploads, billing, and bot defense).',
+      'Cross-wire two Load Balancers into 3 Tier-3 App Servers so even if Chaos Monkey crashes a server during a show premiere, playback stays green.',
+      'Isolate every data lane: Chunker -> Queue -> Tier-2 Transcoder -> Object Storage; Tier-2 Fan-Out + Cache -> Tier-2 Sharded DB; Sync Tier-2 SQL DB for billing; plus an Auto-Healer Monitor.',
     ],
     staffProbes: [
       {
         question:
-          'How does Netflix execute Chaos Kong—evacuating an entire AWS region (e.g., us-east-1) in under 10 minutes—without dropping active playback or corrupting user watch history?',
+          'How does Netflix evacuate an entire cloud region ("Chaos Kong") in under 10 minutes without interrupting viewers mid-movie?',
         staffAnswer:
-          'Active playback streams directly from Open Connect ISP appliances and survives control-plane blips for minutes via client buffers. Control-plane cells run active-active across three AWS regions with pre-warmed spare capacity; Geo-DNS steers new sessions away while Cassandra asynchronously replicates AP viewing bookmarks across regions using conflict-free merge semantics, keeping Billing isolated in its own CP failover domain.',
-        ddiaTag: 'DDIA Ch. 5 · Multi-Leader Active-Active Replication',
+          'Active video streams straight from nearby ISP cache boxes with minutes of video buffered ahead, giving control servers plenty of breathing room to move traffic to another healthy region. Netflix runs active-active control cells across three cloud regions with pre-warmed spare capacity; Global DNS shifts new requests away while Cassandra merges watch-history bookmarks asynchronously, keeping Billing isolated in its own strict failover domain.',
+        ddiaTag: 'DDIA Ch. 5 · Multi-Region Active-Active Failover',
       },
       {
         question:
-          'During a global Squid Game premiere, the ML Personalization microservice stalls and jumps to 3s latency. How do you protect the Play button from cascading failure?',
+          'During a massive show premiere, the AI "Recommended For You" service slows down to 3 seconds. How do you protect the Play button from failing?',
         staffAnswer:
-          'Isolate every downstream dependency behind strict timeouts, bulkheads, and circuit breakers (Hystrix/Resilience4j). When the personalized ranking call trips open, the Playback API degrades gracefully along a deterministic fallback ladder: regional cached Top-10 rows -> static CDN-cached genre catalog—preserving 99.99% "Start Play" availability while shedding non-essential compute.',
-        ddiaTag: 'DDIA Ch. 8 · Circuit Breakers & Graceful Degradation',
+          'Never let a nice-to-have feature block the core Play button—wrap non-critical services in strict timeouts and fall back to simpler pre-built lists when they stall. With bulkheads and circuit breakers (Hystrix/Resilience4j), if personalized ranking trips open, the Playback API degrades cleanly to cached regional Top-10 rows or a static CDN genre list—keeping "Start Play" at 99.99% uptime.',
+        ddiaTag: 'DDIA Ch. 8 · Circuit Breakers & Graceful Fallback',
       },
       {
         question:
-          'Why do static thread-pool limits fail during traffic brownouts, and how do Cell-Based Isolation plus Little’s Law Adaptive Concurrency (AIMD/Vegas) prevent retry death spirals?',
+          'Why do fixed server thread limits fail during sudden slowdowns, and how do Cell-Based Isolation plus Adaptive Concurrency prevent meltdowns?',
         staffAnswer:
-          'Static concurrency caps either waste capacity or let queueing latency snowball when a backend slows down, triggering client retries that multiply load 5x. Netflix combines Cell Isolation (capping blast radius to a fraction of subscribers) with adaptive concurrency limiters grounded in Little’s Law (L = λW): as observed p99 diverges from baseline RTT, the edge dynamically shrinks in-flight concurrency and sheds low-priority requests before databases saturate.',
-        ddiaTag: 'DDIA Ch. 8 · Backpressure & Adaptive Load Shedding',
+          'A fixed request cap either wastes capacity when healthy or lets queues balloon when a backend slows down—triggering client retries that multiply load 5x. Netflix limits blast radius with Cell Isolation (grouping users into independent pods) and uses Adaptive Concurrency Limiters grounded in Little’s Law (L = λW): as response speed diverges from baseline, the edge shrinks in-flight requests and sheds low-priority calls before databases choke.',
+        ddiaTag: 'DDIA Ch. 8 · Cell Isolation & Adaptive Load Shedding',
       },
     ],
   },
@@ -1725,21 +1725,21 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     act: 'sandbox',
     order: 15,
     tier: 'Staff',
-    title: 'Architect Sandbox',
-    subtitle: 'Unlimited Free-Build System Design Studio',
+    title: 'Free-Build Sandbox',
+    subtitle: 'Build Any Setup, Switch Clouds & Test Custom Traffic',
     companyTag: 'Sandbox',
     gridCols: 14,
     gridRows: 9,
     budgetPerHour: 9999,
     sustainSeconds: 4,
-    conceptTitle: 'Open-Ended Staff Architecture Lab & Trade-Off Workbench',
+    conceptTitle: 'Open Architecture Playground & Cloud Trade-Off Lab',
     conceptBrief:
-      'All 16 infrastructure building blocks unlocked with a $9,999/hr R&D budget and live customizable traffic sliders. Prototype your own startup, replicate any Big Tech architecture from scratch, compare AWS / GCP / Azure / Vercel+Supabase equivalents, inject custom Chaos events on demand, and iterate until your city achieves an A or S Architect Grade.',
-    ddiaReference: 'DDIA Ch. 1–12 · Reliability, Scalability, Maintainability Synthesis',
+      'All 16 building blocks are unlocked with a huge $9,999/hr test budget and live traffic sliders! Prototype your own startup, rebuild any Big Tech system from scratch, switch between AWS, GCP, Azure, and Vercel+Supabase service names, trigger Chaos drills anytime, and experiment until your city earns an A or S Grade.',
+    ddiaReference: 'DDIA Ch. 1–12 · Reliability, Scalability & Maintainability',
     interviewRule:
-      'Great Staff engineers do not over-engineer Day 1—they measure real bottlenecks, articulate CAP/PACELC trade-offs explicitly, and evolve topologies cleanly as traffic dimensions shift.',
+      'Great engineers do not over-build on day one. Measure the real bottleneck, state your trade-offs clearly, and add complexity only when traffic actually demands it.',
     sqlBoltChecklistTip:
-      'Experiment by cranking one traffic slider at a time (e.g., Freight Trucks, Realtime Chat, Celebrity Spikes, or Payments) and watch how telemetry pinpoints the exact architectural bottleneck.',
+      'Try dragging one traffic slider up at a time—like Big Uploads, Live Chat, Viral Spikes, or Payments—and watch live metrics show which server becomes the bottleneck.',
     unlockedKinds: [...ALL_BUILDABLE_KINDS],
     traffic: {
       read: 220,
@@ -1758,7 +1758,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 4,
         locked: true,
-        label: 'Global Traffic Simulator',
+        label: 'Custom Traffic Simulator',
       },
       {
         id: 'sb-cdn',
@@ -1774,7 +1774,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 3,
         gridY: 4,
         tier: 1,
-        label: 'API Gateway & WAF',
+        label: 'Firewall Gateway (WAF)',
         config: { rateLimitRps: 900 },
       },
       {
@@ -1783,7 +1783,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 6,
         gridY: 4,
         tier: 1,
-        label: 'L7 Load Balancer',
+        label: 'Load Balancer',
       },
       {
         id: 'sb-app1',
@@ -1791,7 +1791,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 9,
         gridY: 3,
         tier: 2,
-        label: 'API Server A',
+        label: 'App Server A',
       },
       {
         id: 'sb-app2',
@@ -1799,7 +1799,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 9,
         gridY: 5,
         tier: 2,
-        label: 'API Server B',
+        label: 'App Server B',
       },
       {
         id: 'sb-cache',
@@ -1807,7 +1807,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 11,
         gridY: 3,
         tier: 1,
-        label: 'Redis Cache',
+        label: 'Memory Cache',
         config: { cacheStrategy: 'cache-aside' },
       },
       {
@@ -1816,7 +1816,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         gridX: 11,
         gridY: 5,
         tier: 2,
-        label: 'Primary SQL DB',
+        label: 'Main SQL Database',
         config: { replicationMode: 'sync', storageEngine: 'b-tree' },
       },
     ],
@@ -1840,7 +1840,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 4,
           locked: true,
-          label: 'Global Traffic Simulator',
+          label: 'Custom Traffic Simulator',
         },
         {
           id: 'sb-dns',
@@ -1848,7 +1848,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 2,
           gridY: 4,
           tier: 1,
-          label: 'Geo-DNS Anycast',
+          label: 'Global DNS Router',
         },
         {
           id: 'sb-cdn',
@@ -1856,7 +1856,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 0,
           tier: 1,
-          label: 'Global Edge CDN',
+          label: 'Global CDN',
         },
         {
           id: 'sb-gw1',
@@ -1864,7 +1864,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 3,
           tier: 1,
-          label: 'WAF Gateway A',
+          label: 'Firewall Gateway A',
           config: { rateLimitRps: 800 },
         },
         {
@@ -1873,7 +1873,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 5,
           tier: 1,
-          label: 'WAF Gateway B',
+          label: 'Firewall Gateway B',
           config: { rateLimitRps: 800 },
         },
         {
@@ -1882,7 +1882,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 4,
           gridY: 7,
           tier: 1,
-          label: 'Realtime WS Gateway',
+          label: 'Live WebSocket Gateway',
         },
         {
           id: 'sb-chunk',
@@ -1899,7 +1899,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 3,
           tier: 1,
-          label: 'Redundant L7 LB A',
+          label: 'Backup Load Balancer A',
         },
         {
           id: 'sb-lb2',
@@ -1907,7 +1907,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 5,
           tier: 1,
-          label: 'Redundant L7 LB B',
+          label: 'Backup Load Balancer B',
         },
         {
           id: 'sb-fan',
@@ -1915,7 +1915,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 6,
           gridY: 8,
           tier: 1,
-          label: 'Hybrid Fan-Out Worker',
+          label: 'Fan-Out Worker',
         },
         {
           id: 'sb-trans',
@@ -1923,7 +1923,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 9,
           gridY: 0,
           tier: 1,
-          label: 'DAG Transcoder',
+          label: 'Video Transcoder',
         },
         {
           id: 'sb-q',
@@ -1931,7 +1931,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 2,
           tier: 1,
-          label: 'Event & Job Queue',
+          label: 'Background Job Queue',
         },
         {
           id: 'sb-app1',
@@ -1939,7 +1939,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 4,
           tier: 2,
-          label: 'API Service A',
+          label: 'App Server A',
         },
         {
           id: 'sb-app2',
@@ -1947,7 +1947,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 8,
           gridY: 6,
           tier: 2,
-          label: 'API Service B',
+          label: 'App Server B',
         },
         {
           id: 'sb-obj',
@@ -1955,7 +1955,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 1,
           tier: 1,
-          label: 'Object Storage Vault',
+          label: 'Object File Storage',
         },
         {
           id: 'sb-cache',
@@ -1963,7 +1963,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 10,
           gridY: 3,
           tier: 1,
-          label: 'Distributed Cache',
+          label: 'Memory Cache',
           config: { cacheStrategy: 'cache-aside' },
         },
         {
@@ -1972,7 +1972,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 13,
           gridY: 3,
           tier: 1,
-          label: 'Sharded NoSQL / KV',
+          label: 'Sharded NoSQL Database',
           config: { shardCount: 8, storageEngine: 'lsm-tree' },
         },
         {
@@ -1981,7 +1981,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 11,
           gridY: 6,
           tier: 2,
-          label: 'ACID Primary SQL',
+          label: 'Safe Main SQL Database',
           config: { replicationMode: 'sync', storageEngine: 'b-tree' },
         },
         {
@@ -1998,7 +1998,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
           gridX: 12,
           gridY: 8,
           tier: 1,
-          label: 'SRE Auto-Healer',
+          label: 'Auto-Healer Monitor',
         },
       ],
       edges: [
@@ -2044,9 +2044,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     objectives: [
       {
         id: 'sb-grade',
-        label: 'Staff-Grade Architecture (Grade A or S)',
+        label: 'Earn a Top Architecture Grade (A or S)',
         detail:
-          'Balance Reliability, Availability, Scalability, and Maintainability to earn Grade A or S.',
+          'Balance Reliability, Uptime, Scalability, and Maintainability to earn Grade A or S.',
         evaluate: ({ telemetry }) => ({
           passed:
             (telemetry.overallGrade === 'A' || telemetry.overallGrade === 'S') &&
@@ -2057,9 +2057,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'sb-avail',
-        label: 'Production SLA Availability (>= 97.0%)',
+        label: 'Keep Your Custom Setup Online (>= 97.0%)',
         detail:
-          'Serve your custom traffic mix cleanly with >= 97.0% availability.',
+          'Handle your custom traffic mix cleanly with >= 97.0% uptime.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.availabilityPct >= 97 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.availabilityPct),
@@ -2068,9 +2068,9 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
       {
         id: 'sb-pillars',
-        label: 'Balanced DDIA Pillars (>= 80 Reliability & Scalability)',
+        label: 'Strong Reliability & Scalability (>= 80)',
         detail:
-          'Keep both Reliability and Scalability triangle scores at 80 or above.',
+          'Keep both Reliability and Scalability scores at 80 or above.',
         evaluate: ({ telemetry }) => ({
           passed:
             telemetry.reliabilityScore >= 80 &&
@@ -2082,31 +2082,31 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Start from the sample topology and add specialized tiers for whichever traffic sliders you raise: Chunker + Transcoder + Object Storage for Freight Trucks, WS Gateway for Realtime, Fan-Out for Celebrity Spikes.',
-      'Add an Auto-Healer Monitor and redundant Gateways/Load Balancers/App Servers so your Maintainability and Reliability triangle scores climb into Grade A or S.',
-      'Use the Cloud Provider switcher (AWS, GCP, Azure, Vercel+Supabase) to inspect how real cloud managed services map onto your exact diagram.',
+      'Start from the sample setup and add specialized lanes for whichever traffic sliders you raise: Chunker + Transcoder + Object Storage for big uploads, WebSockets for live chat, and Fan-Out for viral spikes.',
+      'Add an Auto-Healer Monitor and backup Gateways, Load Balancers, and App Servers so your Maintainability and Reliability scores climb into Grade A or S.',
+      'Use the Cloud Provider switcher (AWS, GCP, Azure, Vercel+Supabase) to see how real cloud managed services map onto every building in your diagram.',
     ],
     staffProbes: [
       {
         question:
-          'Why is the PACELC theorem more practical than CAP alone when justifying database choices in a Staff system design review?',
+          'Why is the PACELC rule more practical than CAP alone when choosing a database in a real system design review?',
         staffAnswer:
-          'CAP only describes behavior during a network partition (choose Consistency vs. Availability), which is rare. PACELC extends it with "Else (normal operation), choose Latency vs. Consistency." For example, DynamoDB/Cassandra are PA/EL (fast local reads, eventual consistency), whereas Spanner and CockroachDB are PC/EC (global consensus adds cross-AZ/region latency even when healthy).',
-        ddiaTag: 'DDIA Ch. 9 · CAP vs. PACELC Trade-Offs',
+          'CAP only describes what happens during rare network outages, whereas PACELC also asks the everyday question: when everything is healthy, do you want faster answers or strictly up-to-the-millisecond accuracy? CAP forces a trade-off between Consistency and Availability during a Partition; PACELC adds "Else, choose Latency vs. Consistency." For example, DynamoDB and Cassandra pick fast local reads with eventual consistency (PA/EL), whereas Google Spanner and CockroachDB pay cross-region wait time for strict global consistency (PC/EC).',
+        ddiaTag: 'DDIA Ch. 9 · Real-World CAP & PACELC Trade-Offs',
       },
       {
         question:
-          'How do you run crisp back-of-the-envelope capacity planning in the first 5 minutes of an interview without drowning in arithmetic?',
+          'How do you do crisp back-of-the-envelope capacity math in the first 5 minutes of an interview without drowning in arithmetic?',
         staffAnswer:
-          'Anchor on clean powers of 10: 1 day ≈ 10^5 seconds (86,400), so 100M DAU × 10 actions/day = 10^9 req/day ≈ 10,000 average QPS, and 3x–5x peak = 30k–50k peak QPS. Multiply by payload size (1 KB JSON ≈ 50 MB/s; 10 MB video ≈ 500 GB/s) to immediately prove whether bottlenecks are compute, DB IOPS, storage capacity, or egress bandwidth.',
-        ddiaTag: 'DDIA Ch. 1 · Load Parameters & Capacity Math',
+          'Round numbers to clean powers of 10 so you can spot the real bottleneck in your head in 60 seconds. Use 1 day ≈ 100,000 seconds (10^5): 100M daily users × 10 actions/day = 1B requests/day ≈ 10,000 average req/s, and 3x–5x busy-hour peaks = 30k–50k req/s. Multiply by item size (1 KB JSON vs. 10 MB video) to see right away whether CPU, database writes, disk capacity, or video bandwidth is your main limit.',
+        ddiaTag: 'DDIA Ch. 1 · Quick Capacity & Traffic Math',
       },
       {
         question:
-          'What telemetry signals justify stepping up from a single SQL database to Caching -> Read Replicas -> Async Queues -> Sharding?',
+          'What clear warning signs justify stepping up from one SQL database to Caching -> Read Replicas -> Queues -> Sharding?',
         staffAnswer:
-          'Evolve only on concrete bottleneck signals: add Cache when read latency or repetitive hot-key CPU spikes (>80% identical reads); add Read Replicas when read IOPS saturates primary while write volume is modest; add Queues when traffic bursts cause p99 tail spikes or slow third-party side effects; introduce Sharding last—only when single-node write IOPS or working-set storage outgrows vertical scaling—because sharding permanently taxes cross-shard joins and operational complexity.',
-        ddiaTag: 'DDIA Ch. 1 & Ch. 6 · Evolutionary Scaling',
+          'Only add a new layer when a real bottleneck shows up—otherwise you pay extra cost and complexity for nothing. Add a Cache when popular reads repeat and spike database CPU; add Read Replicas when diverse reads max out the main database while writes stay modest; add Queues when traffic bursts or slow background jobs cause delays; and introduce Sharding last—only when writes or total data outgrow one machine—because sharding permanently complicates cross-table joins.',
+        ddiaTag: 'DDIA Ch. 1 & Ch. 6 · Step-by-Step Scaling',
       },
     ],
   },

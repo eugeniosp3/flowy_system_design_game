@@ -100,11 +100,11 @@ const STATUS_SPECS: Record<NodeHealthStatus, StatusSpec> = {
     colorHex: '#22E584',
   },
   stressed: {
-    label: 'Stressed',
+    label: 'Busy',
     colorHex: '#FFD000',
   },
   degraded: {
-    label: 'Degraded',
+    label: 'Struggling',
     colorHex: '#FF6B1A',
     pulse: true,
   },
@@ -114,7 +114,7 @@ const STATUS_SPECS: Record<NodeHealthStatus, StatusSpec> = {
     pulse: true,
   },
   repairing: {
-    label: 'Repairing',
+    label: 'Fixing',
     colorHex: '#00E5FF',
     pulse: true,
   },
@@ -132,10 +132,10 @@ function formatHourlyCost(cost: number): string {
 }
 
 function formatVariantGroupHeader(label?: string): string {
-  if (!label) return 'ARCHITECTURE MODE';
+  if (!label) return 'OPERATING MODE';
   const match = label.match(/^(.+?)\s*\((.+)\)$/);
   if (match) {
-    return `${match[1].trim().toUpperCase()} // ${match[2].trim().toUpperCase()}`;
+    return `${match[1].trim().toUpperCase()} · ${match[2].trim().toUpperCase()}`;
   }
   return label.toUpperCase();
 }
@@ -248,7 +248,7 @@ function computeFleetSummary(
 
   const guideText =
     hasRec && expectedCount !== null
-      ? `${currentCount}/${expectedCount} rec · max ${maxCount}`
+      ? `${currentCount}/${expectedCount} goal · max ${maxCount}`
       : `${currentCount} placed · max ${maxCount}`;
 
   return {
@@ -521,7 +521,7 @@ export function NodeInspector({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Node Inspector"
+            aria-label="Close Building Inspector"
             className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#282D3A] bg-[#181B22] text-[#7C8599] transition-colors hover:border-[#F4F6F9] hover:text-[#F4F6F9] cursor-pointer"
           >
             <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
@@ -533,7 +533,7 @@ export function NodeInspector({
           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             {!isSource && (
               <>
-                <span className="font-bold text-[#F4F6F9]">T{node.tier}</span>
+                <span className="font-bold text-[#F4F6F9]">Lv {node.tier}</span>
                 <span className="text-[#5E6678]">·</span>
               </>
             )}
@@ -550,7 +550,7 @@ export function NodeInspector({
               />
               <span>
                 {isRepairing
-                  ? `Repairing ${Math.round(node.repairProgress * 100)}%`
+                  ? `Fixing ${Math.round(node.repairProgress * 100)}%`
                   : statusSpec.label}
               </span>
             </span>
@@ -566,7 +566,7 @@ export function NodeInspector({
             ) : (
               <>
                 <span className="text-[#5E6678]">·</span>
-                <span className="text-[#5E6678]">Ingress</span>
+                <span className="text-[#5E6678]">Incoming</span>
               </>
             )}
           </div>
@@ -586,7 +586,7 @@ export function NodeInspector({
       {/* SWISS UNDERLINE TABS */}
       <div
         role="tablist"
-        aria-label="Node Inspector Tabs"
+        aria-label="Building Inspector Tabs"
         className="flex shrink-0 items-center gap-3 sm:gap-5 border-b border-[#282D3A] bg-[#111318] px-3 sm:px-4"
       >
         {tabs.map((tab) => {
@@ -638,7 +638,7 @@ export function NodeInspector({
 
                 <div
                   role="radiogroup"
-                  aria-label={guide.variantGroupLabel ?? 'Architecture Mode'}
+                  aria-label={guide.variantGroupLabel ?? 'Operating Mode'}
                   className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2.5"
                 >
                   {variants.map((variant) => {
@@ -777,12 +777,12 @@ export function NodeInspector({
               </>
             )}
 
-            {/* SQL DB Replication Mode Swiss Segmented Toggle */}
+            {/* SQL DB Backup Sync Mode Swiss Segmented Toggle */}
             {node.kind === 'sql_db' && (
               <div className="space-y-2.5 border-t border-[#282D3A] pt-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
-                    REPLICATION MODE
+                    BACKUP SYNC MODE
                   </span>
                   <span
                     className={`font-mono-tech text-[10px] font-semibold uppercase tracking-wider ${
@@ -792,8 +792,8 @@ export function NodeInspector({
                     }`}
                   >
                     {replicationMode === 'sync'
-                      ? 'CP · RPO = 0'
-                      : 'AP · Low Latency'}
+                      ? 'Zero Data Loss'
+                      : 'Faster Saves'}
                   </span>
                 </div>
 
@@ -810,7 +810,7 @@ export function NodeInspector({
                         : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
                     }`}
                   >
-                    Async
+                    Fast (Async)
                   </button>
                   <button
                     type="button"
@@ -824,14 +824,14 @@ export function NodeInspector({
                         : 'bg-transparent text-[#7C8599] hover:text-[#F4F6F9]'
                     }`}
                   >
-                    Sync
+                    Safe (Sync)
                   </button>
                 </div>
 
                 <p className="text-[11px] leading-relaxed text-[#7C8599]">
                   {replicationMode === 'async'
-                    ? 'Low write latency; leader crashes can lose unshipped WAL transactions.'
-                    : 'Follower acks every commit for zero-loss ACID payments at higher write latency.'}
+                    ? 'Saves finish quickly, then copy to backups in the background. If the main database crashes, recent unsent saves may be lost.'
+                    : 'Waits for backup databases to confirm every save. Slightly slower writes, but guarantees zero lost data or payments.'}
                 </p>
               </div>
             )}
@@ -842,7 +842,7 @@ export function NodeInspector({
         {effectiveTab === 'overview' && (
           <div className="p-3 sm:p-4 space-y-4">
             {/* Solid Thin Telemetry Meters */}
-            <section aria-label="Live Node Telemetry" className="space-y-3.5">
+            <section aria-label="Live Building Stats" className="space-y-3.5">
               {/* Load */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -865,7 +865,7 @@ export function NodeInspector({
                         {isCapacityImpaired
                           ? `${liveCapacityQps} of ${currentCapacityQps}`
                           : currentCapacityQps}{' '}
-                        QPS
+                        req/s
                       </span>
                     )}
                   </span>
@@ -888,7 +888,7 @@ export function NodeInspector({
                 {isRepairing && (
                   <div className="pt-1.5 space-y-1">
                     <div className="flex items-center justify-between font-mono-tech text-[9.5px] font-semibold uppercase tracking-wider text-[#00E5FF]">
-                      <span>Repair Progress</span>
+                      <span>Fix Progress</span>
                       <span className="tabular-nums">
                         {Math.round(node.repairProgress * 100)}%
                       </span>
@@ -901,12 +901,12 @@ export function NodeInspector({
                 )}
               </div>
 
-              {/* Queue (ONLY shown when effectiveMaxQueue > 0) */}
+              {/* Waiting Queue (ONLY shown when effectiveMaxQueue > 0) */}
               {effectiveMaxQueue > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7C8599]">
-                      Queue
+                      Waiting Queue
                     </span>
                     <span className="font-mono-tech text-[11.5px] font-bold text-[#F4F6F9] tabular-nums">
                       {Math.round(node.queueDepth)}
@@ -923,14 +923,14 @@ export function NodeInspector({
 
             {/* Single Flat Hairline-Divided Stat Row */}
             <section
-              aria-label="Node Counters"
+              aria-label="Building Counters"
               className={`grid divide-x divide-[#282D3A] border-y border-[#282D3A] py-3 ${
                 contextStat ? 'grid-cols-3' : 'grid-cols-2'
               }`}
             >
               <div className="pr-3">
                 <div className="font-mono-tech text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#5E6678]">
-                  Processed
+                  Handled
                 </div>
                 <div className="mt-1 font-mono-tech text-[14px] font-bold text-[#22E584] tabular-nums">
                   {formatCompactCount(node.processedCount)}
@@ -984,7 +984,7 @@ export function NodeInspector({
 
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[#5E6678]">
-                  Component
+                  Building Type
                 </span>
                 <span className="truncate font-mono-tech text-[11px] text-[#9BA3B4]">
                   {catalog.name}
@@ -1023,11 +1023,11 @@ export function NodeInspector({
               </p>
             </section>
 
-            {/* Fleet Sizing & Cap Rule */}
+            {/* How Many to Use & Limit */}
             <section className="border-t border-[#282D3A] pt-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FFD000]">
-                  Fleet Sizing &amp; Cap Rule
+                  How Many to Use &amp; Limit
                 </h3>
                 <span
                   className={`font-mono-tech text-[10px] tabular-nums ${
@@ -1062,11 +1062,11 @@ export function NodeInspector({
               )}
             </section>
 
-            {/* Staff Cloud Note */}
+            {/* Cloud Platform Tip */}
             <section className="border-t border-[#282D3A] pt-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
-                  Staff Cloud Note
+                  Cloud Platform Tip
                 </h3>
                 <span
                   className="rounded-[2px] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider"
@@ -1083,10 +1083,10 @@ export function NodeInspector({
               </p>
             </section>
 
-            {/* DDIA Concept */}
+            {/* Core Concept */}
             <section className="border-t border-[#282D3A] pt-3.5">
               <h3 className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5E6678]">
-                DDIA Concept
+                Core Concept
               </h3>
               <div className="mt-1.5 flex items-start gap-2 font-mono-tech text-[11px] leading-snug text-[#F4F6F9]">
                 <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#00E5FF]" />
@@ -1113,8 +1113,8 @@ export function NodeInspector({
               className={`h-3.5 w-3.5 ${isRepairing ? 'animate-spin' : ''}`}
             />
             {isRepairing
-              ? `Repairing ${Math.round(node.repairProgress * 100)}% · Boost +30%`
-              : 'Repair Now'}
+              ? `Fixing ${Math.round(node.repairProgress * 100)}% · Speed Up +30%`
+              : 'Fix Now'}
           </button>
         )}
 
@@ -1137,12 +1137,12 @@ export function NodeInspector({
                   nextTier !== null ? 'text-[#D8FF00]' : 'text-[#5E6678]'
                 }`}
               />
-              {nextTier !== null ? `Upgrade → T${nextTier}` : 'Max Tier (T3)'}
+              {nextTier !== null ? `Upgrade to Level ${nextTier}` : 'Max Level (3)'}
             </span>
 
             {nextTier !== null ? (
               <span className="font-mono-tech text-[10.5px] font-semibold tabular-nums">
-                <span className="text-[#22E584]">+{capacityDelta} QPS</span>
+                <span className="text-[#22E584]">+{capacityDelta} req/s</span>
                 <span className="text-[#5E6678]"> · </span>
                 <span className="text-[#9BA3B4]">
                   +{formatHourlyCost(costDelta)}/h
@@ -1150,7 +1150,7 @@ export function NodeInspector({
               </span>
             ) : (
               <span className="font-mono-tech text-[10px] text-[#5E6678] tabular-nums">
-                {currentCapacityQps} QPS
+                {currentCapacityQps} req/s
               </span>
             )}
           </button>
@@ -1160,7 +1160,7 @@ export function NodeInspector({
           <button
             type="button"
             onClick={() => onStartConnect(node.id)}
-            title="Wire outgoing conduit from this node"
+            title="Connect a wire from this building"
             className="flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border border-[#282D3A] bg-[#181B22] px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-[#F4F6F9] transition-colors hover:border-[#00E5FF] hover:text-[#00E5FF] cursor-pointer"
           >
             <Cable className="h-3.5 w-3.5 text-[#00E5FF]" />
@@ -1173,8 +1173,8 @@ export function NodeInspector({
             onClick={() => onDeleteNode(node.id)}
             title={
               node.locked
-                ? 'Locked mission node cannot be deleted'
-                : 'Remove node and connected conduits'
+                ? 'Starting traffic source cannot be deleted'
+                : 'Remove building and its wires'
             }
             className={`flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider transition-colors ${
               node.locked

@@ -35,24 +35,24 @@ const ARCHITECTURE_FLOW_ORDER: readonly NodeKind[] = [
 ];
 
 const NODE_NOUN_FORMS: Record<NodeKind, { singular: string; plural: string }> = {
-  internet: { singular: 'Global Internet source', plural: 'Global Internet sources' },
-  celebrity_source: { singular: 'Celebrity Hot-Key source', plural: 'Celebrity Hot-Key sources' },
-  dns: { singular: 'Anycast DNS node', plural: 'Anycast DNS nodes' },
+  internet: { singular: 'Internet source', plural: 'Internet sources' },
+  celebrity_source: { singular: 'Viral Celebrity source', plural: 'Viral Celebrity sources' },
+  dns: { singular: 'DNS Server', plural: 'DNS Servers' },
   cdn: { singular: 'Edge CDN', plural: 'Edge CDNs' },
-  gateway: { singular: 'API Gateway', plural: 'API Gateways' },
+  gateway: { singular: 'API Gateway & Firewall', plural: 'API Gateways & Firewalls' },
   load_balancer: { singular: 'Load Balancer', plural: 'Load Balancers' },
   app_server: { singular: 'App Server', plural: 'App Servers' },
-  ws_gateway: { singular: 'WebSocket Gateway', plural: 'WebSocket Gateways' },
-  chunker: { singular: 'Upload Chunker', plural: 'Upload Chunkers' },
-  transcoder: { singular: 'Media Transcoder', plural: 'Media Transcoders' },
-  fanout_worker: { singular: 'Fan-Out Worker', plural: 'Fan-Out Workers' },
+  ws_gateway: { singular: 'Live WebSocket Server', plural: 'Live WebSocket Servers' },
+  chunker: { singular: 'File Splitter', plural: 'File Splitters' },
+  transcoder: { singular: 'Video Encoder', plural: 'Video Encoders' },
+  fanout_worker: { singular: 'Feed Worker', plural: 'Feed Workers' },
   queue: { singular: 'Message Queue', plural: 'Message Queues' },
-  cache: { singular: 'In-Memory Cache', plural: 'In-Memory Caches' },
-  sql_db: { singular: 'Primary SQL DB', plural: 'Primary SQL DBs' },
+  cache: { singular: 'Memory Cache', plural: 'Memory Caches' },
+  sql_db: { singular: 'Main SQL Database', plural: 'Main SQL Databases' },
   read_replica: { singular: 'Read Replica', plural: 'Read Replicas' },
-  sharded_db: { singular: 'Sharded NoSQL DB', plural: 'Sharded NoSQL DBs' },
-  object_storage: { singular: 'Object Storage bucket', plural: 'Object Storage buckets' },
-  monitor: { singular: 'Observability Tower', plural: 'Observability Towers' },
+  sharded_db: { singular: 'Sharded Database', plural: 'Sharded Databases' },
+  object_storage: { singular: 'Object Storage', plural: 'Object Storage vaults' },
+  monitor: { singular: 'Health Monitor', plural: 'Health Monitors' },
 };
 
 function formatNodeNoun(kind: NodeKind, count: number): string {
@@ -63,691 +63,691 @@ function formatNodeNoun(kind: NodeKind, count: number): string {
 export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
   internet: {
     kind: 'internet',
-    headline: 'External Client Traffic Ingress Source',
+    headline: 'Where Live User Traffic Enters',
     whatIsIt:
-      'Represents millions of real-world browsers, mobile apps, payment terminals, and abusive botnets sending live traffic into your system boundary.',
+      'Represents everyday users on browsers, phones, payment terminals, and even abusive bots sending live requests into your app.',
     whenToUse:
-      'Provided automatically by each mission as your traffic entry point. Wire it directly into your edge perimeter—DNS, Edge CDN, API Gateway, or Load Balancer.',
+      'Already placed for you in every mission as your starting point. Connect it straight into your front door—like a DNS Server, Edge CDN, API Gateway, or Load Balancer.',
     scalingRule:
-      'Fixed mission ingress (1–2 sources max). Protect downstream tiers with CDN offload, WAF rate limiting, and horizontal Load Balancers.',
+      'Fixed by the mission (max 2 sources). Protect the rest of your app with an Edge CDN for files, a Firewall for attacks, and a Load Balancer for your servers.',
     maxCount: 2,
-    sweetSpot: '1 ingress',
+    sweetSpot: '1 entry point',
     capTitle: 'Max 2 Internet Sources Reached',
     capReason:
-      'Traffic sources are mission-defined load generators — capping at 2 Global Internet nodes keeps topologies realistic and legible.',
+      'Each mission already provides the traffic sources you need — limiting to 2 Internet sources keeps your map realistic and easy to follow.',
     recommendedAlternative:
-      'Adjust traffic mix sliders in Sandbox mode or route your existing ingress cleanly into DNS, CDN, and API Gateway.',
+      'Use the traffic sliders in Sandbox mode, or connect your existing Internet source cleanly into DNS, Edge CDN, and API Gateway.',
   },
 
   celebrity_source: {
     kind: 'celebrity_source',
-    headline: 'Viral Hot-Key & Mega-Follower Traffic Source',
+    headline: 'Sudden Viral Traffic from Famous Accounts',
     whatIsIt:
-      'Simulates extreme Zipfian skew from mega-celebrity accounts (10M+ followers) whose posts trigger thundering-herd read storms and hot-partition meltdowns across unprotected databases.',
+      'Simulates a mega-celebrity with millions of followers posting at once—causing a massive crowd rush on one popular item (a "hot key") that can crush an unprotected database.',
     whenToUse:
-      'Appears in high-scale social missions to test whether your architecture combines In-Memory Cache, Event Logs, and Hybrid Push/Pull Fan-Out Workers.',
+      'Appears in big social-media missions to test whether your Memory Cache, Message Queue, and Feed Workers can absorb huge viral spikes smoothly.',
     scalingRule:
-      'Fixed viral ingress (1–2 sources max). Absorb skew using Cache + Fan-Out Workers + Consistent-Hash Shards rather than throwing raw SQL nodes at it.',
+      'Fixed by the mission (max 2 sources). Tame viral spikes using a Memory Cache, Feed Workers, and a Sharded Database instead of piling on basic SQL databases.',
     maxCount: 2,
     sweetSpot: '1 viral source',
-    capTitle: 'Max 2 Celebrity Sources Reached',
+    capTitle: 'Max 2 Viral Sources Reached',
     capReason:
-      'Celebrity emitters are mission-defined hot-key stress generators — capping at 2 prevents duplicate unrealistic viral sources.',
+      'Viral traffic sources are set by the mission to test your system under sudden crowd rushes — limiting to 2 prevents unrealistic duplicate surges.',
     recommendedAlternative:
-      'Shield downstream stores with In-Memory Cache, Message Queue buffering, and Fan-Out Workers.',
+      'Protect your databases with a Memory Cache for popular posts, a Message Queue to smooth bursts, and Feed Workers.',
   },
 
   dns: {
     kind: 'dns',
-    headline: 'Global Anycast DNS & Geo-Routing',
+    headline: 'The Internet Phonebook (Global DNS)',
     whatIsIt:
-      'The internet phonebook at the front of your architecture. Resolves hostnames to the nearest healthy regional PoP via Anycast/GeoDNS and steers traffic away from unhealthy regions using automated health checks.',
+      'Turns your website name (like myapp.com) into the closest healthy server address worldwide—and automatically steers users away if a region goes down.',
     whenToUse:
-      'Place at the very front of public traffic to route global users cleanly to Edge CDN and regional Gateways/Load Balancers with multi-region failover.',
+      'Place at the very front of public traffic so global users reach your Edge CDN and Load Balancers through the nearest healthy entry point.',
     scalingRule:
-      'Sweet spot: 1 Anycast DNS (2 for dual-provider active-active resilience). ISP resolvers cache records globally—you never need a fleet of DNS servers.',
+      'Sweet spot: 1 DNS Server (or 2 for automatic backup). Internet providers remember DNS answers worldwide, so you never need a big row of DNS servers.',
     maxCount: 2,
-    sweetSpot: '1–2 global edges',
-    capTitle: 'Max 2 DNS Nodes Reached',
+    sweetSpot: '1–2 global entries',
+    capTitle: 'Max 2 DNS Servers Reached',
     capReason:
-      "Don't add more than 2 Anycast DNS nodes — DNS responses are cached across global ISP resolvers and handle millions of lookups/sec. Two providers already give full active-active redundancy.",
+      'You never need more than 2 DNS Servers — internet providers cache DNS answers worldwide and handle millions of lookups per second. Two already gives full backup failover.',
     recommendedAlternative:
-      'Put Edge CDN and API Gateway behind DNS to offload static traffic and drop volumetric attacks.',
+      'Connect an Edge CDN and API Gateway behind DNS to deliver files quickly and block attacks.',
   },
 
   cdn: {
     kind: 'cdn',
-    headline: 'Globally Distributed Edge CDN',
+    headline: 'Fast File Delivery Near Users (Edge CDN)',
     whatIsIt:
-      'Hundreds of edge Points of Presence (PoPs) sitting milliseconds from end users that cache immutable static files (images, JS/CSS, transcoded HLS video chunks)—serving 85–92% of static reads at the edge without touching your origin.',
+      'Stores copies of your static files—photos, web assets, and video clips—on local servers around the world so 85–92% of file requests finish right next to the user without touching your main servers.',
     whenToUse:
-      'Whenever your workload serves static assets or streaming video chunks. CDN is the highest-ROI component for slashing origin compute load, p99 latency, and bandwidth bills.',
+      'Whenever your app serves images, website files, or streaming video. An Edge CDN is the fastest way to speed up load times and take huge pressure off your App Servers.',
     scalingRule:
-      'Sweet spot: 1 CDN distribution (2 for multi-CDN failover at Netflix/YouTube scale). Always back it with Object Storage as the durable origin.',
+      'Sweet spot: 1 Edge CDN (or 2 for multi-CDN backup at Netflix/YouTube scale). Always connect Object Storage behind it to hold the master files.',
     maxCount: 2,
-    sweetSpot: '1–2 distributions',
+    sweetSpot: '1–2 edge networks',
     capTitle: 'Max 2 Edge CDNs Reached',
     capReason:
-      "Don't add more than 2 Edge CDNs — a single global CDN spans hundreds of edge PoPs worldwide (2 enables multi-CDN failover). Adding more splits cache warmth and hurts hit ratios.",
+      'One global Edge CDN already spans hundreds of local cities worldwide (2 adds backup failover). Adding more splits your cached copies across too many networks and lowers hit rates.',
     recommendedAlternative:
-      'Upgrade your CDN tier for a higher edge hit rate, or add Object Storage behind it as the static origin.',
+      'Upgrade your Edge CDN tier for a higher hit rate, or connect Object Storage behind it to hold the original files.',
   },
 
   gateway: {
     kind: 'gateway',
-    headline: 'Edge Perimeter: Rate Limiting, WAF & Auth (Xu Ch. 4)',
+    headline: 'Front-Door Security, Firewall & Speed Limits (API Gateway)',
     whatIsIt:
-      'Your L7 security and traffic-control front door. Terminates TLS, validates auth tokens, enforces per-client rate limits, drops volumetric DDoS botnets before they reach compute, and deduplicates retried payments with idempotency keys.',
+      'Works like a security guard at your front door: checks logins, slows down greedy callers (rate limiting), blocks attack floods (WAF), and stops accidental duplicate payments.',
     whenToUse:
-      'At the perimeter of every public API—essential whenever facing DDoS waves, abusive scrapers, bursty tenants, or financial payment traffic requiring strict idempotency.',
+      'Put this in front of every public API—especially when facing bot attacks (DDoS), spammy traffic bursts, or payments that must never be charged twice.',
     scalingRule:
-      'Sweet spot: 1–2 edge gates (max 3). Switch rate-limiter algorithms or upgrade tiers instead of stacking redundant gateways in series.',
+      'Sweet spot: 1–2 API Gateways (max 3). Switch its rate-limit mode or upgrade its tier instead of stacking extra gateways in a line.',
     maxCount: 3,
-    sweetSpot: '1–2 edge gates',
+    sweetSpot: '1–2 security gates',
     capTitle: 'Max 3 API Gateways Reached',
     capReason:
-      "Don't add more than 3 API Gateways — 1–2 managed edge gateways already filter millions of requests/sec across PoPs. Chaining extra gateways wastes latency hops and budget without blocking more attacks.",
+      'Just 1–2 managed API Gateways already filter millions of requests per second at the front door. Stacking more gateways only adds extra wait time and cost without blocking more attacks.',
     recommendedAlternative:
-      'Switch to Sliding Window mode for tighter burst & idempotency protection, upgrade tier, or put Edge CDN in front for static offload.',
+      'Switch to Rolling Window mode for tighter burst & duplicate-payment protection, upgrade its tier, or put an Edge CDN in front for static files.',
     configField: 'gatewayMode',
-    variantGroupLabel: 'Rate Limiter Algorithm (Xu Ch. 4)',
+    variantGroupLabel: 'Traffic Limit Style (Rate Limiter)',
     defaultVariant: 'token-bucket',
     variants: [
       {
         value: 'token-bucket',
-        label: 'Token Bucket (Burst-Friendly)',
+        label: 'Token Bucket (Allows Quick Bursts)',
         shortTag: 'TOKEN',
         summary:
-          'Refills a fixed-size bucket at a steady rate while each request consumes one token. Legitimate short user bursts glide through using saved tokens while sustained floods receive HTTP 429.',
+          'Gives each user a small bucket of request tickets that refills at a steady pace. Natural quick bursts of clicks sail right through, while non-stop floods get turned away.',
         pros: [
-          'Memory-efficient (just token count + timestamp per client)',
-          'Permits natural short traffic bursts without false 429s',
-          'Ultra-fast O(1) edge evaluation with minimal latency',
+          'Uses tiny amounts of memory to track millions of users',
+          'Lets real humans click rapidly in short bursts without false blocks',
+          'Super fast front-door check with almost zero added delay',
         ],
         cons: [
-          'Can allow brief double-burst spikes across refill intervals',
-          'Less strict window-edge enforcement than sliding window',
-          'Bucket size and refill rate require careful tuning',
+          'Can let a brief double-sized burst slip through right as tickets refill',
+          'Slightly looser spike control than a rolling window',
+          'Takes tuning to pick the right bucket size and refill speed',
         ],
         bestFor:
-          'Public REST APIs, mobile clients with intermittent bursts, general WAF perimeters',
-        simEffect: 'Burst-friendly rate limiting · standard latency · solid DDoS filtering',
+          'Everyday web & mobile APIs with natural short user bursts',
+        simEffect: 'Burst-friendly rate limits · standard speed · strong attack blocking',
       },
       {
         value: 'sliding-window',
-        label: 'Sliding Window + Idempotency',
+        label: 'Rolling Window + Duplicate Guard (Sliding Window)',
         shortTag: 'SLIDING',
         summary:
-          'Evaluates weighted request rates across a rolling window to eliminate boundary burst spikes, paired with idempotency-key deduplication so retried payments and abusive bots never slip past the edge.',
+          'Continuously tracks each caller’s recent request pace across a smooth rolling window so sudden edge spikes cannot sneak past, while blocking accidental duplicate payment retries (idempotency).',
         pros: [
-          'Eliminates fixed-window boundary burst leaks completely',
-          'Stronger bot/DDoS filtering and payment retry deduplication',
-          'Smooths downstream database lock contention under pressure',
+          'Eliminates sneaky boundary spikes completely—no double-burst loopholes',
+          'Tighter bot blocking and built-in duplicate payment protection',
+          'Keeps traffic reaching your database smooth and steady',
         ],
         cons: [
-          'Slightly higher edge state overhead per active client key',
-          'Small evaluation overhead (+2ms) vs simple token bucket',
-          'Stricter throttling on legitimately bursty clients',
+          'Tracks slightly more recent activity per active user',
+          'Adds a tiny +2ms security check compared to Token Bucket',
+          'More likely to slow down real users who send sudden bursts',
         ],
         bestFor:
-          'Stripe payment gateways, anti-DDoS defense, strict SLA multi-tenant APIs',
-        simEffect: 'Stricter attack drop + payment idempotency protection · +2ms edge check',
+          'Payment systems like Stripe, heavy attack defense, strict API limits',
+        simEffect: 'Stricter attack blocking + duplicate-payment guard · +2ms check time',
       },
     ],
   },
 
   load_balancer: {
     kind: 'load_balancer',
-    headline: 'Traffic Distributor (L4 Network vs L7 Application)',
+    headline: 'Traffic Cop for Your Servers (Load Balancer)',
     whatIsIt:
-      'Sits in front of your server fleet, continuously runs health checks, spreads incoming requests evenly across healthy nodes, eliminates single-server points of failure (SPOFs), and enables zero-downtime rolling deployments.',
+      'Acts like a restaurant host standing at the door: checks which servers are healthy, spreads incoming requests evenly across them, and skips any server that crashes.',
     whenToUse:
-      'Whenever you run 2+ stateless servers, need automatic failover when a machine crashes, or want smart routing across specialized backend tiers.',
+      'Use anytime you run 2 or more App Servers so traffic spreads out smoothly, a single crash never takes your app offline, and you can send different requests to specialist servers.',
     scalingRule:
-      'Sweet spot: 1 managed LB (2 for active-active HA). Never chain 4+ LBs—scale stateless app servers behind it instead.',
+      'Sweet spot: 1 Load Balancer (or 2 for automatic backup). Never stack 4+ Load Balancers—add more App Servers behind it instead.',
     maxCount: 3,
-    sweetSpot: '1–2',
+    sweetSpot: '1–2 traffic cops',
     capTitle: 'Max 3 Load Balancers Reached',
     capReason:
-      "Don't add more than 3 Load Balancers — a single managed L4/L7 LB already handles millions of RPS (2 for active-active multi-AZ failover). Adding more just adds latency hops and billable hours with zero scaling gain.",
+      'A single managed Load Balancer already handles massive traffic (2 gives automatic backup failover). Adding more only adds extra wait hops and hourly bills with zero scaling gain.',
     recommendedAlternative:
-      'Scale your stateless App Servers behind the LB or switch to L4 Network mode for raw throughput.',
+      'Add more App Servers behind your Load Balancer, or switch to Fast Network mode (L4) for higher raw speed.',
     configField: 'lbMode',
-    variantGroupLabel: 'Load Balancer Type (OSI Layer)',
+    variantGroupLabel: 'Routing Style (Smart Web vs Raw Speed)',
     defaultVariant: 'l7-application',
     variants: [
       {
         value: 'l7-application',
-        label: 'L7 Application LB (ALB)',
-        shortTag: 'L7 HTTP',
+        label: 'Application Load Balancer (L7 · Smart URL Routing)',
+        shortTag: 'L7 WEB',
         summary:
-          'Inspects HTTP headers, URL paths (/upload, /api, /static), cookies & gRPC metadata; routes smartly to specialized tiers (Chunker, CDN, App); handles TLS termination & sticky sessions.',
+          'Reads each request’s web address (like /upload, /api, or /video) and sends it to the right specialist team—perfect when one front door serves many features.',
         pros: [
-          'Smart path, host & content-based routing to specialized tiers',
-          'Native WAF integration, TLS termination & sticky sessions',
-          'HTTP/2 & gRPC request-level multiplexing aware',
+          'Smartly sends /upload, /api, and /static to different backend servers',
+          'Handles secure HTTPS encryption and login cookies out of the box',
+          'Great fit for modern web APIs and microservices',
         ],
         cons: [
-          'Slightly higher CPU overhead parsing HTTP payloads',
-          '+4ms added latency compared to L4 kernel pass-through',
-          'Lower raw concurrent TCP connection ceiling than NLB',
+          'Uses a bit more CPU reading web addresses and headers',
+          'Adds about +4ms wait time compared to a raw Network Load Balancer',
+          'Lower raw simultaneous connection ceiling than Network mode (L4)',
         ],
-        bestFor: 'Microservices, REST/gRPC APIs, YouTube/Meta multi-path routing',
-        simEffect: 'Smart L7 path routing · 1.0x capacity · standard latency',
+        bestFor: 'Web apps, multi-route APIs, and splitting uploads from regular traffic',
+        simEffect: 'Smart URL & traffic routing · 1.0x capacity · standard speed',
       },
       {
         value: 'l4-network',
-        label: 'L4 Network LB (NLB)',
-        shortTag: 'L4 TCP',
+        label: 'Network Load Balancer (L4 · Raw Wire Speed)',
+        shortTag: 'L4 FAST',
         summary:
-          'Routes strictly on IP address & TCP/UDP port without parsing HTTP payloads; operates at kernel/wire speed with ultra-low latency and massive connection throughput.',
+          'Forwards raw network connections straight through without opening web URLs or headers—delivering blazing speed and massive numbers of open live connections.',
         pros: [
-          '1.55x raw throughput capacity at kernel/wire speed',
-          '-3ms lower latency (zero HTTP header/body parsing)',
-          'Handles millions of persistent TCP & WebSocket connections',
+          'Handles 55% more raw traffic per second at ultra-fast wire speed',
+          'Saves 3ms per request by skipping web header inspection',
+          'Built for millions of long-lived chat and gaming connections',
         ],
         cons: [
-          'Blind to HTTP paths, headers & cookies',
-          'Cannot separate /static from /api or /upload on its own',
-          'No L7 cookie stickiness or content-aware WAF rules',
+          'Cannot read URLs, cookies, or web headers to route smartly',
+          'Cannot separate /upload from /api traffic on its own',
+          'No built-in web firewall rules or cookie-based sticky sessions',
         ],
-        bestFor: 'WhatsApp WebSockets, gaming, high-throughput TCP/gRPC pass-through',
-        simEffect: '+55% raw QPS capacity · -3ms latency · L4 pass-through',
+        bestFor: 'Live chat apps (WhatsApp WebSockets), gaming, ultra-high-speed forwarding',
+        simEffect: '+55% raw traffic capacity · 3ms faster · simple connection forwarding',
       },
     ],
   },
 
   app_server: {
     kind: 'app_server',
-    headline: 'Stateless Application Compute Tier',
+    headline: 'Web & App Server (Runs Your Code)',
     whatIsIt:
-      'Executes your API routes, auth checks, business logic, and downstream database/cache orchestration. Because it holds zero local user state (shared-nothing), any replica can serve any request—making horizontal scaling and failover seamless.',
+      'Runs your website logic, checks user logins, and talks to your cache and database. Because it saves no personal data locally ("stateless"), every server is interchangeable—so you can easily add more.',
     whenToUse:
-      'Every dynamic service needs stateless compute behind a Load Balancer. Run at least 2 instances in production so a single node crash never causes downtime, and keep raw heavy uploads off this tier.',
+      'Every dynamic app needs App Servers behind a Load Balancer. Run at least 2 so one crash never causes downtime, and keep giant raw video uploads away from this tier.',
     scalingRule:
-      'Sweet spot: 2–5 stateless nodes (max 8). Upgrade existing instances to Tier 2/3 or offload reads to Cache & CDN before adding 8+ app servers.',
+      'Sweet spot: 2–5 App Servers (max 8). Before spamming 8+ servers, upgrade existing ones to Tier 2/3 or add a Memory Cache and Edge CDN to cut repeat work.',
     maxCount: 8,
-    sweetSpot: '2–5 stateless nodes',
+    sweetSpot: '2–5 servers',
     capTitle: 'Max 8 App Servers Reached',
     capReason:
-      "Don't spam more than 8 App Servers — before scaling compute further, upgrade existing instances to Tier 2/3 or offload reads to Cache & CDN so you aren't paying compute bills for a database bottleneck!",
+      'Before adding more than 8 App Servers, upgrade your existing servers to Tier 2/3 or add a Memory Cache and Edge CDN — otherwise you are paying for extra servers while waiting on a slow database!',
     recommendedAlternative:
-      'Upgrade existing App Servers to Tier 2/3, add an In-Memory Cache or CDN for read offload, or decouple heavy work with a Message Queue.',
+      'Upgrade your existing App Servers to Tier 2/3, add a Memory Cache or Edge CDN to absorb repeat reads, or offload heavy jobs to a Message Queue.',
     configField: 'computeMode',
-    variantGroupLabel: 'Compute Runtime',
+    variantGroupLabel: 'Server Style (Always-On vs On-Demand)',
     defaultVariant: 'containers',
     variants: [
       {
         value: 'containers',
-        label: 'Stateless Containers (ECS / Cloud Run)',
+        label: 'Always-On Containers (ECS / Cloud Run)',
         shortTag: 'CONTAINERS',
         summary:
-          'Warm, always-on container replicas behind your Load Balancer with persistent database connection pools, steady throughput, and predictable p99 latency without cold starts.',
+          'Dedicated servers kept warm and ready 24/7 behind your Load Balancer—delivering smooth, steady speed with zero wake-up lag and healthy database connection pools.',
         pros: [
-          'Consistent throughput & predictable p99 latency (no cold starts)',
-          'Maintains warm SQL/Redis connection pools cleanly',
-          'Cost-effective under sustained baseline production traffic',
+          'Consistent, predictable speed with no wake-up delays (cold starts)',
+          'Keeps steady, reusable connections open to your database and cache',
+          'Best value when your app handles steady traffic all day long',
         ],
         cons: [
-          'Pays hourly baseline even during quiet off-peak periods',
-          'Horizontal autoscaling takes 15–60s to warm new pods',
-          'Requires capacity right-sizing and health-probe tuning',
+          'You still pay the hourly bill during quiet overnight hours',
+          'Spinning up extra containers takes 15–60 seconds during sudden surges',
+          'Needs occasional right-sizing as your user traffic grows',
         ],
-        bestFor: 'Steady high-QPS APIs, low-latency checkout flows, persistent DB pooling',
-        simEffect: 'Steady throughput · predictable p99 latency · standard hourly cost',
+        bestFor: 'Busy everyday APIs, fast checkout flows, steady production traffic',
+        simEffect: 'Steady speed · no wake-up delays · standard hourly cost',
       },
       {
         value: 'serverless',
-        label: 'Serverless Functions (Lambda / Fluid)',
+        label: 'On-Demand Serverless (Lambda / Functions)',
         shortTag: 'SERVERLESS',
         summary:
-          'Event-driven ephemeral compute that scales instantaneously for sudden traffic bursts and scales down to zero when idle—slashing idle compute spend at the cost of occasional cold starts.',
+          'Code that wakes up automatically whenever requests arrive and turns off when quiet—cutting idle bills in slow hours, with an occasional tiny wake-up delay (cold start).',
         pros: [
-          'Lower idle hourly cost (-20%) with elastic burst capacity',
-          'Zero host management or manual capacity pre-warming',
-          'Absorbs sudden irregular spikes without over-provisioning',
+          '20% lower hourly cost with instant burst scaling when traffic jumps',
+          'Zero server maintenance or manual warm-up required',
+          'Great for unpredictable apps that swing from quiet to busy',
         ],
         cons: [
-          'Occasional cold-start tail-latency bumps (+6ms p99)',
-          'High concurrency can exhaust SQL DB connection limits',
-          'Execution time limits restrict long-running jobs',
+          'Occasional +6ms wake-up delay (cold start) on sudden spikes',
+          'Huge traffic bursts can open too many connections to a SQL database',
+          'Time limits make it a poor fit for long-running background jobs',
         ],
-        bestFor: 'Spiky consumer apps, webhooks, intermittent bursts, tight hourly budgets',
-        simEffect: '-20% hourly cost · elastic burst headroom · +6ms cold-start latency',
+        bestFor: 'Spiky consumer apps, webhooks, intermittent bursts, tight budgets',
+        simEffect: '20% lower hourly cost · instant burst headroom · +6ms wake-up lag',
       },
     ],
   },
 
   ws_gateway: {
     kind: 'ws_gateway',
-    headline: 'Stateful Persistent WebSocket Gateway',
+    headline: 'Always-Open Live Connection Server (WebSocket)',
     whatIsIt:
-      'Maintains tens of thousands of long-lived, full-duplex TCP/WebSocket connections per instance so chat messages, presence heartbeats, and live feed pushes arrive in milliseconds without HTTP polling.',
+      'Keeps tens of thousands of live two-way pipes open to users’ phones and browsers so chat messages, online status, and live alerts arrive instantly without refreshing.',
     whenToUse:
-      'Whenever your workload includes real-time bi-directional streams (WhatsApp chat, multiplayer state, live notifications). Put an L4 Network LB in front and a Message Queue + Cache behind.',
+      'Whenever your app needs instant two-way updates—like WhatsApp chat, live notifications, or multiplayer games. Put a fast Network Load Balancer (L4) in front and a Message Queue + Cache behind.',
     scalingRule:
-      'Sweet spot: 1–3 WebSocket Gateways (max 4). Keep gateways lightweight—offload persistence and cross-gateway routing to Queue, Cache, and Sharded DB.',
+      'Sweet spot: 1–3 WebSocket Servers (max 4). Keep them focused on holding live connections—let your Message Queue and Sharded Database handle message delivery and storage.',
     maxCount: 4,
-    sweetSpot: '1–3 socket pools',
-    capTitle: 'Max 4 WebSocket Gateways Reached',
+    sweetSpot: '1–3 live hubs',
+    capTitle: 'Max 4 WebSocket Servers Reached',
     capReason:
-      "Don't add more than 4 WebSocket Gateways — each stateful gateway already sustains hundreds of thousands of open sockets. Multiplying gateways without scaling pub/sub brokers just fragments connection routing.",
+      'Each WebSocket Server already holds hundreds of thousands of live open connections. Adding more than 4 splits users across too many hubs without speeding up message delivery.',
     recommendedAlternative:
-      'Switch your Load Balancer to L4 Network mode, upgrade gateway tier, or buffer fan-out through an Event Log Queue.',
+      'Switch your Load Balancer to Fast Network mode (L4), upgrade the server tier, or buffer messages through an Event Log Message Queue.',
   },
 
   chunker: {
     kind: 'chunker',
-    headline: 'Multipart & Frame Upload Ingestion Engine',
+    headline: 'Large File & Video Upload Splitter (Chunker)',
     whatIsIt:
-      'Intercepts massive monolithic uploads ("freight trucks" like 4K videos or multi-GB backups) and slices them into small, independent, resumable chunks—preventing large payloads from jamming App Servers or failing mid-upload on flaky networks.',
+      'Catches giant uploads—like 4K videos or huge backups ("freight trucks")—and slices them into small, resumable pieces so they never jam your App Servers or restart from 0% on spotty Wi-Fi.',
     whenToUse:
-      'Whenever users upload heavy videos or binary files (YouTube, Drive, WhatsApp media). Route freight uploads directly into an Upload Chunker feeding Object Storage and a Message Queue.',
+      'Whenever users upload big videos or binary files (YouTube, cloud storage, chat media). Send heavy uploads here, then forward the pieces to Object Storage and a Message Queue.',
     scalingRule:
-      'Sweet spot: 1–2 upload splitters (max 4). Pair with Object Storage, Message Queue, and Media Transcoders so chunks process in parallel.',
+      'Sweet spot: 1–2 File Splitters (max 4). Always pair with Object Storage, a Message Queue, and Video Encoders so pieces process in parallel.',
     maxCount: 4,
     sweetSpot: '1–2 splitters',
-    capTitle: 'Max 4 Upload Chunkers Reached',
+    capTitle: 'Max 4 File Splitters Reached',
     capReason:
-      "Don't add more than 4 Upload Chunkers — 1–2 multipart ingestion splitters easily saturate presigned object uploads. Adding more chunkers won't unblock slow downstream transcoders or storage.",
+      'Just 1–2 File Splitters already slice huge upload streams at full speed. Adding more splitters will not unblock slow downstream Video Encoders or missing queues.',
     recommendedAlternative:
-      'Upgrade Chunker tier, tune chunk factor, or scale downstream Message Queues and Media Transcoders.',
+      'Upgrade your File Splitter tier, switch to Smart Video Frame (GOP) mode, or scale your Message Queue and Video Encoders.',
     configField: 'chunkMode',
-    variantGroupLabel: 'Chunking Protocol',
+    variantGroupLabel: 'Splitting Method (General Files vs Video)',
     defaultVariant: 'multipart-tus',
     variants: [
       {
         value: 'multipart-tus',
-        label: 'Resumable Multipart / TUS',
-        shortTag: 'TUS / S3',
+        label: 'Resumable File Parts (Multipart / TUS)',
+        shortTag: 'RESUMABLE',
         summary:
-          'Splits large binary files into fixed byte-range parts (e.g., 5–16MB) uploaded in parallel with checksums and resumable offsets—so interrupted mobile uploads resume from the last part instead of restarting at 0%.',
+          'Cuts any large file into neat equal-sized slices (like 10MB parts) uploaded in parallel—so if a phone loses signal halfway, it resumes from the last piece instead of restarting at 0%.',
         pros: [
-          'Works universally for any large file (video, backups, archives)',
-          'Resumable over unreliable mobile links with per-part retries',
-          'Streams directly into S3/GCS multipart Object Storage',
+          'Works universally for any large file—videos, photos, ZIPs, and backups',
+          'Resumes cleanly over shaky mobile connections without starting over',
+          'Streams slices straight into cloud Object Storage (S3/GCS)',
         ],
         cons: [
-          'Byte-range slices ignore video keyframe boundaries',
-          'Downstream encoders must reassemble or seek before transcoding',
-          'Requires lifecycle rules to clean up abandoned upload parts',
+          'Slices purely by file size, ignoring clean video keyframe points',
+          'Video encoders must re-align slices before converting them',
+          'Needs cleanup rules to delete abandoned half-finished uploads',
         ],
-        bestFor: 'General cloud storage, WhatsApp media attachments, resumable mobile uploads',
-        simEffect: 'Resumable byte-range splitting · universal binary durability',
+        bestFor: 'Cloud drives, chat media attachments, reliable mobile uploads',
+        simEffect: 'Resumable equal-size file splitting · works for any large file',
       },
       {
         value: 'gop-video',
-        label: 'GOP Video Frame Segmenter',
-        shortTag: 'GOP VIDEO',
+        label: 'Smart Video Frame Splitter (GOP Segments)',
+        shortTag: 'VIDEO GOP',
         summary:
-          'Splits raw video uploads cleanly on Group-of-Pictures (GOP) keyframe boundaries so every segment is independently decodable—unlocking massively parallel DAG transcoding across worker fleets.',
+          'Cuts raw video uploads cleanly on keyframe boundaries (Group of Pictures / GOP) so every clip can be encoded independently by many Video Encoders at the exact same time.',
         pros: [
-          'Every chunk encodes independently in parallel (huge DAG speedup)',
-          'Cuts YouTube/Netflix end-to-end video publish time dramatically',
-          'Produces clean adaptive bitrate HLS/DASH segments directly',
+          'Lets dozens of Video Encoders process one video in parallel (+25% faster)',
+          'Cuts how long YouTube/Netflix creators wait before a video goes live',
+          'Produces ready-to-stream segments for smooth playback on any screen',
         ],
         cons: [
-          'Video-specific demuxing adds ingest complexity vs raw bytes',
-          'Slightly higher CPU inspecting container keyframes at ingest',
-          'Not applicable to arbitrary non-video binary files',
+          'More complex than slicing raw bytes—must inspect video structure',
+          'Uses a bit more CPU finding video keyframes during upload',
+          'Only built for video files, not PDFs or general archives',
         ],
-        bestFor: 'YouTube/Netflix 4K ingestion, parallel DAG transcoding pipelines',
-        simEffect: '+25% downstream transcode parallelism · HLS/DASH-ready chunks',
+        bestFor: 'YouTube & Netflix 4K uploads and fast parallel video pipelines',
+        simEffect: '+25% faster parallel video encoding · streaming-ready clips',
       },
     ],
   },
 
   transcoder: {
     kind: 'transcoder',
-    headline: 'Async Media Encoding DAG Workers',
+    headline: 'Background Video Converter (Media Transcoder)',
     whatIsIt:
-      'CPU/GPU-intensive worker fleet that pulls raw video chunks from a Message Queue and encodes them into multi-bitrate HLS/DASH renditions (4K, 1080p, 720p, 360p) before publishing playable segments to Object Storage and CDN.',
+      'Heavy-duty background workers that pull raw uploaded video pieces from a Message Queue and convert them into smooth 4K, 1080p, 720p, and mobile-friendly streaming sizes (HLS/DASH) for Object Storage and CDN.',
     whenToUse:
-      'Behind an Upload Chunker and Message Queue whenever your architecture processes uploaded video or heavy media streams (YouTube, Reels, Netflix).',
+      'Place behind a File Splitter and Message Queue whenever your app processes user videos (YouTube, Reels, Netflix).',
     scalingRule:
-      'Sweet spot: 1–3 Transcoder pools (max 4). Always keep a Message Queue upstream to buffer upload surges and prevent worker overload.',
+      'Sweet spot: 1–3 Video Encoders (max 4). Always put a Message Queue in front so sudden upload rushes wait safely in line instead of overloading workers.',
     maxCount: 4,
-    sweetSpot: '1–3 worker pools',
-    capTitle: 'Max 4 Media Transcoders Reached',
+    sweetSpot: '1–3 encoder pools',
+    capTitle: 'Max 4 Video Encoders Reached',
     capReason:
-      "Don't add more than 4 Media Transcoder pools — GPU/encoding fleets are expensive. Upgrade existing worker tiers or enable GOP Video chunking for parallel DAG speedup first.",
+      'Video encoding machines (especially GPUs) are expensive! Upgrade existing encoders or switch your File Splitter to Smart Video Frame (GOP) mode for faster parallel work first.',
     recommendedAlternative:
-      'Upgrade Transcoder tier, switch your Upload Chunker to GOP Video mode, or add a Message Queue buffer upstream.',
+      'Upgrade your Video Encoder tier, switch your File Splitter to Smart Video Frame (GOP) mode, or add a Message Queue buffer in front.',
   },
 
   fanout_worker: {
     kind: 'fanout_worker',
-    headline: 'Hybrid Push/Pull Timeline Fan-Out Workers',
+    headline: 'Social Feed Builder (Hybrid Fan-Out Worker)',
     whatIsIt:
-      'Solves the classic "celebrity problem" (DDIA Ch. 1): pre-materializes home timelines asynchronously (fan-out-on-write) for normal accounts, while merging mega-celebrity posts at read time (fan-out-on-read) to avoid 10M-row write amplification.',
+      'Solves the famous "celebrity problem": pre-builds home feeds in the background for everyday users, while blending mega-celebrity posts at read time so one famous post never triggers 10 million database writes.',
     whenToUse:
-      'Whenever viral celebrity posts or social feed updates trigger hot-key spikes and database write storms (Meta, X/Twitter, Instagram).',
+      'Whenever viral celebrity posts or busy social feeds cause hot-item traffic storms and database meltdowns (Meta, X/Twitter, Instagram).',
     scalingRule:
-      'Sweet spot: 1–2 Fan-Out Worker pools (max 4). Buffer incoming writes in a Message Queue and materialize hot feeds into In-Memory Cache.',
+      'Sweet spot: 1–2 Feed Workers (max 4). Place a Message Queue in front to smooth surges and a Memory Cache behind to hold hot celebrity posts.',
     maxCount: 4,
     sweetSpot: '1–2 worker pools',
-    capTitle: 'Max 4 Fan-Out Workers Reached',
+    capTitle: 'Max 4 Feed Workers Reached',
     capReason:
-      "Don't add more than 4 Fan-Out Worker pools — if celebrity traffic is still bottlenecked, the real choke point is uncached hot-key reads or missing queue buffering, not worker count.",
+      'Adding more than 4 Feed Workers rarely fixes viral slowdowns — if traffic is still choking, the real bottleneck is uncached popular posts or a missing Message Queue buffer.',
     recommendedAlternative:
-      'Add an In-Memory Cache for celebrity hot keys, switch your Queue to Event Log mode, or upgrade worker tier.',
+      'Add a Memory Cache for viral celebrity posts, switch your Message Queue to Replayable Event Log mode, or upgrade your worker tier.',
   },
 
   queue: {
     kind: 'queue',
-    headline: 'Async Buffer & Event Broker (DDIA Ch. 11)',
+    headline: 'Background Waiting Line (Message Queue)',
     whatIsIt:
-      'A durable asynchronous broker placed between fast producers and slower consumers. It absorbs sudden traffic bursts, levels load smoothly across downstream workers, and isolates failures so a slow consumer never crashes your user-facing API.',
+      'A safe waiting line between fast user requests and slower background workers. It catches sudden traffic spikes so users get an instant response while heavy work finishes smoothly behind the scenes.',
     whenToUse:
-      'Whenever work can finish asynchronously outside the user HTTP round-trip—video transcoding, timeline fan-out, payment webhooks, email/push notifications, or shock-absorbing write spikes.',
+      'Use for any job that does not need to finish before the screen loads—video encoding, social feed updates, payment receipts, or smoothing sudden write bursts.',
     scalingRule:
-      'Sweet spot: 1–2 brokers (max 4). Scale downstream consumers (Transcoders, Fan-Out Workers) instead of multiplying independent queues.',
+      'Sweet spot: 1–2 Message Queues (max 4). If jobs pile up, add more downstream workers (like Video Encoders or Feed Workers) instead of extra queues.',
     maxCount: 4,
-    sweetSpot: '1–2 brokers',
+    sweetSpot: '1–2 queues',
     capTitle: 'Max 4 Message Queues Reached',
     capReason:
-      "Don't add more than 4 Message Queues — 1–2 partitioned broker clusters already move hundreds of thousands of messages/sec. Adding more queues fragments topics and complicates consumer offsets.",
+      'Just 1–2 Message Queues already buffer hundreds of thousands of background jobs per second. Adding more splits your work across too many separate lines.',
     recommendedAlternative:
-      'Switch to Event Log (Kafka) mode for +30% buffer & throughput, upgrade broker tier, or add downstream consumer workers.',
+      'Switch to Replayable Event Log (Kafka) mode for +30% buffer & throughput, upgrade the queue tier, or add more downstream workers.',
     configField: 'queueMode',
-    variantGroupLabel: 'Broker Architecture (DDIA Ch. 11)',
+    variantGroupLabel: 'Queue Style (Job List vs Replayable Log)',
     defaultVariant: 'task-queue',
     variants: [
       {
         value: 'task-queue',
-        label: 'Task Queue (SQS / RabbitMQ)',
-        shortTag: 'TASK MQ',
+        label: 'Simple Job Queue (SQS / RabbitMQ)',
+        shortTag: 'JOB QUEUE',
         summary:
-          'Transient mailbox where competing consumers pull independent jobs, process them, and acknowledge deletion. Excels at per-message retries, visibility timeouts, and dead-letter isolation.',
+          'Works like a shared ticket board: workers grab the next waiting job, finish it, and cross it off. Broken jobs move automatically to a side pile (Dead-Letter Queue) so they never block others.',
         pros: [
-          'Effortless competing-consumer scaling with per-job acks',
-          'Built-in Dead-Letter Queues (DLQ) isolate poison messages',
-          'Minimal operational tuning for background job workers',
+          'Super easy to add more workers—each simply grabs the next job in line',
+          'Automatically sets aside broken jobs (Dead-Letter Queue) to fix later',
+          'Minimal setup and tuning for everyday background workers',
         ],
         cons: [
-          'Messages vanish once acknowledged—no historical replay',
-          'No strict global or partition-wide ordering guarantees',
-          'Harder to fan out the same stream to multiple independent services',
+          'Once a job is completed, it disappears—you cannot replay past history',
+          'Jobs can finish slightly out of exact arrival order',
+          'Harder to share the exact same event stream across several separate teams',
         ],
-        bestFor: 'Video encoding tasks, email/push workers, async Stripe webhooks',
-        simEffect: 'Standard broker capacity · per-job retry & DLQ fault isolation',
+        bestFor: 'Video encoding jobs, email/push alerts, background payment webhooks',
+        simEffect: 'Standard queue speed · automatic retries & broken-job isolation',
       },
       {
         value: 'event-log',
-        label: 'Event Log (Kafka / Kinesis)',
+        label: 'Replayable Event Log (Kafka / Kinesis)',
         shortTag: 'EVENT LOG',
         summary:
-          'Durable append-only partitioned commit log retained on disk. Multiple independent consumer groups track their own offsets, unlocking high-throughput streaming, strict per-key ordering, and full event replay.',
+          'Writes every event in strict order to disk like a permanent journal. Multiple independent teams can read the same stream at their own pace—or rewind and replay history anytime.',
         pros: [
-          '+30% buffer depth & sustained throughput via sequential log I/O',
-          'Multiple consumer groups read the same stream independently',
-          'Full ordered history replay for recovery & analytics rebuilds',
+          '+30% larger buffer and higher speed using sequential disk writes',
+          'Multiple independent services can read the same stream simultaneously',
+          'Keeps ordered history so you can rewind and recover from bugs',
         ],
         cons: [
-          'Partition count caps maximum consumer parallelism',
-          'Consumer group rebalances can briefly pause partitions',
-          'Selective single-message retries require custom retry topics',
+          'Parallel speed is limited by how many lanes (partitions) you create',
+          'Adding or removing workers can cause brief rebalancing pauses',
+          'Retrying a single failed item takes extra setup compared to a job queue',
         ],
-        bestFor: 'CDC pipelines, WhatsApp/Meta fan-out streams, high-volume event backbones',
-        simEffect: '+30% buffer & throughput · ordered replayable event log',
+        bestFor: 'Live chat streams, social feed fan-out, high-volume event backbones',
+        simEffect: '+30% buffer & throughput · ordered, replayable event history',
       },
     ],
   },
 
   cache: {
     kind: 'cache',
-    headline: 'Sub-Millisecond RAM Key-Value Store (Redis / Valkey)',
+    headline: 'Lightning-Fast Short-Term Memory (Redis / Valkey)',
     whatIsIt:
-      'An ultra-fast in-memory store sitting in front of your databases that serves repeated reads and viral hot keys in single-digit milliseconds—absorbing 75–90% of read load before queries ever hit disk.',
+      'Keeps your most popular data in ultra-fast computer memory (RAM) right in front of your database—answering 75–90% of repeat reads in a few milliseconds so your database stays calm.',
     whenToUse:
-      'Whenever database CPU spikes on repeated reads, p99 read latency drifts upward, or viral celebrity keys threaten to stampede your SQL/NoSQL layer.',
+      'Whenever your database gets hammered by repeat reads, wait times start rising, or viral celebrity posts threaten to flood your database.',
     scalingRule:
-      'Sweet spot: 1–2 clusters (max 4). Use TTL jitter, singleflight coalescing, and clean invalidation strategies instead of scattering 5+ independent caches.',
+      'Sweet spot: 1–2 Cache clusters (max 4). Upgrade your tier or tune the caching strategy instead of scattering 5+ separate caches.',
     maxCount: 4,
     sweetSpot: '1–2 clusters',
-    capTitle: 'Max 4 Cache Clusters Reached',
+    capTitle: 'Max 4 Memory Caches Reached',
     capReason:
-      "Don't add more than 4 Cache clusters — 1–2 Redis/Valkey clusters already serve 100k+ ops/sec. Too many independent caches fragment hit ratios and create invalidation nightmares.",
+      'Just 1–2 Redis/Valkey Memory Caches already serve 100,000+ lookups per second. Spreading data across too many separate caches lowers hit rates and makes keeping data fresh much harder.',
     recommendedAlternative:
-      'Upgrade your existing Cache cluster tier, tune your caching strategy, or offload static traffic to Edge CDN.',
+      'Upgrade your existing Memory Cache tier, switch caching strategies, or offload static files to an Edge CDN.',
     configField: 'cacheStrategy',
-    variantGroupLabel: 'Caching Strategy',
+    variantGroupLabel: 'How Data Enters the Cache (Strategy)',
     defaultVariant: 'cache-aside',
     variants: [
       {
         value: 'cache-aside',
-        label: 'Cache-Aside (Lazy Loading)',
-        shortTag: 'LAZY',
+        label: 'Load on Demand (Cache-Aside)',
+        shortTag: 'ON DEMAND',
         summary:
-          'Application checks the cache first; on a miss, it queries the DB and writes the result into RAM with a TTL. Only data that is actually requested consumes memory.',
+          'Your app checks the cache first; if the item is missing, it reads from the database and saves a copy in memory for next time. Only data people actually ask for uses RAM.',
         pros: [
-          'Resilient: traffic gracefully falls back to DB if cache restarts',
-          'Only requested hot keys occupy expensive RAM',
-          'Simple, universal pattern for general read-heavy APIs',
+          'Safe fallback: if the cache restarts, your app keeps running via the database',
+          'Saves expensive RAM by only caching items users actually request',
+          'The simplest, most popular caching pattern for general web apps',
         ],
         cons: [
-          'First cold read incurs a cache-miss round-trip penalty',
-          'Brief staleness window until TTL expiry or explicit delete',
-          'Hot-key expiration can cause stampedes without jitter/locks',
+          'The very first lookup for an uncached item takes an extra trip to the database',
+          'Data can stay briefly out of date until its timer expires (TTL)',
+          'When a super-popular item expires, many requests can rush the database at once',
         ],
-        bestFor: 'General REST APIs, user profiles, timelines, read-heavy web services',
-        simEffect: 'Standard hit ratio · lowest hop latency · graceful DB fallback',
+        bestFor: 'General web APIs, user profiles, timelines, read-heavy apps',
+        simEffect: 'Balanced hit rate · fastest response · graceful database fallback',
       },
       {
         value: 'write-through',
-        label: 'Write-Through (Sync Populate)',
+        label: 'Update Both Together (Write-Through)',
         shortTag: 'W-THRU',
         summary:
-          'Every write updates cache and backing database synchronously together so newly written values stay warm and immediately fresh for subsequent reads with minimal staleness.',
+          'Every time your app saves data, it updates both the cache and the database together—keeping newly saved records warm and immediately fresh for the very next read.',
         pros: [
-          'Near-zero stale reads immediately following writes',
-          '+1% higher hit ratio from pre-warmed written keys',
-          'Avoids cold-miss latency spikes on freshly created records',
+          'Almost zero out-of-date reads right after someone saves an update',
+          '+1% higher hit rate because new items start out warm in memory',
+          'Avoids slow cold-miss delays on brand-new posts or records',
         ],
         cons: [
-          '+3ms write latency waiting for dual synchronous updates',
-          'Wastes RAM caching keys that are written once and never read',
-          'Cache failures can block writes unless fallback bypass exists',
+          'Saves take +3ms longer waiting for both cache and database to confirm',
+          'Spends RAM caching items that might be saved once and never read again',
+          'Cache outages can stall writes unless a direct database bypass exists',
         ],
-        bestFor: 'Read-after-write feeds, leaderboards, sessions, frequently updated state',
-        simEffect: '+1% hit rate · +3ms write latency · fresher post-write consistency',
+        bestFor: 'Live feeds, leaderboards, sessions, frequently updated user state',
+        simEffect: '+1% hit rate · +3ms write time · freshest data right after saves',
       },
       {
         value: 'read-through',
-        label: 'Read-Through (Inline Loader)',
+        label: 'Smart Auto-Loader (Read-Through)',
         shortTag: 'R-THRU',
         summary:
-          'The cache tier itself transparently loads missing keys from the backing database on a miss and coalesces concurrent identical misses (singleflight) so only one DB query fires per hot key.',
+          'The cache fetches missing items from your database automatically and merges duplicate requests together (singleflight)—so even if 1,000 users ask at once, only 1 database query fires.',
         pros: [
-          'Highest hit ratio (+1.5%) with simplified application code',
-          'Request coalescing protects databases from cache stampedes',
-          'Centralizes TTL policy and loader logic in one tier',
+          'Highest hit rate (+1.5%) while keeping your application code cleaner',
+          'Merges identical misses to protect your database from viral crowd rushes',
+          'Keeps expiration and loading rules neatly in one place',
         ],
         cons: [
-          'Tightly couples cache loader plugin to database schema',
-          'First cold read still waits on synchronous DB fetch',
-          'Harder to trace loader failures hidden behind cache facade',
+          'Needs a cache loader plugin that understands your database tables',
+          'The very first cold read still waits for the database fetch',
+          'Database lookup errors are tucked behind the cache, making debugging trickier',
         ],
-        bestFor: 'High-concurrency catalogs, viral celebrity keys, hot-read services',
-        simEffect: '+1.5% hit rate · stampede coalescing · standard hop latency',
+        bestFor: 'Busy product catalogs, viral celebrity posts, high-traffic read services',
+        simEffect: '+1.5% hit rate · stops viral crowd rushes · standard speed',
       },
     ],
   },
 
   sql_db: {
     kind: 'sql_db',
-    headline: 'Single-Leader ACID Relational Primary (DDIA Ch. 3 & 7)',
+    headline: 'Main SQL Database (Strict & Accurate Records)',
     whatIsIt:
-      'Your authoritative single-leader relational store guaranteeing strict ACID transactions, foreign-key constraints, and serializable write integrity via a durable write-ahead log (WAL). Every core write and payment ledger entry commits here.',
+      'Your official record book guaranteeing strict accuracy (ACID transactions) with a durable change log—so payments, bank balances, and orders are never lost, half-saved, or double-counted.',
     whenToUse:
-      'Whenever strict correctness beats raw horizontal write scale: Stripe payments, financial ledgers, inventory locks, bookings, and relational source-of-truth records.',
+      'Whenever strict accuracy beats raw horizontal write scale: Stripe payments, financial ledgers, ticket bookings, inventory locks, and core user accounts.',
     scalingRule:
-      'Sweet spot: 1 primary (2 only for active-standby HA failover). Scale reads with Cache & Read Replicas, or move high-volume writes to Sharded NoSQL DB.',
+      'Sweet spot: 1 Main Database (or 2 for hot-standby backup). Scale reads with a Memory Cache and Read Replicas, or switch to a Sharded Database for huge write volume.',
     maxCount: 2,
-    sweetSpot: '1 primary (2 for HA)',
-    capTitle: 'Max 2 Primary SQL DBs Reached',
+    sweetSpot: '1 main (2 for backup)',
+    capTitle: 'Max 2 Main SQL Databases Reached',
     capReason:
-      "Don't add more than 2 Primary SQL DBs — relational primaries don't scale out by adding boxes (multi-leader writes cause split-brain and write conflicts!).",
+      'You cannot speed up a Main SQL Database just by stacking more copies — letting multiple leaders accept writes at once causes conflicting data ("split-brain")!',
     recommendedAlternative:
-      'Add Read Replicas (up to 8) for reads, Cache for hot keys, or Sharded DB for horizontal writes.',
+      'Add Read Replicas (up to 8) for extra reads, a Memory Cache for popular items, or a Sharded Database for massive write traffic.',
     configField: 'storageEngine',
-    variantGroupLabel: 'Storage Engine (DDIA Ch. 3)',
+    variantGroupLabel: 'Disk Storage Engine (Fast Reads vs Fast Writes)',
     defaultVariant: 'b-tree',
     variants: [
       {
         value: 'b-tree',
-        label: 'B-Tree (PostgreSQL / InnoDB)',
+        label: 'B-Tree (Fast Reads & Strict Locks · Postgres/MySQL)',
         shortTag: 'B-TREE',
         summary:
-          'Updates fixed-size 4–16KB disk pages in place backed by a write-ahead log (WAL). Every key lives in exactly one page location, providing predictable low-latency point lookups, fast range scans, and clean row-level ACID locks.',
+          'Stores records like a neatly indexed book on disk so looking up single rows or sorted ranges is super fast and predictable, with clean row-level safety locks for payments.',
         pros: [
-          'Lowest, most predictable point-read and range-query latency',
-          'Clean in-place row locking for strict ACID transactions',
-          'Zero background SSTable compaction latency spikes',
+          'Fastest, most predictable speed for point lookups and sorted range searches',
+          'Clean row-by-row locking for strict financial transactions (ACID)',
+          'No sudden background file-merging pauses slowing down reads',
         ],
         cons: [
-          'Random page writes create higher disk write amplification',
-          'Lower sustained write ceiling than append-only LSM engines',
-          'Random inserts can trigger page splits and fragmentation',
+          'Updating scattered pages on disk creates extra write wear',
+          'Lower maximum write ceiling than append-only LSM-Tree engines',
+          'Heavy random inserts can split pages and fragment storage over time',
         ],
-        bestFor: 'OLTP databases, Stripe financial ledgers, read-heavy transactional apps',
-        simEffect: 'Lowest read latency · strict ACID locks · 1.0x write capacity',
+        bestFor: 'Payments like Stripe, bookings, everyday live checkout apps (OLTP)',
+        simEffect: 'Fastest reads · rock-solid transaction locks · 1.0x write speed',
       },
       {
         value: 'lsm-tree',
-        label: 'LSM-Tree (RocksDB / MyRocks)',
+        label: 'LSM-Tree (Fast Heavy Writes · RocksDB)',
         shortTag: 'LSM-TREE',
         summary:
-          'Absorbs writes into an in-memory MemTable and flushes sorted immutable SSTables sequentially to disk, merging levels via background compaction for dramatically higher sustained write throughput.',
+          'Jots incoming writes into memory first and appends them in big sequential batches to disk—delivering much higher write speed while tidying older files in the background.',
         pros: [
-          '+35% higher sustained write & payment ingest throughput',
-          'Sequential disk I/O with superior on-disk compression',
-          'Handles write-heavy bursts without random page-split stalls',
+          '+35% higher sustained write speed for heavy save and payment bursts',
+          'Writes smoothly in order and compresses data tightly on disk',
+          'Absorbs big write surges without random disk slowdowns',
         ],
         cons: [
-          '+15% read latency scanning MemTable + SSTable levels',
-          'Background compaction can steal I/O bandwidth under load',
-          'Needs Bloom filters to skip missing-key disk reads',
+          '+15% slower reads because lookups may check several recent file layers',
+          'Background file tidying (compaction) can borrow disk speed under heavy load',
+          'Needs quick shortcut indexes (Bloom filters) to skip empty checks',
         ],
-        bestFor: 'Write-heavy event logs, high-TPS append ledgers, telemetry storage',
-        simEffect: '+35% write capacity · +15% read latency (SSTable lookups)',
+        bestFor: 'Write-heavy activity logs, high-speed ledgers, sensor & analytics data',
+        simEffect: '+35% write capacity · +15% slower reads',
       },
     ],
   },
 
   read_replica: {
     kind: 'read_replica',
-    headline: 'Follower Database for Read Scaling (DDIA Ch. 5)',
+    headline: 'Read-Only Database Copy (Read Replica)',
     whatIsIt:
-      'A strictly read-only follower copy of your Primary SQL DB that streams the primary write-ahead log (WAL/binlog) asynchronously. It offloads SELECT queries cleanly, but async replication introduces replication lag—requiring careful Read-Your-Writes (routing a user’s own recent updates to primary) and Monotonic Reads (pinning a user to one replica so time never appears to jump backward).',
+      'A read-only copy of your Main SQL Database that stays synced in the background by streaming its change log (WAL). It takes heavy read queries off your main database, with a tiny sync delay (replication lag) so brand-new edits can take a split second to show up.',
     whenToUse:
-      'When read traffic dominates writes (10:1 to 100:1) and saturates your Primary SQL DB. Enforce read-only routing to followers while keeping all mutations on the leader (DDIA Ch. 5).',
+      'When users read way more than they write (10x–100x more reads) and your Main SQL Database is maxed out. Send read lookups here while keeping all writes on your Main SQL Database.',
     scalingRule:
-      'Sweet spot: 1–5 Read Replicas (hard cap 8). Pair with an In-Memory Cache for hot keys so you never saturate primary WAL streaming.',
+      'Sweet spot: 1–5 Read Replicas (hard max 8). Pair with a Memory Cache for popular reads so your Main Database never gets bogged down syncing too many copies.',
     maxCount: 8,
-    sweetSpot: '1–5 (cap 8)',
+    sweetSpot: '1–5 (max 8)',
     capTitle: 'Max 8 Read Replicas Reached',
     capReason:
-      "Hey — don't add more than 8 Read Replicas! Beyond ~5–8 replicas, streaming the primary's WAL/binlog to every follower saturates primary CPU & network I/O, replication lag spikes, and you don't gain much more read throughput.",
+      'Adding more than 8 Read Replicas overloads your main database with sync work (streaming its WAL/binlog to every follower), spikes replication lag, and stops giving much extra read speed.',
     recommendedAlternative:
-      'Add an In-Memory Cache (Redis/Valkey) to absorb 80%+ of hot reads, or Shard your database horizontally!',
+      'Add a Memory Cache (Redis/Valkey) to answer 80%+ of repeat reads from memory, or switch to a Sharded Database!',
   },
 
   sharded_db: {
     kind: 'sharded_db',
-    headline: 'Horizontally Partitioned NoSQL Store (DDIA Ch. 6)',
+    headline: 'Multi-Machine Split Database (Sharded NoSQL)',
     whatIsIt:
-      'Partitions your dataset and write throughput across multiple independent shards on separate machines so both storage size and write QPS scale horizontally well beyond a single SQL primary.',
+      'Splits your data and incoming writes across several independent database machines ("shards")—letting you store far more data and handle way more writes per second than one SQL server ever could.',
     whenToUse:
-      'When write volume or total data outgrows one Primary SQL DB—ideal for chat messages, social timelines, video metadata, and high-throughput key-value workloads.',
+      'When write traffic or total data outgrows one Main SQL Database—ideal for chat messages, social posts, video metadata, and huge high-speed datasets.',
     scalingRule:
-      'Sweet spot: 1–3 shard rings (max 4). Increase Shard Count inside your cluster first before spinning up separate sharded databases.',
+      'Sweet spot: 1–3 Sharded clusters (max 4). Increase the Shard Count inside your existing cluster before spinning up extra separate clusters.',
     maxCount: 4,
-    sweetSpot: '1–3 shard rings',
-    capTitle: 'Max 4 Sharded DB Clusters Reached',
+    sweetSpot: '1–3 clusters',
+    capTitle: 'Max 4 Sharded Databases Reached',
     capReason:
-      "Don't add more than 4 Sharded DB clusters — a single sharded ring already partitions across many virtual shards. Spinning up extra clusters causes cross-cluster query sprawl and higher ops overhead.",
+      'A single Sharded Database already divides work across many internal shards. Creating more than 4 separate clusters makes queries messy and drives up management overhead.',
     recommendedAlternative:
-      'Increase Shard Count in the inspector, upgrade cluster tier, or add Cache & Fan-Out Workers to prevent hot shards.',
+      'Increase Shard Count in the inspector, upgrade the cluster tier, or add a Memory Cache and Feed Workers to stop one shard from overheating.',
     configField: 'shardMode',
-    variantGroupLabel: 'Partitioning Strategy (DDIA Ch. 6)',
+    variantGroupLabel: 'How Data Is Divided (Partitioning)',
     defaultVariant: 'consistent-hash',
     variants: [
       {
         value: 'consistent-hash',
-        label: 'Consistent Hashing + VNodes',
+        label: 'Even Hash Spread (Consistent Hashing)',
         shortTag: 'HASH RING',
         summary:
-          'Hashes partition keys onto a ring with virtual nodes (vnodes) so writes spread evenly across every shard—and adding or removing a node relocates only ~1/N of keys without full-cluster rehashing.',
+          'Scrambles each item’s ID onto a ring to spread writes evenly across every machine—and when you add or remove a shard, only a small slice of data has to move.',
         pros: [
-          'Uniform write distribution across all shards via virtual nodes',
-          'Minimal key migration when scaling shard count up or down',
-          'Eliminates sequential-timestamp write hot-spotting',
+          'Spreads write traffic evenly across every shard automatically',
+          'Adding or removing shards moves minimal data instead of reshuffling everything',
+          'Stops brand-new timestamps from piling onto one single machine',
         ],
         cons: [
-          'Range queries must scatter-gather across every partition',
-          'Single viral celebrity key still needs key salting or caching',
-          'Ring topology metadata must remain consistent across routers',
+          'Sorted date-range searches have to ask every shard and combine results',
+          'One viral mega-celebrity item still needs a Memory Cache to stay cool',
+          'Routers must stay in sync on which shard owns which slice',
         ],
-        bestFor: 'WhatsApp chat history, DynamoDB/Cassandra KV stores, social posts',
-        simEffect: 'Uniform shard load · +15% hot-key resilience · smooth rebalancing',
+        bestFor: 'WhatsApp chat history, social posts, huge key-value stores (DynamoDB/Cassandra)',
+        simEffect: 'Even shard load · +15% viral hot-key protection · smooth scaling',
       },
       {
         value: 'key-range',
-        label: 'Key-Range Partitioning',
+        label: 'Sorted Ranges (Key-Range Partitioning)',
         shortTag: 'KEY RANGE',
         summary:
-          'Assigns contiguous sorted key ranges (e.g., alphabetical prefixes or time buckets) to each shard so sorted range scans and pagination hit a single partition at maximum speed.',
+          'Keeps items in alphabetical or time order across shards (like A–F on Machine 1, G–M on Machine 2), so sorted lists and date-range lookups hit just one machine at top speed.',
         pros: [
-          'Blazing-fast single-shard range scans and chronological queries',
-          'Clean prefix search and ordered cursor pagination',
-          'Supports dynamic range splitting as partitions grow',
+          'Blazing-fast sorted lists, history pages, and date-range searches (-15% read time)',
+          'Clean prefix searches and ordered pagination from a single shard',
+          'Can automatically split any range that grows too large',
         ],
         cons: [
-          'High hot-shard risk on monotonic keys (e.g., current timestamp)',
-          'Skewed traffic can overload one shard while peers sit idle',
-          'Requires composite partition keys (tenant_id + time) to balance',
+          'High risk of a "hot shard" when all new saves land on today’s date range',
+          'Uneven traffic can max out one shard while neighboring shards sit idle',
+          'Needs smart keys (like Account ID + Date) to keep load balanced',
         ],
-        bestFor: 'Time-series telemetry, ordered event ledgers, prefix-indexed catalogs',
-        simEffect: 'Fast range scans (-15% read latency) · higher hot-shard skew risk',
+        bestFor: 'Time-series logs, ordered event histories, alphabetical product catalogs',
+        simEffect: '15% faster range reads · higher risk of one shard overheating',
       },
     ],
   },
 
   object_storage: {
     kind: 'object_storage',
-    headline: '11-Nines Durable Blob & Media Store',
+    headline: 'Cloud Vault for Big Files (Object Storage)',
     whatIsIt:
-      'Virtually infinite, erasure-coded storage built for immutable binary objects—uploaded media chunks, transcoded video segments, images, and static bundles—serving as the durable origin behind Edge CDN.',
+      'Practically unlimited, ultra-safe cloud storage built for big files—uploaded videos, photos, backups, and website assets—that serves as the home base behind your Edge CDN.',
     whenToUse:
-      'For any large binary file, static asset, or media chunk. Never store megabyte blobs inside a relational SQL database—keep only metadata URLs in SQL and store payloads here.',
+      'For any large file, image, or media chunk. Never stuff giant files inside a SQL database—keep the file here and store only its web link in your database.',
     scalingRule:
-      'Sweet spot: 1–2 buckets/regions (max 3). Always pair with Edge CDN in front for hot reads and an Upload Chunker upstream for heavy uploads.',
+      'Sweet spot: 1–2 vaults (max 3). Always put an Edge CDN in front for fast global downloads and a File Splitter upstream for massive uploads.',
     maxCount: 3,
-    sweetSpot: '1–2 stores',
-    capTitle: 'Max 3 Object Stores Reached',
+    sweetSpot: '1–2 vaults',
+    capTitle: 'Max 3 Object Storage Vaults Reached',
     capReason:
-      "Don't add more than 3 Object Storage buckets — cloud blob stores scale virtually infinitely per region (2 provides cross-region replication). Extra buckets add cost with zero throughput gain.",
+      'Cloud Object Storage scales almost infinitely per region (2 already covers cross-region backup). Adding more buckets raises your bill with zero speed gain.',
     recommendedAlternative:
-      'Put Edge CDN in front to absorb 90% of reads, or place an Upload Chunker upstream to slice massive freight payloads.',
+      'Put an Edge CDN in front to serve 90% of downloads closer to users, or place a File Splitter upstream for massive uploads.',
   },
 
   monitor: {
     kind: 'monitor',
-    headline: 'Observability, Tracing & Auto-Healing Control Plane',
+    headline: 'System Watchdog & Auto-Repair (Observability)',
     whatIsIt:
-      'Collects golden-signal telemetry (latency, traffic, errors, saturation), distributed traces, and health heartbeats across your entire topology—detecting crashed nodes immediately and driving automated self-healing repairs during chaos events.',
+      'Watches speed, errors, and server health across your entire map—spotting crashed buildings right away and automatically repairing them during outages so your app stays online.',
     whenToUse:
-      'Essential in production and chaos-engineering missions where fast mean time to recovery (MTTR) keeps availability above 99.9%. Works passively across the map without needing network edges.',
+      'Essential in high-uptime and Chaos Drill missions where fast recovery time (MTTR) keeps uptime above 99.9%. Works anywhere on the map without needing any wires.',
     scalingRule:
-      'Sweet spot: 1 Observability plane (2 for HA control-plane redundancy). Spend remaining budget removing SPOFs in compute and data tiers.',
+      'Sweet spot: 1 Health Monitor (or 2 for backup). Spend the rest of your budget removing single points of failure like solo Load Balancers and App Servers.',
     maxCount: 2,
-    sweetSpot: '1–2 control planes',
-    capTitle: 'Max 2 Observability Planes Reached',
+    sweetSpot: '1–2 watchdogs',
+    capTitle: 'Max 2 Health Monitors Reached',
     capReason:
-      "Don't add more than 2 Observability & Repair towers — a single control plane already monitors and auto-heals your whole city (2 gives control-plane failover). Invest budget in redundant compute and storage instead.",
+      'A single Health Monitor already watches and auto-repairs your entire map (2 gives backup coverage). Invest the rest of your budget in backup App Servers and database copies instead.',
     recommendedAlternative:
-      'Eliminate Single Points of Failure (SPOFs) by adding redundant Load Balancers, App Servers, or Replicas.',
+      'Eliminate single points of failure (SPOFs) by adding backup Load Balancers, App Servers, or Read Replicas.',
   },
 };
 
@@ -853,7 +853,7 @@ export function getNextStepAdvice(
 
     return {
       stepLabel: `Step ${stepNumber}/${totalSteps}`,
-      actionText: `Drop ${missing}${moreSegment} ${noun} (${nextNeeded.currentCount}/${nextNeeded.expectedCount} expected · max ${nextNeeded.maxCount})`,
+      actionText: `Place ${missing}${moreSegment} ${noun} (${nextNeeded.currentCount}/${nextNeeded.expectedCount} suggested · max ${nextNeeded.maxCount})`,
       targetKind: nextNeeded.kind,
       allFleetPlaced: false,
     };
@@ -875,12 +875,13 @@ export function getNextStepAdvice(
 
   let actionText: string;
   if (unwiredCount > 0) {
-    actionText = `Wire your tiers left → right with W (${unwiredCount} unwired node${unwiredCount === 1 ? '' : 's'} remaining)`;
+    actionText = `Connect your buildings left → right with W (${unwiredCount} unconnected building${unwiredCount === 1 ? '' : 's'} left)`;
   } else if (activeEdgeCount < expectedEdgeCount) {
-    actionText = 'Wire your tiers left → right with W (or check bottlenecks)';
+    actionText =
+      'Connect your buildings left → right with W (or check any red bottlenecks)';
   } else {
     actionText =
-      'Wire your tiers left → right with W (or check bottlenecks, tune variants & upgrade tiers)';
+      'Connect your buildings left → right with W (or fix bottlenecks, switch modes & upgrade tiers)';
   }
 
   return {
@@ -932,24 +933,24 @@ export interface MissionGuidedStep {
 }
 
 const FRIENDLY_KIND_LABEL: Record<NodeKind, string> = {
-  internet: 'Global Internet',
-  celebrity_source: 'Celebrity Source',
-  dns: 'Anycast DNS',
+  internet: 'Internet',
+  celebrity_source: 'Viral Source',
+  dns: 'DNS Server',
   cdn: 'Edge CDN',
   gateway: 'API Gateway',
   load_balancer: 'Load Balancer',
   app_server: 'App Server',
-  ws_gateway: 'WS Gateway',
-  chunker: 'Chunker',
-  transcoder: 'Transcoder',
-  fanout_worker: 'Fan-Out Worker',
+  ws_gateway: 'WebSocket Server',
+  chunker: 'File Splitter',
+  transcoder: 'Video Encoder',
+  fanout_worker: 'Feed Worker',
   queue: 'Message Queue',
-  cache: 'Cache',
-  sql_db: 'SQL DB',
+  cache: 'Memory Cache',
+  sql_db: 'SQL Database',
   read_replica: 'Read Replica',
   sharded_db: 'Sharded DB',
   object_storage: 'Object Storage',
-  monitor: 'Monitor',
+  monitor: 'Health Monitor',
 };
 
 const BOSS_EDGE_KINDS: readonly NodeKind[] = ['dns', 'cdn', 'gateway'];
@@ -1181,8 +1182,8 @@ function buildBossPhaseStep(
     id,
     title,
     instruction: passed
-      ? `${layerNoun} nodes are in place.`
-      : `Place remaining ${layerNoun} components: ${missingDescriptions.slice(0, 3).join(', ')}${missingDescriptions.length > 3 ? ` (+${missingDescriptions.length - 3} more)` : ''}.`,
+      ? `All ${layerNoun} buildings are placed.`
+      : `Place the remaining ${layerNoun} buildings: ${missingDescriptions.slice(0, 3).join(', ')}${missingDescriptions.length > 3 ? ` (+${missingDescriptions.length - 3} more)` : ''}.`,
     passed,
     progressText: passed ? undefined : `${placedClamped}/${totalExpected} placed`,
     cta:
@@ -1207,8 +1208,8 @@ function buildBossGuidedSteps(
 
   const edgeStep = buildBossPhaseStep(
     `${mission.id}-edge`,
-    'Edge & Ingress Layer',
-    'edge & ingress',
+    'Front Door & Security',
+    'front-door & security',
     BOSS_EDGE_KINDS,
     mission,
     state,
@@ -1219,8 +1220,8 @@ function buildBossGuidedSteps(
 
   const computeStep = buildBossPhaseStep(
     `${mission.id}-compute`,
-    'Compute & Async Pipeline',
-    'compute & async',
+    'Servers & Background Work',
+    'server & background',
     BOSS_COMPUTE_ASYNC_KINDS,
     mission,
     state,
@@ -1231,8 +1232,8 @@ function buildBossGuidedSteps(
 
   const dataStep = buildBossPhaseStep(
     `${mission.id}-data`,
-    'Data & Resilience Tier',
-    'data & resilience',
+    'Storage, Cache & Health',
+    'storage, cache & health',
     BOSS_DATA_RESILIENCE_KINDS,
     mission,
     state,
@@ -1255,29 +1256,29 @@ function buildBossGuidedSteps(
   let highlightWire = false;
 
   if (wireAndSlaPassed) {
-    finalInstruction = 'All planes wired and global SLAs are holding green.';
+    finalInstruction = 'Everything is connected and all mission goals are green.';
   } else if (unwiredCount > 0) {
-    finalCta = { label: 'Wire (W)', action: 'wire' };
+    finalCta = { label: 'Connect (W)', action: 'wire' };
     highlightWire = true;
-    finalProgress = `${unwiredCount} unwired`;
+    finalProgress = `${unwiredCount} not connected`;
     finalInstruction =
-      'Press W to wire your edge, compute, async, and data planes left-to-right so every traffic class reaches its target tier.';
+      'Press W to connect your buildings left to right—from front door to servers, queues, and storage—so every request reaches the right place.';
   } else if (needsChaosDrill) {
     finalCta = { label: 'Run Chaos Drill', action: 'chaos' };
     finalProgress =
-      state.activeChaos.length > 0 ? 'Chaos active…' : '0/1 chaos survived';
+      state.activeChaos.length > 0 ? 'Drill running…' : '0/1 drill survived';
     finalInstruction =
-      'Your planes are wired. Run a live Chaos Drill (or wait for Chaos Monkey) and hold every global SLA through the fault.';
+      'Everything is connected! Run a live Chaos Drill (or wait for one to trigger) and keep all goals green through the outage.';
   } else {
     finalCta = { label: 'Show Blueprint', action: 'ghost' };
-    finalProgress = `${objSummary.passedCount}/${objSummary.totalCount} SLAs`;
+    finalProgress = `${objSummary.passedCount}/${objSummary.totalCount} goals`;
     finalInstruction =
-      'Toggle Blueprint Overlay or inspect red bottlenecks to tune node tiers, wiring, and capacity until all SLAs pass.';
+      'Turn on the Blueprint guide or click any red overloaded building to upgrade tiers, switch modes, or adjust wiring until all goals pass.';
   }
 
   steps.push({
     id: `${mission.id}-wire-sla`,
-    title: 'Wire Tiers & Hold Global SLA',
+    title: 'Connect Everything & Hit All Goals',
     instruction: finalInstruction,
     passed: wireAndSlaPassed,
     progressText: finalProgress,
@@ -1315,13 +1316,13 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l1-place',
-          title: 'Place App Server & Primary SQL DB',
+          title: 'Place an App Server & a Database',
           instruction:
             !hasApp && !hasSql
-              ? 'Place an App Server and a Primary SQL DB onto the grid to separate stateless compute from durable storage.'
+              ? 'Place an App Server and a Main SQL Database on the grid—your App Server runs the code, and your Database safely stores the data.'
               : !hasApp
-                ? 'Now place an App Server between Global Internet and your SQL DB to handle incoming requests.'
-                : 'Now place a Primary SQL DB to the right of your App Server to persist reads and writes.',
+                ? 'Now place an App Server between Global Internet and your Database to handle incoming user requests.'
+                : 'Now place a Main SQL Database to the right of your App Server to safely store reads and writes.',
           passed: step1Passed,
           progressText: step1Passed ? undefined : `${2 - missing.length}/2 placed`,
           cta:
@@ -1336,26 +1337,26 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l1-wire',
-          title: 'Wire Internet → App Server → SQL DB',
+          title: 'Connect Internet → App Server → Database',
           instruction:
-            'Press W (Wire), then click Global Internet → App Server → Primary SQL DB (optionally through DNS) so requests complete end-to-end.',
+            'Press W (Connect), then click Global Internet → App Server → Main SQL Database (or through DNS) so requests travel all the way through.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
             : !internetToApp
               ? 'Internet → App missing'
-              : 'App → SQL missing',
-          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+              : 'App → Database missing',
+          cta: step2Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step2Passed ? undefined : true,
         },
         {
           id: 'l1-sustain',
-          title: 'Deliver traffic & hold steady',
-          instruction: `Watch live read and write packets flow smoothly through your stack and hold every SLA metric for ${mission.sustainSeconds}s.`,
+          title: 'Watch traffic flow & hold steady',
+          instruction: `Watch live requests flow smoothly through your app and keep every goal green for ${mission.sustainSeconds}s.`,
           passed: step3Passed,
           progressText:
             !step3Passed && state.telemetry.totalCompleted > 0
-              ? `${state.telemetry.availabilityPct.toFixed(0)}% avail`
+              ? `${state.telemetry.availabilityPct.toFixed(0)}% uptime`
               : undefined,
         },
       ];
@@ -1397,23 +1398,23 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l2-disconnect',
-          title: 'Disconnect the overloaded DNS → App wire',
+          title: 'Remove the overloaded DNS → App wire',
           instruction:
-            'Press X (Delete) and click the wire between Anycast DNS and the overloaded App Server so you can insert a Load Balancer in front.',
+            'Press X (Delete) and click the wire between DNS and the overloaded App Server so you can put a Load Balancer in front of it.',
           passed: step1Passed,
           cta: step1Passed ? undefined : { label: 'Delete Wire (X)', action: 'delete' },
         },
         {
           id: 'l2-place',
-          title: 'Add a Load Balancer & 1+ extra App Server',
+          title: 'Add a Load Balancer & extra App Server',
           instruction:
             lbCount < 1
-              ? 'Place a Load Balancer between DNS and compute to spread 220 QPS evenly across multiple stateless servers.'
-              : 'Place at least one more App Server (2–3 total keeps utilization cool under 220 QPS).',
+              ? 'Place a Load Balancer between DNS and your servers to share the rush of 220 requests/sec evenly across multiple servers.'
+              : 'Place at least one more App Server (2–3 total keeps every server comfortable under heavy traffic).',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
-            : `LB ${Math.min(lbCount, 1)}/1 · Apps ${appCount}/2+`,
+            : `LB ${Math.min(lbCount, 1)}/1 · Servers ${appCount}/2+`,
           cta:
             !step2Passed && missing[0]
               ? {
@@ -1426,18 +1427,18 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l2-wire',
-          title: 'Wire DNS → Load Balancer → App Servers → SQL DB',
+          title: 'Connect DNS → Load Balancer → App Servers → Database',
           instruction:
-            'Press W to connect Anycast DNS → Load Balancer → each App Server → Primary SQL DB so traffic fans out without compute drops.',
+            'Press W to connect DNS → Load Balancer → each App Server → Main SQL Database so traffic spreads out without dropping requests.',
           passed: step3Passed,
           progressText: step3Passed
             ? undefined
             : !ingressToLb
               ? 'DNS → LB missing'
               : lbToApps < 2
-                ? `LB → ${lbToApps}/2+ Apps`
-                : 'Apps → SQL missing',
-          cta: step3Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+                ? `LB → ${lbToApps}/2+ Servers`
+                : 'Servers → DB missing',
+          cta: step3Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step3Passed ? undefined : true,
         },
       ];
@@ -1452,9 +1453,9 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l3-place',
-          title: 'Place an In-Memory Cache',
+          title: 'Place a Memory Cache',
           instruction:
-            'Drop an In-Memory Cache in the gap between your App Servers and Primary SQL DB so hot reads return in ~4ms from RAM.',
+            'Drop a Memory Cache in the space between your App Servers and Main SQL Database so popular repeat reads finish in ~4ms from fast memory.',
           passed: hasCache,
           cta: hasCache
             ? undefined
@@ -1467,16 +1468,16 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l3-wire',
-          title: 'Wire App Servers → Cache → Primary SQL DB',
+          title: 'Connect App Servers → Cache → Database',
           instruction:
-            'Press W to wire your App Servers into the Cache and Cache → Primary SQL DB for misses (keep App → DB wires for writes; upgrade Cache to T2 if p99 stays high).',
+            'Press W to connect your App Servers to the Memory Cache, and the Cache to your Main SQL Database for uncached lookups (keep App → Database wires for saves; upgrade Cache if wait times stay high).',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
             : !appToCache
               ? 'App → Cache missing'
-              : 'Cache → SQL missing',
-          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+              : 'Cache → DB missing',
+          cta: step2Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step2Passed ? undefined : true,
         },
       ];
@@ -1505,7 +1506,7 @@ export function getMissionGuidedSteps(
           id: 'l4-place',
           title: 'Place an Edge CDN & Object Storage',
           instruction:
-            'Place an Edge CDN and Object Storage along the open top lane so 260 static QPS stop flooding your origin API servers.',
+            'Place an Edge CDN and Object Storage along the open top lane so 260 file & image requests/sec stop flooding your App Servers.',
           passed: step1Passed,
           progressText: step1Passed ? undefined : `${2 - missing.length}/2 placed`,
           cta:
@@ -1520,16 +1521,16 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l4-wire',
-          title: 'Wire DNS → Edge CDN → Object Storage',
+          title: 'Connect DNS → Edge CDN → Object Storage',
           instruction:
-            'Press W to connect Anycast DNS → Edge CDN → Object Storage so static assets serve at the edge with blob storage as origin.',
+            'Press W to connect DNS → Edge CDN → Object Storage so files are served close to users while Object Storage keeps the original copies.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
             : !edgeToCdn
               ? 'DNS → CDN missing'
-              : 'CDN → Object Storage missing',
-          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+              : 'CDN → Storage missing',
+          cta: step2Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step2Passed ? undefined : true,
         },
       ];
@@ -1555,7 +1556,7 @@ export function getMissionGuidedSteps(
           id: 'l5-place',
           title: 'Place 2 Read Replicas',
           instruction:
-            'Place 2 Read Replicas beside your Primary SQL DB so follower nodes can absorb cache-miss reads while the leader handles writes.',
+            'Place 2 Read Replicas beside your Main SQL Database so these read-only copies handle overflow reads while your main database focuses on saves.',
           passed: step1Passed,
           progressText: step1Passed ? undefined : `${replicaCount}/2 placed`,
           cta: step1Passed
@@ -1569,12 +1570,12 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l5-wire',
-          title: 'Wire Cache & Primary DB → Read Replicas',
+          title: 'Connect Cache & Main DB → Read Replicas',
           instruction:
-            'Press W to connect Redis Cache → both Read Replicas for read misses, and Primary SQL DB → both Read Replicas for WAL replication.',
+            'Press W to connect your Memory Cache → both Read Replicas (for reads) and your Main SQL Database → both Read Replicas (to keep their copies synced).',
           passed: step2Passed,
-          progressText: step2Passed ? undefined : `${wiredReplicas}/2 replicas wired`,
-          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          progressText: step2Passed ? undefined : `${wiredReplicas}/2 replicas connected`,
+          cta: step2Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step2Passed ? undefined : true,
         },
       ];
@@ -1612,9 +1613,9 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l6-place',
-          title: 'Place Chunker, Queue, Transcoder & Object Storage',
+          title: 'Place Splitter, Queue, Encoder & Storage',
           instruction:
-            'Build an async upload lane along the bottom row by placing an Upload Chunker, Message Queue, Media Transcoder, and Object Storage.',
+            'Build a background upload lane along the bottom row by placing a File Splitter, Message Queue, Video Encoder, and Object Storage.',
           passed: step1Passed,
           progressText: step1Passed ? undefined : `${4 - missing.length}/4 placed`,
           cta:
@@ -1629,20 +1630,20 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l6-wire',
-          title: 'Wire LB → Chunker → Queue → Transcoder → Object Storage',
+          title: 'Connect LB → Splitter → Queue → Encoder → Storage',
           instruction:
-            'Press W to chain Load Balancer → Upload Chunker → Message Queue → Media Transcoder → Object Storage so Freight Trucks bypass App Servers.',
+            'Press W to chain Load Balancer → File Splitter → Message Queue → Video Encoder → Object Storage so giant video uploads never jam your App Servers.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
             : !ingressToChunker
-              ? 'LB → Chunker missing'
+              ? 'LB → Splitter missing'
               : !chunkerToQueue
-                ? 'Chunker → Queue missing'
+                ? 'Splitter → Queue missing'
                 : !queueToTranscoder
-                  ? 'Queue → Transcoder missing'
-                  : 'Transcoder → Blob missing',
-          cta: step2Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+                  ? 'Queue → Encoder missing'
+                  : 'Encoder → Storage missing',
+          cta: step2Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step2Passed ? undefined : true,
         },
       ];
@@ -1668,15 +1669,15 @@ export function getMissionGuidedSteps(
           id: 'l7-cut',
           title: 'Cut the unprotected DNS → Load Balancer wire',
           instruction:
-            'Press X (Delete) and click the direct wire from Anycast DNS to the exposed Load Balancer so attacks cannot bypass your WAF.',
+            'Press X (Delete) and click the direct wire from DNS to your exposed Load Balancer so attackers cannot sneak around your firewall.',
           passed: step1Passed,
           cta: step1Passed ? undefined : { label: 'Delete Wire (X)', action: 'delete' },
         },
         {
           id: 'l7-place',
-          title: 'Place an API Gateway / WAF',
+          title: 'Place an API Gateway & Firewall',
           instruction:
-            'Place an API Gateway & WAF in front of your Load Balancer to scrub the 160 QPS DDoS attack flood at the perimeter.',
+            'Place an API Gateway & Firewall in front of your Load Balancer to block the 160 attacks/sec flood (DDoS) right at the front door.',
           passed: hasGateway,
           cta: hasGateway
             ? undefined
@@ -1689,16 +1690,16 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l7-wire',
-          title: 'Wire DNS → API Gateway → Load Balancer',
+          title: 'Connect DNS → API Gateway → Load Balancer',
           instruction:
-            'Press W to connect Anycast DNS → API Gateway & WAF → Load Balancer so every dynamic request passes through the shield.',
+            'Press W to connect DNS → API Gateway & Firewall → Load Balancer so every incoming request passes through your security shield.',
           passed: step3Passed,
           progressText: step3Passed
             ? undefined
             : !dnsToGateway
               ? 'DNS → Gateway missing'
               : 'Gateway → LB missing',
-          cta: step3Passed ? undefined : { label: 'Wire (W)', action: 'wire' },
+          cta: step3Passed ? undefined : { label: 'Connect (W)', action: 'wire' },
           highlightWire: step3Passed ? undefined : true,
         },
       ];
@@ -1722,9 +1723,9 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l8-place',
-          title: 'Place Sharded NoSQL DB nodes',
+          title: 'Place 2 Sharded Databases',
           instruction:
-            'Drop 2 Sharded NoSQL DB clusters on the right side to horizontally partition the 260 write QPS storm across consistent-hashed shards.',
+            'Drop 2 Sharded Databases on the right side to split the massive flood of 260 writes/sec evenly across multiple database machines.',
           passed: step1Passed,
           progressText: step1Passed ? undefined : `${shardCount}/${expectedShards} placed`,
           cta: step1Passed
@@ -1738,10 +1739,10 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l8-wire',
-          title: 'Wire App Servers & Cache → Sharded DB',
+          title: 'Connect App Servers & Cache → Sharded DB',
           instruction: needsDeleteOnly
-            ? 'Now press X (Delete) and remove the overloaded Primary SQL DB so writes flow exclusively to your Sharded NoSQL DBs.'
-            : 'Press W to wire your App Servers and Redis Cache into the Sharded DBs, and press X to remove the saturated Primary SQL DB.',
+            ? 'Now press X (Delete) and remove the overloaded Main SQL Database so all writes go straight to your Sharded Databases.'
+            : 'Press W to connect your App Servers and Memory Cache to the Sharded Databases, then press X to remove the overloaded Main SQL Database.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
@@ -1754,7 +1755,7 @@ export function getMissionGuidedSteps(
             ? undefined
             : needsDeleteOnly
               ? { label: 'Delete SQL DB (X)', action: 'delete' }
-              : { label: 'Wire (W)', action: 'wire' },
+              : { label: 'Connect (W)', action: 'wire' },
           highlightWire: !step2Passed && !needsDeleteOnly ? true : undefined,
         },
       ];
@@ -1774,9 +1775,9 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'l9-monitor',
-          title: 'Deploy an Auto-Healer Monitor',
+          title: 'Place a Health Monitor',
           instruction:
-            'Place an Observability & Repair Monitor anywhere on the grid—it passively detects crashes and self-heals downed nodes automatically.',
+            'Drop a Health Monitor anywhere on the grid—it automatically watches for crashes and repairs broken buildings without needing any wires.',
           passed: hasMonitor,
           cta: hasMonitor
             ? undefined
@@ -1789,27 +1790,27 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l9-spof',
-          title: 'Eliminate single points of failure',
+          title: 'Add backups for single points of failure',
           instruction:
-            'Double up every single-instance tier (DNS, Gateway, CDN, LB, Cache, DB, Replica) and cross-wire them so no single crash halts traffic.',
+            'Add a second copy of every solo building (DNS, Gateway, CDN, Load Balancer, Cache, Database, Replica) and cross-connect them so one crash never stops traffic.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
             : spofCount > 0
-              ? `${spofCount} SPOF${spofCount === 1 ? '' : 's'} left`
-              : 'Need N+1 LB & Apps',
+              ? `${spofCount} single point${spofCount === 1 ? '' : 's'} of failure left`
+              : 'Need backup LB & App Servers',
           cta: step2Passed ? undefined : { label: 'Show Blueprint', action: 'ghost' },
         },
         {
           id: 'l9-chaos',
-          title: 'Survive 1 Chaos Monkey drill',
+          title: 'Survive 1 live Chaos Drill',
           instruction:
-            'Run a live Chaos Drill now (or wait for Chaos Monkey) and watch your N+1 failover and Auto-Healer survive above 98.5% availability.',
+            'Run a live Chaos Drill now (or wait for one to trigger) and watch your backups and Health Monitor keep uptime above 98.5%.',
           passed: step3Passed,
           progressText: step3Passed
             ? undefined
             : state.activeChaos.length > 0
-              ? 'Drill active…'
+              ? 'Drill running…'
               : '0/1 survived',
           cta: step3Passed ? undefined : { label: 'Run Chaos Drill', action: 'chaos' },
         },
@@ -1824,20 +1825,20 @@ export function getMissionGuidedSteps(
       return [
         {
           id: 'sb-build',
-          title: 'Place & wire any architecture',
+          title: 'Place & connect any setup',
           instruction:
-            'Combine any of the 16 infrastructure blocks on the grid and press W to connect tiers left-to-right for your custom traffic mix.',
+            'Mix and match any of the 16 building blocks on the grid and press W to connect them left to right for your own custom traffic mix.',
           passed: hasWorkingTopology,
           cta: hasWorkingTopology
             ? undefined
-            : { label: 'Wire (W)', action: 'wire' },
+            : { label: 'Connect (W)', action: 'wire' },
           highlightWire: hasWorkingTopology ? undefined : true,
         },
         {
           id: 'sb-experiment',
-          title: 'Experiment with cloud stacks, traffic & chaos',
+          title: 'Test cloud stacks, traffic & chaos drills',
           instruction:
-            'Switch between AWS, GCP, Azure, and Vercel+Supabase, tweak traffic sliders, or inject live Chaos drills to reach Grade A or S.',
+            'Switch between Standard, AWS, GCP, Azure, and Vercel + Supabase, move the traffic sliders, or trigger Chaos Drills to earn Grade A or S.',
           passed: experimentComplete,
           progressText: experimentComplete
             ? undefined

@@ -63,11 +63,11 @@ const VALID_CLOUD_PROVIDERS: ReadonlySet<CloudProviderId> = new Set<CloudProvide
 ]);
 
 const CHAOS_LABELS: Readonly<Record<ChaosEventType, string>> = {
-  node_crash: 'Node Crash',
-  celebrity_spike: 'Celebrity 3x Spike',
-  ddos_wave: 'DDoS Attack Wave',
-  freight_surge: '4K Freight Truck Surge',
-  region_brownout: 'Region Brownout',
+  node_crash: 'Server Crash',
+  celebrity_spike: 'Viral Traffic Spike (3x)',
+  ddos_wave: 'Bot Attack Wave',
+  freight_surge: 'Heavy Video Upload Surge',
+  region_brownout: 'Region Slowdown',
 };
 
 const MAX_UNDO_HISTORY = 25;
@@ -495,7 +495,7 @@ export function App() {
         nextChaosIds.add(ev.id);
         if (!seenChaosIdsRef.current.has(ev.id)) {
           soundEngine.playFault();
-          showToast(`Chaos Injected: ${ev.title}!`, 'danger');
+          showToast(`Stress Test Active: ${ev.title}!`, 'danger');
         }
       }
       seenChaosIdsRef.current = nextChaosIds;
@@ -509,7 +509,7 @@ export function App() {
             : [...prevIds, activeMission.id]
         );
         showToast(
-          `Mission Complete! ${activeMission.code} — ${activeMission.title}`,
+          `Lesson Complete! ${activeMission.code} — ${activeMission.title}`,
           'success'
         );
       }
@@ -544,7 +544,7 @@ export function App() {
       simStateRef.current = fresh;
       setSimState(fresh);
 
-      showToast(`Mission Loaded: ${nextMission.code} · ${nextMission.title}`, 'info');
+      showToast(`Lesson Loaded: ${nextMission.code} · ${nextMission.title}`, 'info');
     },
     [cloudProvider, dismissCapAlert, showToast, syncSeenTrackers]
   );
@@ -592,7 +592,7 @@ export function App() {
         },
       }));
       const profile = CLOUD_PROVIDERS[nextCloud];
-      showToast(`Switched Cloud Stack → ${profile.name}`, 'info');
+      showToast(`Switched Cloud Platform → ${profile.name}`, 'info');
     },
     [commitSimState, showToast]
   );
@@ -713,7 +713,7 @@ export function App() {
         const hasSql = updatedState.nodes.some((n) => n.kind === 'sql_db');
         if (hasApp && hasSql) {
           showToast(
-            'Nice! Click Wire (W) below to connect INET → APP → SQL',
+            'Nice! Click Wire (W) below to connect Internet → App Server → Database',
             'info'
           );
         }
@@ -748,7 +748,7 @@ export function App() {
         (e) => e.from === fromId && e.to === toId
       );
       if (duplicate) {
-        showToast('Conduit already connected between these nodes', 'warning');
+        showToast('These two buildings are already wired together', 'warning');
         setTool((currentTool) =>
           currentTool.mode === 'connect' && currentTool.fromNodeId !== null
             ? { mode: 'connect', fromNodeId: null }
@@ -790,7 +790,7 @@ export function App() {
       if (!target) return;
 
       if (target.locked) {
-        showToast('Locked ingress source cannot be deleted', 'warning');
+        showToast('Starting traffic source cannot be deleted', 'warning');
         return;
       }
 
@@ -887,7 +887,7 @@ export function App() {
 
       const meta = getNodeDisplayMeta(target.kind, prev.cloudProvider);
       soundEngine.playPlace();
-      showToast(`Upgraded ${meta.shortLabel} → Tier ${nextTier}`, 'success');
+      showToast(`Upgraded ${meta.serviceName} to Level ${nextTier}`, 'success');
     },
     [commitSimState, pushUndoSnapshot, showToast]
   );
@@ -940,14 +940,14 @@ export function App() {
       soundEngine.playRepair();
       if (after && after.status === 'healthy' && before.status !== 'healthy') {
         const meta = getNodeDisplayMeta(after.kind, updated.cloudProvider);
-        showToast(`${meta.serviceName} Restored Online!`, 'success');
+        showToast(`${meta.serviceName} is back online!`, 'success');
       } else if (after && before.status === 'repairing' && after.status === 'repairing') {
         showToast(
-          `Repair Boosted — ${Math.round(after.repairProgress * 100)}%`,
+          `Repair sped up — ${Math.round(after.repairProgress * 100)}%`,
           'success'
         );
       } else {
-        showToast('Repair Engaged', 'success');
+        showToast('Repair started', 'success');
       }
     },
     [commitSimState, showToast, syncSeenTrackers]
@@ -962,7 +962,7 @@ export function App() {
       const createdEvent = updated.activeChaos.find((c) => !prevIds.has(c.id));
       const title = createdEvent?.title ?? CHAOS_LABELS[type];
       soundEngine.playFault();
-      showToast(`Chaos Injected: ${title}!`, 'danger');
+      showToast(`Stress Test Started: ${title}!`, 'danger');
     },
     [commitSimState, showToast, syncSeenTrackers]
   );
@@ -992,7 +992,7 @@ export function App() {
     setTool({ mode: 'select' });
     setShowGhostBlueprint(false);
     soundEngine.playConnect();
-    showToast(`Blueprint Loaded — ${activeMission.code} Reference Architecture`, 'success');
+    showToast(`Sample Solution Loaded (${activeMission.code})`, 'success');
   }, [commitSimState, pushUndoSnapshot, showToast, syncSeenTrackers]);
 
   const handleResetMission = useCallback(() => {
@@ -1018,7 +1018,7 @@ export function App() {
     setTool({ mode: 'select' });
     dismissCapAlert();
     soundEngine.playDelete();
-    showToast('Map Reset to Starter Topology', 'info');
+    showToast('Reset to starting setup', 'info');
   }, [dismissCapAlert, pushUndoSnapshot, showToast, syncSeenTrackers]);
 
   const handleUndo = useCallback(() => {
@@ -1054,7 +1054,7 @@ export function App() {
     );
 
     soundEngine.playDelete();
-    showToast('Undo Applied', 'info');
+    showToast('Undid last change', 'info');
   }, [commitSimState, showToast]);
 
   const handleToggleGhostBlueprint = useCallback(() => {
@@ -1085,7 +1085,7 @@ export function App() {
     (nodeId: string) => {
       setSelectedNodeId(null);
       setTool({ mode: 'connect', fromNodeId: nodeId });
-      showToast('Tap or click any target node on the grid to wire conduit', 'info');
+      showToast('Tap or click another building to connect a wire', 'info');
     },
     [showToast]
   );
@@ -1264,7 +1264,7 @@ export function App() {
           }
           if (selected && selected.locked && lower !== 'x') {
             event.preventDefault();
-            showToast('Locked ingress source cannot be deleted', 'warning');
+            showToast('Starting traffic source cannot be deleted', 'warning');
             return;
           }
         }
@@ -1467,14 +1467,14 @@ export function App() {
                     <div className="flex items-center gap-2 min-w-0">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#FF2E4C]" />
                       <span className="font-mono-tech tabular-nums inline-flex items-center rounded-[2px] bg-[#FF2E4C] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#090A0D]">
-                        CAP // {capAlert.currentCount}/{capAlert.maxCount} MAX
+                        Limit Reached ({capAlert.currentCount}/{capAlert.maxCount})
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={dismissCapAlert}
-                      aria-label="Dismiss engineering cap warning"
+                      aria-label="Dismiss building limit warning"
                       className="font-mono-tech inline-flex min-h-[36px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] cursor-pointer"
                     >
                       <span>Got it</span>
@@ -1537,7 +1537,7 @@ export function App() {
                     onClick={() => setCampaignOpen(true)}
                     className="inline-flex min-h-[34px] sm:min-h-[28px] shrink-0 items-center gap-1.5 rounded-[2px] border border-[#3D4457] bg-[#181B22] px-2.5 py-1 font-mono-tech text-[11px] font-bold text-[#F4F6F9] transition-colors hover:border-[#D8FF00] hover:text-[#D8FF00] whitespace-nowrap cursor-pointer"
                   >
-                    <span>Open Syllabus</span>
+                    <span>All Lessons</span>
                   </button>
                 )}
               </div>
