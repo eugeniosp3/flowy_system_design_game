@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_MISSIONS } from '../data/missions';
 import {
   TILE_SIZE,
   computeAutoFitCamera,
+  computeSmartFitCamera,
   gridToScreen,
   screenToTile,
 } from './isoMath';
@@ -73,4 +75,51 @@ describe('computeAutoFitCamera across Fold 8 / 8 Ultra, iPad Mini, and iPad Ultr
       });
     }
   }
+});
+
+describe('100x40 expansive grid and computeSmartFitCamera', () => {
+  it('sets every mission grid to 100 columns wide by 40 rows tall', () => {
+    for (const mission of ALL_MISSIONS) {
+      expect(mission.gridCols).toBe(100);
+      expect(mission.gridRows).toBe(40);
+    }
+  });
+
+  it('keeps small starter builds at comfortable readable zoom on a 100x40 board and zooms out for sprawling builds', () => {
+    const starterCam = computeSmartFitCamera(
+      100,
+      40,
+      [{ gridX: 1, gridY: 3 }],
+      910,
+      663,
+      { minVisibleCols: 12, minVisibleRows: 8 },
+    );
+    expect(starterCam.zoom).toBeGreaterThan(0.5);
+    const starterNodePt = gridToScreen(1, 3, 0, starterCam.originX, starterCam.originY, starterCam.zoom);
+    expect(starterNodePt.x).toBeGreaterThan(0);
+    expect(starterNodePt.x).toBeLessThan(910);
+    expect(starterNodePt.y).toBeGreaterThan(0);
+    expect(starterNodePt.y).toBeLessThan(663);
+
+    const sprawlingNodes = [
+      { gridX: 1, gridY: 4 },
+      { gridX: 48, gridY: 22 },
+      { gridX: 82, gridY: 34 },
+    ];
+    const largeCam = computeSmartFitCamera(100, 40, sprawlingNodes, 1056, 720);
+    expect(largeCam.zoom).toBeLessThan(starterCam.zoom);
+    expect(largeCam.zoom).toBeGreaterThanOrEqual(0.1);
+
+    for (const node of sprawlingNodes) {
+      const pt = gridToScreen(node.gridX, node.gridY, 0, largeCam.originX, largeCam.originY, largeCam.zoom);
+      expect(pt.x).toBeGreaterThanOrEqual(0);
+      expect(pt.x).toBeLessThanOrEqual(1056);
+      expect(pt.y).toBeGreaterThanOrEqual(0);
+      expect(pt.y).toBeLessThanOrEqual(720);
+      expect(screenToTile(pt.x, pt.y, largeCam.originX, largeCam.originY, largeCam.zoom)).toEqual({
+        gx: node.gridX,
+        gy: node.gridY,
+      });
+    }
+  });
 });

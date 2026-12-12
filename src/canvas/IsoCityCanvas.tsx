@@ -21,7 +21,7 @@ import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { getNodeDisplayMeta } from '../data/cloudProviders';
 import {
   TILE_SIZE,
-  computeAutoFitCamera,
+  computeSmartFitCamera,
   gridToScreen,
   isInsideGrid,
   screenToGrid,
@@ -141,7 +141,7 @@ interface PointerArrowSpec {
 }
 
 
-const MIN_ZOOM = 0.22;
+const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2.5;
 const NODE_W = 88;
 const NODE_H = 84;
@@ -2287,8 +2287,20 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     if (width < 40 || height < 40) {
       return;
     }
-    const { gridCols, gridRows } = propsRef.current.mission;
-    const fitted = computeAutoFitCamera(gridCols, gridRows, width, height);
+    const { mission: curMission, state: curState } = propsRef.current;
+    const isFoundation = curMission.act === 'foundations' || curMission.act === 'scale';
+    const fitted = computeSmartFitCamera(
+      curMission.gridCols,
+      curMission.gridRows,
+      curState.nodes,
+      width,
+      height,
+      {
+        minVisibleCols: isFoundation ? 12 : 14,
+        minVisibleRows: isFoundation ? 8 : 9,
+        minZoom: MIN_ZOOM,
+      },
+    );
     hasAutoFitRef.current = true;
     if (instant) {
       cameraRef.current = fitted;
@@ -3199,32 +3211,45 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       const boardW = cols * tilePx;
       const boardH = rows * tilePx;
 
-      // Clean matte drafting floor
-      ctx.fillStyle = P.floor;
-      ctx.fillRect(boardX, boardY, boardW, boardH);
+      // Clean matte drafting floor (clipped to viewport for crisp 60fps on 100x40 boards)
+      const visLeft = Math.max(0, boardX);
+      const visTop = Math.max(0, boardY);
+      const visRight = Math.min(width, boardX + boardW);
+      const visBottom = Math.min(height, boardY + boardH);
+      if (visRight > visLeft && visBottom > visTop) {
+        ctx.fillStyle = P.floor;
+        ctx.fillRect(visLeft, visTop, visRight - visLeft, visBottom - visTop);
+      }
 
       // Whisper-quiet hovered column & row guide highlight
-      if (hover.insideCanvas && hover.tile) {
+      if (hover.insideCanvas && hover.tile && visRight > visLeft && visBottom > visTop) {
         ctx.fillStyle = P.hoverGuideFill;
-        ctx.fillRect(boardX + hover.tile.gx * tilePx, boardY, tilePx, boardH);
-        ctx.fillRect(boardX, boardY + hover.tile.gy * tilePx, boardW, tilePx);
+        ctx.fillRect(boardX + hover.tile.gx * tilePx, visTop, tilePx, visBottom - visTop);
+        ctx.fillRect(visLeft, boardY + hover.tile.gy * tilePx, visRight - visLeft, tilePx);
       }
 
-      // Whisper-quiet 1px gridlines
-      ctx.strokeStyle = P.gridLine;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let c = 1; c < cols; c += 1) {
-        const x = Math.round(boardX + c * tilePx) + 0.5;
-        ctx.moveTo(x, boardY);
-        ctx.lineTo(x, boardY + boardH);
+      // Viewport-culled 1px gridlines (draws only visible columns & rows)
+      const visColStart = Math.max(1, Math.floor((0 - boardX) / tilePx));
+      const visColEnd = Math.min(cols - 1, Math.ceil((width - boardX) / tilePx));
+      const visRowStart = Math.max(1, Math.floor((0 - boardY) / tilePx));
+      const visRowEnd = Math.min(rows - 1, Math.ceil((height - boardY) / tilePx));
+
+      if (visRight > visLeft && visBottom > visTop) {
+        ctx.strokeStyle = P.gridLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let c = visColStart; c <= visColEnd; c += 1) {
+          const x = Math.round(boardX + c * tilePx) + 0.5;
+          ctx.moveTo(x, visTop);
+          ctx.lineTo(x, visBottom);
+        }
+        for (let r = visRowStart; r <= visRowEnd; r += 1) {
+          const y = Math.round(boardY + r * tilePx) + 0.5;
+          ctx.moveTo(visLeft, y);
+          ctx.lineTo(visRight, y);
+        }
+        ctx.stroke();
       }
-      for (let r = 1; r < rows; r += 1) {
-        const y = Math.round(boardY + r * tilePx) + 0.5;
-        ctx.moveTo(boardX, y);
-        ctx.lineTo(boardX + boardW, y);
-      }
-      ctx.stroke();
 
       // Razor-sharp 1px perimeter border (switches to volt highlight when paused)
       const xL = Math.round(boardX);
@@ -3262,33 +3287,45 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         ctx.stroke();
       }
 
-      // Borderless floating Swiss axis indices (00..cols-1 above top rim, 00..rows-1 left of left rim)
-      {
+      // Borderless floating Swiss axis indices (viewport-culled, adaptive step when zoomed out,
+      // and pinned neatly to top/left viewport edges when panned deep into the 100x40 floor)
+      if (visRight > visLeft && visBottom > visTop) {
         ctx.font = '600 9px "JetBrains Mono", monospace';
+        const labelStep = tilePx < 13 ? 5 : tilePx < 22 ? 2 : 1;
+        const firstCol = Math.max(0, Math.floor((0 - boardX) / tilePx));
+        const lastCol = Math.min(cols - 1, Math.ceil((width - boardX) / tilePx));
+        const firstRow = Math.max(0, Math.floor((0 - boardY) / tilePx));
+        const lastRow = Math.min(rows - 1, Math.ceil((height - boardY) / tilePx));
+        const colLabelY = yT < 20 ? 15 : yT - 8;
+        const rowLabelX = xL < 26 ? 20 : xL - 9;
 
-        // Column indices above top rim
+        // Column indices
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        for (let c = 0; c < cols; c += 1) {
-          const cx = boardX + (c + 0.5) * tilePx;
+        for (let c = firstCol; c <= lastCol; c += 1) {
           const isColHovered = hover.insideCanvas && hover.tile?.gx === c;
+          if (!isColHovered && c % labelStep !== 0) continue;
+          const cx = boardX + (c + 0.5) * tilePx;
+          if (cx < 24 || cx > width - 12) continue;
           ctx.fillStyle = isColHovered ? P.volt : P.axisText;
-          ctx.fillText(String(c).padStart(2, '0'), cx, yT - 8);
-          if (isColHovered) {
+          ctx.fillText(String(c).padStart(2, '0'), cx, colLabelY);
+          if (isColHovered && yT >= 20) {
             ctx.fillStyle = P.volt;
             ctx.fillRect(Math.round(cx) - 1, yT - 4, 2, 4);
           }
         }
 
-        // Row indices left of left rim
+        // Row indices
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        for (let r = 0; r < rows; r += 1) {
-          const ry = boardY + (r + 0.5) * tilePx;
+        for (let r = firstRow; r <= lastRow; r += 1) {
           const isRowHovered = hover.insideCanvas && hover.tile?.gy === r;
+          if (!isRowHovered && r % labelStep !== 0) continue;
+          const ry = boardY + (r + 0.5) * tilePx;
+          if (ry < 20 || ry > height - 12) continue;
           ctx.fillStyle = isRowHovered ? P.volt : P.axisText;
-          ctx.fillText(String(r).padStart(2, '0'), xL - 9, ry + 0.5);
-          if (isRowHovered) {
+          ctx.fillText(String(r).padStart(2, '0'), rowLabelX, ry + 0.5);
+          if (isRowHovered && xL >= 26) {
             ctx.fillStyle = P.volt;
             ctx.fillRect(xL - 4, Math.round(ry) - 1, 4, 2);
           }

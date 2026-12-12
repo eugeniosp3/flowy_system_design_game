@@ -171,3 +171,128 @@ export function computeAutoFitCamera(
     zoom,
   };
 }
+
+export interface GridPointLike {
+  gridX: number;
+  gridY: number;
+}
+
+export interface SmartFitOptions {
+  minVisibleCols?: number;
+  minVisibleRows?: number;
+  paddingCols?: number;
+  paddingRows?: number;
+  paddingX?: number;
+  paddingY?: number;
+  minZoom?: number;
+}
+
+/**
+ * Frames the active architecture (placed nodes) comfortably inside a large drafting floor
+ * (such as 100x40) instead of zooming out to show thousands of empty squares, while still
+ * allowing FIT to zoom smoothly out as a build grows across the board.
+ */
+export function computeSmartFitCamera(
+  cols: number,
+  rows: number,
+  nodes: readonly GridPointLike[],
+  viewportW: number,
+  viewportH: number,
+  options: SmartFitOptions = {},
+): CameraTransform {
+  const safeCols = Math.max(1, cols);
+  const safeRows = Math.max(1, rows);
+  const minVisibleCols = Math.min(safeCols, Math.max(1, options.minVisibleCols ?? 14));
+  const minVisibleRows = Math.min(safeRows, Math.max(1, options.minVisibleRows ?? 9));
+  const padCols = options.paddingCols ?? 1.5;
+  const padRows = options.paddingRows ?? 1.5;
+  const paddingX = options.paddingX ?? 78;
+  const paddingY = options.paddingY ?? 82;
+  const minZoom = options.minZoom ?? 0.1;
+
+  let startCol = 0;
+  let endCol = minVisibleCols;
+  let startRow = 0;
+  let endRow = minVisibleRows;
+
+  if (nodes.length > 0) {
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+
+    for (let i = 0; i < nodes.length; i += 1) {
+      const { gridX, gridY } = nodes[i];
+      if (gridX < minX) minX = gridX;
+      if (gridX > maxX) maxX = gridX;
+      if (gridY < minY) minY = gridY;
+      if (gridY > maxY) maxY = gridY;
+    }
+
+    startCol = Math.max(0, Math.floor(minX - padCols));
+    endCol = Math.min(safeCols, Math.ceil(maxX + 1 + padCols));
+    startRow = Math.max(0, Math.floor(minY - padRows));
+    endRow = Math.min(safeRows, Math.ceil(maxY + 1 + padRows));
+
+    if (endCol - startCol < minVisibleCols) {
+      const deficit = minVisibleCols - (endCol - startCol);
+      const addLeft = Math.min(startCol, Math.floor(deficit * 0.25));
+      startCol -= addLeft;
+      endCol = Math.min(safeCols, startCol + minVisibleCols);
+      startCol = Math.max(0, endCol - minVisibleCols);
+    }
+
+    if (endRow - startRow < minVisibleRows) {
+      const deficit = minVisibleRows - (endRow - startRow);
+      const addTop = Math.min(startRow, Math.floor(deficit * 0.5));
+      startRow -= addTop;
+      endRow = Math.min(safeRows, startRow + minVisibleRows);
+      startRow = Math.max(0, endRow - minVisibleRows);
+    }
+  }
+
+  const spanCols = Math.max(1, endCol - startCol);
+  const spanRows = Math.max(1, endRow - startRow);
+  const spanW = spanCols * TILE_SIZE;
+  const spanH = spanRows * TILE_SIZE;
+
+  let leftPad: number;
+  let rightPad: number;
+  let topPad: number;
+  let bottomPad: number;
+
+  if (viewportW < 520) {
+    leftPad = 30;
+    rightPad = 16;
+    topPad = viewportH < 660 ? 54 : 64;
+    bottomPad = viewportH < 660 ? 104 : 114;
+  } else if (viewportW < 960) {
+    leftPad = 44;
+    rightPad = 32;
+    topPad = viewportH < 660 ? 54 : 64;
+    bottomPad = 94;
+  } else {
+    leftPad = Math.max(paddingX, 72);
+    rightPad = Math.max(paddingX - 10, 60);
+    topPad = Math.max(paddingY, 72);
+    bottomPad = Math.max(paddingY + 22, 104);
+  }
+
+  const availW = Math.max(120, viewportW - leftPad - rightPad);
+  const availH = Math.max(120, viewportH - topPad - bottomPad);
+
+  const zoom = Math.max(
+    minZoom,
+    Math.min(1.28, Math.min(availW / spanW, availH / spanH)),
+  );
+
+  const scaledSpanW = spanW * zoom;
+  const scaledSpanH = spanH * zoom;
+  const step = TILE_SIZE * zoom;
+
+  return {
+    originX: leftPad + (availW - scaledSpanW) * 0.5 - startCol * step,
+    originY: topPad + (availH - scaledSpanH) * 0.5 - startRow * step,
+    zoom,
+  };
+}
