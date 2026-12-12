@@ -51,7 +51,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
   {
     type: 'node_crash',
     title: 'Crash a Random Server',
-    subtitle: 'Knocks out one building to test if your backups keep traffic running',
+    subtitle: 'Takes one component offline to test if your backups keep traffic running',
     icon: ServerCrash,
     accentClass: 'text-danger',
     badgeText: 'CRASH',
@@ -83,7 +83,7 @@ const CHAOS_CARDS: readonly ChaosCardSpec[] = [
   {
     type: 'region_brownout',
     title: 'Region Slowdown',
-    subtitle: 'Slows down your data center and weakens buildings across the map',
+    subtitle: 'Slows down your data center and reduces capacity across your system',
     icon: CloudOff,
     accentClass: 'text-warn',
     badgeText: 'OUTAGE',

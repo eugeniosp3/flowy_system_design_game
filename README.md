@@ -1,6 +1,6 @@
 # System Design
 
-Learn system design by building a city, watching requests travel through it and fixing what breaks. The lessons are free and run in your browser. No account or cloud credentials needed. Your builds and progress stay in this browser.
+Learn system design by designing systems, tracing requests and fixing what breaks. The lessons are free and run in your browser. No account or cloud credentials needed. Your builds and progress stay in this browser.
 
 **Run it locally:** Download the ZIP from GitHub and unzip it, or clone the repository. With Node.js and npm installed, open a terminal in the project folder and run:
 
@@ -13,11 +13,11 @@ Open `http://localhost:5173` in your browser.
 
 ## Start a lesson
 
-Pick any lesson from **Lessons**. Follow one step at a time, or choose **Show solution** immediately. The example runs in a separate, editable city. Read **Why it works**, change a connection, then choose **Try it yourself** to resume your own build. Example edits are temporary and never count toward course completion. On phones, **Explore the city** switches from the explanation to the map.
+Pick any lesson from **Lessons**. Follow one step at a time, or choose **Show solution** immediately. The example runs in a separate, editable diagram. Read **Why it works**, change a connection, then choose **Try it yourself** to resume your own build. Example edits are temporary and never count toward course completion. On phones, **Explore the diagram** switches from the explanation to the diagram.
 
 Start with **Your First Web App**. Place an app server and a database, wire them to the Internet, and watch 75 requests a second move through your design. Use the **Traffic** info button to learn what the numbers mean.
 
-Practice nine building blocks, then tackle five product challenges. Finish with **Sandbox → Stress Test**: turn one million daily users into a peak workload, try a failure and explain your trade-offs. The game models decisions, not real cloud capacity or prices. See the [learning review and graduation exercise](docs/learning-review.md).
+Practice nine components, then tackle five product challenges. Finish with **Sandbox → Stress Test**: turn one million daily users into a peak workload, try a failure and explain your trade-offs. The game models decisions, not real cloud capacity or prices. See the [learning review and graduation exercise](docs/learning-review.md).
 
 ![System Design gameplay](docs/media/flowy-demo.gif)
 
@@ -44,10 +44,10 @@ Grounded in:
 
 ![Act I Mid-Level — Read Replicas Engineering Cap](docs/screenshots/02-act1-read-replicas-cap.png)
 
-### 3. Act II (Scale) — Articulated 4K Freight Chunking Pipeline
-> **Act II Scale:** Articulated 4K Freight Trucks splitting into `4x CHUNK` parallel streams through Chunker → Queue → Transcoder.
+### 3. Processing large video uploads
+> Split video uploads into smaller parts, queue them and encode them in parallel.
 
-![Act II Scale — Freight Truck Chunker Pipeline](docs/screenshots/03-act2-freight-chunker.png)
+![Act II Scale — Video upload pipeline](docs/screenshots/03-act2-freight-chunker.png)
 
 ### 4. Act III (Staff Boss) — Build YouTube on AWS
 > **Act III Staff Boss:** Build YouTube on AWS + Live DDIA Reliability/Availability/Scalability Triangle Radar.
@@ -63,8 +63,8 @@ Grounded in:
 
 ## Core Features
 
-### Reading the traffic map
-Follow the arrow toward the receiving building. If just the end of a route changes color, that building is under more pressure than the road leading to it.
+### Reading the traffic diagram
+Follow the arrows to see where requests go. If only the end changes color, the receiving component is under more load than the connection.
 
 - **Green** — flowing freely
 - **Orange** — busy (65% or more)
@@ -78,23 +78,23 @@ Progress from a single web server to multi-region distributed architectures acro
 | Act | Tier | Focus |
 | :--- | :--- | :--- |
 | **Act I — Foundations** | Beginner → Mid-Level | Request lifecycle, DNS & edge routing, inline **L4 Network vs. L7 Application Load Balancing**, caching strategies (`cache-aside`, `write-through`, `read-through`), CDN static offload, read-heavy scaling with real-world replica guardrails (max 8 read replicas), and eliminating single points of failure. |
-| **Act II — Scale & Resilience** | Mid-Level → Senior | Horizontal load balancing, read replicas & replication lag, database sharding, B-Tree vs. LSM-Tree storage paths, physical freight chunking, async queues, backpressure, and gateway rate limiting against DDoS waves. |
-| **Act III — Big Tech Bosses** | Staff | Full-stack production gauntlets under mixed traffic, automated chaos, and **Staff Q&A Interview Probes**: **Build YouTube** (freight chunking, transcoding, object storage, CDN), **Build Meta News Feed** (celebrity hot-key shields & fan-out workers), **Build WhatsApp** (stateful WebSocket gateways & low-latency realtime messaging), **Build Stripe** (strict ACID `CP` payment pipelines with zero dropped txns), and **Build Netflix** (high-availability edge offload & brownout survival). |
+| **Act II — Scale & Resilience** | Mid-Level → Senior | Horizontal load balancing, read replicas & replication lag, database sharding, B-Tree vs. LSM-Tree storage paths, splitting large uploads, async queues, backpressure, and gateway rate limiting against DDoS waves. |
+| **Act III — Big Tech Bosses** | Staff | Full-stack production gauntlets under mixed traffic, automated chaos, and **Staff Q&A Interview Probes**: **Build YouTube** (upload chunking, transcoding, object storage, CDN), **Build Meta News Feed** (celebrity hot-key shields & fan-out workers), **Build WhatsApp** (stateful WebSocket gateways & low-latency realtime messaging), **Build Stripe** (strict ACID `CP` payment pipelines with zero dropped txns), and **Build Netflix** (high-availability edge offload & brownout survival). |
 | **Sandbox** | Open | Full 18-node catalog unlocked with custom live traffic-mix controls (`read`, `write`, `static`, `freight_truck`, `realtime`, `celebrity`, `payment`, `attack`). |
 
-### Physical Payload Chunking
-Heavy media and 4K video uploads enter the city as **articulated freight trucks** carrying multi-crate payloads (`4 MB+`). Routing raw freight trucks directly into standard compute or storage nodes causes head-of-line blocking and pipeline jams. Placing a **Chunker** node physically breaks each arriving truck into `4x CHUNK` parallel streaming packets that fan cleanly through **Message Queues**, **Transcoders**, and **Object Storage**.
+### Large uploads
+A **File Splitter** divides each large upload into four parts in the simulation. A **Message Queue** holds the work until **Video Encoders** are ready. **Object Storage** keeps the files.
 
 ### DDIA Triangle & PACELC Telemetry
 Every simulation tick evaluates your live topology against production-grade observability metrics:
 - **DDIA Pillar Triangle Radar**: Live 0–100 scoring across **Reliability**, **Availability**, and **Scalability** (plus Maintainability and overall `S`–`F` grade).
 - **PACELC & Consistency Posture**: Live posture detection (`CP (Strong ACID)`, `AP (Eventual)`, `Hybrid (ACID + Edge)`, or `Degraded`) alongside replication lag, durability %, and Single Point of Failure (SPOF) flagging.
-- **SLO & Cost Telemetry**: Real-time `p50` / `p99` latency, availability nines, incoming vs. delivered vs. dropped QPS, throughput (Mbps), cache hit rate, CDN offload %, chunked freight %, and hourly infrastructure spend (`$/hr`).
+- **SLO & Cost Telemetry**: Real-time `p50` / `p99` latency, availability nines, incoming vs. delivered vs. dropped QPS, throughput (Mbps), cache hit rate, CDN offload %, % of uploads split into parts, and hourly infrastructure spend (`$/hr`).
 
 ### Chaos Fault Injection & Auto-Repair
 Stress-test topologies with manual or scheduled chaos drills:
 - **Fault Scenarios**: `node_crash`, `celebrity_spike`, `ddos_wave`, `freight_surge`, and `region_brownout`.
-- **Observability & Auto-Repair**: Deploying **Monitor** nodes detects degraded or crashed instances and drives automated progressive recovery so your city holds SLO through active incidents.
+- **Observability & Auto-Repair**: Deploying **Monitor** nodes detects degraded or crashed instances and drives automated progressive recovery so your system holds SLO through active incidents.
 
 ---
 
@@ -110,7 +110,7 @@ Switch your running architecture on the fly between five cloud dialects without 
 | **Azure** | Microsoft Azure equivalents (Front Door, Service Bus, Cosmos DB, Blob Storage, etc.) |
 | **Vercel + Supabase** | Modern serverless edge & managed Postgres stack |
 
-Switching providers dynamically remaps service names, hourly cost multipliers, latency profiles, and Staff-level vendor trade-off notes across every placed building.
+Switching providers dynamically remaps service names, hourly cost multipliers, latency profiles, and Staff-level vendor trade-off notes across every placed component.
 
 ---
 
@@ -131,14 +131,22 @@ Additional npm scripts:
 
 ---
 
+## Editing the board
+
+- Pick a component, then tap an empty square. After placing, you can immediately drag or inspect it.
+- Drag a component to another empty square. Its wires move with it. Drag empty space to pan.
+- Tap a component to inspect it. Right-click for shortcuts, or right-click a wire to remove it.
+- Choose **Wire** and tap two components in order. After connecting or deleting, you return to Select.
+- When placing a SQL or sharded database, compare **B-tree** and **LSM-tree** under **Modes**. Switch at any time to try the same traffic with a different storage engine.
+
 ## Keyboard Shortcuts
 
 | Key | Action |
 | :--- | :--- |
 | `Space` | Play / Pause simulation |
 | `V` | Select & inspect tool |
-| `W` | Wire / connect conduit tool |
-| `X` | Delete node or conduit tool |
+| `W` | Wire / connect connection tool |
+| `X` | Delete node or connection tool |
 | `G` | Toggle ghost blueprint overlay |
 | `Ctrl+Z` | Undo last topology edit |
 | `Esc` | Cancel active tool / clear selection |

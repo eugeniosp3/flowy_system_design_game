@@ -59,14 +59,14 @@ export function TelemetryBar(props: TelemetryBarProps) {
         <h2 className="text-lg font-bold text-ink">Reading the live numbers</h2>
         <p><b>Traffic</b> · {format(stats.deliveredQps)} handled out of {format(stats.incomingQps)} arriving each second. Check your wires if requests go missing.</p>
         <section className="space-y-1.5">
-          <h3 className="font-semibold text-ink">Traffic on the map</h3>
+          <h3 className="font-semibold text-ink">Request flow</h3>
           {(Object.keys(trafficLabels) as Flow[]).map(flow => (
             <div key={flow} className="flex items-center gap-2">
               <span aria-hidden="true" className="w-8 rounded-full" style={{ borderTop: `5px ${flow === 'broken' ? 'dashed' : 'solid'} ${trafficColors[props.theme ?? 'dark'][flow]}` }} />
               {trafficLabels[flow]}
             </div>
           ))}
-          <p>If only the end turns orange or red, check the building receiving the traffic.</p>
+          <p>If only the end turns orange or red, check the component receiving the traffic.</p>
         </section>
         <p><b>Speed</b> · 99 out of 100 responses finish within this time. Lower is faster.</p>
         <p><b>Uptime</b> · The share of requests that succeed in this model, not time online.</p>

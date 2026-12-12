@@ -35,7 +35,7 @@ const ARCHITECTURE_FLOW_ORDER: readonly NodeKind[] = [
 ];
 
 export const PLAIN_BUILDING_LABELS: Readonly<Record<NodeKind, string>> = {
-  internet: 'Global Internet',
+  internet: 'Public Internet',
   celebrity_source: 'Viral Source',
   dns: 'DNS Lookup',
   cdn: 'Edge CDN',
@@ -56,7 +56,7 @@ export const PLAIN_BUILDING_LABELS: Readonly<Record<NodeKind, string>> = {
 };
 
 const NODE_NOUN_FORMS: Record<NodeKind, { singular: string; plural: string }> = {
-  internet: { singular: 'Internet source', plural: 'Internet sources' },
+  internet: { singular: 'Public Internet source', plural: 'Public Internet sources' },
   celebrity_source: { singular: 'Viral Source', plural: 'Viral Sources' },
   dns: { singular: 'DNS Lookup', plural: 'DNS Lookups' },
   cdn: { singular: 'Edge CDN', plural: 'Edge CDNs' },
@@ -90,14 +90,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'Placed automatically at the start of each lesson. Wire it into your front-door layer (DNS Lookup, Edge CDN, API Gateway, Load Balancer, or App Server).',
     scalingRule:
-      'Set by the lesson (map cap: 2). Split traffic early using a CDN for static files, a Gateway for attacks, and a Load Balancer for servers.',
+      'Set by the lesson (limit: 2). Split traffic early using a CDN for static files, a Gateway for attacks, and a Load Balancer for servers.',
     maxCount: 2,
     sweetSpot: '1 entry point',
-    capTitle: 'Map Cap: 2 Internet Sources',
+    capTitle: 'Simulation limit: 2 Public Internet sources',
     capReason:
-      'This simulation caps Internet sources at 2 per map so each lesson’s traffic load stays clear and predictable.',
+      'The lesson sets how many requests arrive.',
     recommendedAlternative:
-      'Use Sandbox traffic sliders to raise load, or route your existing source through a CDN, Gateway, or Load Balancer.',
+      'Adjust traffic in the Sandbox to test more requests.',
   },
 
   celebrity_source: {
@@ -108,32 +108,32 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'Included in social-feed lessons to test whether your Memory Cache, Message Queue, and Feed Workers absorb hot-key spikes.',
     scalingRule:
-      'Set by the lesson (map cap: 2). Mitigate hot-key load with a Memory Cache, Message Queue, and Feed Workers.',
+      'Set by the lesson (limit: 2). Mitigate hot-key load with a Memory Cache, Message Queue, and Feed Workers.',
     maxCount: 2,
     sweetSpot: '1 viral source',
-    capTitle: 'Map Cap: 2 Viral Sources',
+    capTitle: 'Simulation limit: 2 viral traffic sources',
     capReason:
-      'This simulation caps viral traffic sources at 2 per map so hot-key spikes stay scoped to the scenario.',
+      'These sources simulate many people opening the same post.',
     recommendedAlternative:
-      'Shield databases with a Memory Cache for hot reads, a Message Queue to buffer bursts, and Feed Workers.',
+      'Add a Memory Cache to serve popular posts faster.',
   },
 
   dns: {
     kind: 'dns',
     headline: 'Domain Name Lookup (DNS)',
     whatIsIt:
-      'Resolves domain names (like myapp.com) to IP addresses. On this map packets pass through the tile for simplicity, whereas real clients query cached resolvers first and then connect directly to your servers.',
+      'DNS finds the IP address for a name like example.com. The diagram shows DNS in the request path, but real devices look up the address before connecting.',
     whenToUse:
       'Optional in Lesson 1. Place at the front of public architectures to model name resolution and health-checked failover into your CDN, Gateway, or Load Balancer.',
     scalingRule:
-      'Usually 1–2 tiles on this map (2 removes a single point of failure). Real failover is delayed by DNS cache TTLs, so health checks alone are not instant.',
+      'Start with one DNS service. A second can help if the first fails, but devices may remember an old address for a while.',
     maxCount: 2,
-    sweetSpot: '1–2 map tiles',
-    capTitle: 'Map Cap: 2 DNS Lookup Tiles',
+    sweetSpot: '1–2 DNS services',
+    capTitle: 'Simulation limit: 2 DNS services',
     capReason:
-      'Two tiles is a simulation map cap, not a real-world limit—production domains commonly use 4+ globally distributed anycast nameservers. Here, 1 tile models a managed DNS service and 2 models redundant failover.',
+      'DNS helps your phone find a server. A second service provides a backup.',
     recommendedAlternative:
-      'Place an Edge CDN, API Gateway, or Load Balancer behind DNS to absorb traffic and handle failover quickly.',
+      'Add a Load Balancer to share requests across servers.',
   },
 
   cdn: {
@@ -144,14 +144,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When serving images, web bundles, or video chunks. Offloads bandwidth and lowers latency before requests reach your origin.',
     scalingRule:
-      'Usually 1–2 tiles on this map (2 models multi-CDN redundancy). Wire Object Storage behind it to serve cache misses.',
+      'Usually 1–2 components in this simulation (2 models multi-CDN redundancy). Wire Object Storage behind it to serve cache misses.',
     maxCount: 2,
     sweetSpot: '1–2 edge layers',
-    capTitle: 'Map Cap: 2 Edge CDN Tiles',
+    capTitle: 'Simulation limit: 2 CDNs',
     capReason:
-      'Two tiles is a simulation cap—each tile represents a global CDN network (2 models multi-CDN failover). Splitting across too many real CDN providers can fragment cache warmth and complicate invalidation.',
+      'Each CDN already serves files from many locations.',
     recommendedAlternative:
-      'Upgrade the CDN tier for higher model hit rates, or connect Object Storage behind it for origin misses.',
+      'Connect Object Storage so the CDN can fetch missing files.',
   },
 
   gateway: {
@@ -162,14 +162,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'In front of public APIs that need rate limiting, WAF protection against bot floods, or request validation before traffic hits compute.',
     scalingRule:
-      'Usually 1–2 tiles on this map (map cap: 3). Upgrade tier or switch rate-limit mode instead of chaining gateways in series.',
+      'Usually 1–2 components in this simulation (limit: 3). Upgrade tier or switch rate-limit mode instead of chaining gateways in series.',
     maxCount: 3,
     sweetSpot: '1–2 gateway layers',
-    capTitle: 'Map Cap: 3 API Gateway Tiles',
+    capTitle: 'Simulation limit: 3 API gateways',
     capReason:
-      'Three tiles is a simulation cap—each tile models a horizontally scaled gateway layer. Chaining gateways in series adds hop latency and cost without improving security.',
+      'Sending a request through more gateways can slow it down.',
     recommendedAlternative:
-      'Upgrade your gateway tier, try Sliding Window mode for stricter attack filtering, or place an Edge CDN in front for static files.',
+      'Upgrade the gateway that handles the most traffic.',
     configField: 'gatewayMode',
     variantGroupLabel: 'Rate Limiter Mode',
     defaultVariant: 'token-bucket',
@@ -223,14 +223,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When running 2 or more App Servers or WebSocket servers so traffic spreads across instances and failed nodes are bypassed.',
     scalingRule:
-      'Usually 1–2 tiles on this map (2 avoids a single point of failure; map cap: 3). Scale capacity by adding servers behind it.',
+      'Usually 1–2 components in this simulation (2 avoids a single point of failure; limit: 3). Scale capacity by adding servers behind it.',
     maxCount: 3,
     sweetSpot: '1–2 balancers',
-    capTitle: 'Map Cap: 3 Load Balancer Tiles',
+    capTitle: 'Simulation limit: 3 load balancers',
     capReason:
-      'Three tiles is a simulation cap—production systems often layer L4 and L7 balancer fleets underneath. On this map, adding servers behind the balancer scales throughput instead of stacking LB tiles.',
+      'A load balancer shares work. It does not process the requests itself.',
     recommendedAlternative:
-      'Add App Servers behind your Load Balancer, upgrade its tier, or switch to L4 Network mode for raw throughput.',
+      'Connect another App Server to your Load Balancer.',
     configField: 'lbMode',
     variantGroupLabel: 'Routing Layer (L7 vs L4)',
     defaultVariant: 'l7-application',
@@ -284,14 +284,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'Core compute tier for dynamic APIs and web logic. Run 2+ behind a Load Balancer when scaling or tolerating node crashes, and keep huge raw file uploads off this tier.',
     scalingRule:
-      'Usually 1–5 tiles depending on load (map cap: 8). Before hitting 8, upgrade tiers or offload work to a Memory Cache, Edge CDN, or Message Queue.',
+      'Usually 1–5 components depending on load (limit: 8). Before hitting 8, upgrade tiers or offload work to a Memory Cache, Edge CDN, or Message Queue.',
     maxCount: 8,
     sweetSpot: '1–5 servers',
-    capTitle: 'Map Cap: 8 App Server Tiles',
+    capTitle: 'Simulation limit: 8 app servers',
     capReason:
-      'Eight tiles is a simulation map cap—real stateless services scale to hundreds or thousands of instances. The cap nudges you to test caching, CDN offload, queues, or tier upgrades instead of filling the grid.',
+      'Repeated requests can keep all eight servers busy.',
     recommendedAlternative:
-      'Upgrade existing App Servers to Level 2/3, add a Memory Cache or Edge CDN for repeat reads, or offload heavy work to a Message Queue.',
+      'Add a Memory Cache to reuse common answers.',
     configField: 'computeMode',
     variantGroupLabel: 'Compute Runtime (Containers vs Serverless)',
     defaultVariant: 'containers',
@@ -345,14 +345,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'For live chat, collaborative apps, or push updates. Pair with an L4 Load Balancer in front and a Message Queue + Cache behind to route messages across nodes.',
     scalingRule:
-      'Usually 1–3 tiles on this map (map cap: 4). Offload fan-out and storage to a Message Queue and Sharded Database.',
+      'Usually 1–3 components in this simulation (limit: 4). Offload fan-out and storage to a Message Queue and Sharded Database.',
     maxCount: 4,
     sweetSpot: '1–3 socket pools',
-    capTitle: 'Map Cap: 4 WebSocket Tiles',
+    capTitle: 'Simulation limit: 4 WebSocket servers',
     capReason:
-      'Four tiles is a simulation cap—large chat systems run far more stateful gateway hosts backed by pub/sub routing. Each tile here represents a connection pool.',
+      'Each server keeps many chat connections open at once.',
     recommendedAlternative:
-      'Switch your Load Balancer to L4 Network mode, upgrade tier, or buffer messages through a Message Queue.',
+      'Upgrade the busiest WebSocket server.',
   },
 
   chunker: {
@@ -363,14 +363,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'For large media or file uploads. Route heavy upload traffic here (in reality often via direct-to-storage presigned multipart uploads), then into Object Storage and a Message Queue.',
     scalingRule:
-      'Usually 1–2 tiles on this map (map cap: 4). Pair with Object Storage, a Message Queue, and Video Encoders.',
+      'Usually 1–2 components in this simulation (limit: 4). Pair with Object Storage, a Message Queue, and Video Encoders.',
     maxCount: 4,
     sweetSpot: '1–2 upload lanes',
-    capTitle: 'Map Cap: 4 File Splitter Tiles',
+    capTitle: 'Simulation limit: 4 file splitters',
     capReason:
-      'Four tiles is a simulation cap representing upload-ingestion capacity. If uploads still back up, the bottleneck is usually downstream encoding or missing queues.',
+      'Splitting more files will not help if the encoders are already busy.',
     recommendedAlternative:
-      'Upgrade your File Splitter tier, try Video Frame (GOP) mode for video pipelines, or scale your Message Queue and Video Encoders.',
+      'Check whether videos are waiting in the Message Queue.',
     configField: 'chunkMode',
     variantGroupLabel: 'Splitting Mode (General vs Video)',
     defaultVariant: 'multipart-tus',
@@ -424,14 +424,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'Behind a File Splitter and Message Queue in video-upload architectures.',
     scalingRule:
-      'Usually 1–3 worker pools on this map (map cap: 4). Place a Message Queue upstream so upload bursts buffer safely.',
+      'Usually 1–3 worker pools in this simulation (limit: 4). Place a Message Queue upstream so upload bursts buffer safely.',
     maxCount: 4,
     sweetSpot: '1–3 encoder pools',
-    capTitle: 'Map Cap: 4 Video Encoder Tiles',
+    capTitle: 'Simulation limit: 4 video encoders',
     capReason:
-      'Four tiles is a simulation cap—real video platforms run elastic worker fleets of hundreds or thousands of machines. Each tile here models an encoding pool.',
+      'Each encoder represents a group of machines that process videos.',
     recommendedAlternative:
-      'Upgrade your Video Encoder tier, switch File Splitter to GOP mode for +25% encoder throughput, or add a Message Queue buffer.',
+      'Upgrade a Video Encoder to process more videos at once.',
   },
 
   fanout_worker: {
@@ -442,14 +442,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When social feeds combine regular posts with viral celebrity spikes that would otherwise overwhelm databases.',
     scalingRule:
-      'Usually 1–2 worker pools on this map (map cap: 4). Pair with a Message Queue upstream and Memory Cache for hot posts.',
+      'Usually 1–2 worker pools in this simulation (limit: 4). Pair with a Message Queue upstream and Memory Cache for hot posts.',
     maxCount: 4,
     sweetSpot: '1–2 worker pools',
-    capTitle: 'Map Cap: 4 Feed Worker Tiles',
+    capTitle: 'Simulation limit: 4 feed workers',
     capReason:
-      'Four tiles is a simulation cap—real feed pipelines scale worker pools horizontally. If traffic still saturates, cache hot celebrity reads or buffer bursts with a Message Queue.',
+      'Each worker prepares updates for many feeds.',
     recommendedAlternative:
-      'Add a Memory Cache for viral reads, switch your Message Queue to Event Log mode, or upgrade worker tier.',
+      'Cache popular posts so fewer requests reach the database.',
   },
 
   queue: {
@@ -460,14 +460,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'For background work that can finish asynchronously—video encoding, feed fan-out, notifications, or smoothing write bursts.',
     scalingRule:
-      'Usually 1–2 broker tiles on this map (map cap: 4). When backlog grows, scale downstream workers rather than adding extra queues.',
+      'Usually 1–2 queues in this simulation (limit: 4). When backlog grows, scale downstream workers rather than adding extra queues.',
     maxCount: 4,
     sweetSpot: '1–2 brokers',
-    capTitle: 'Map Cap: 4 Message Queue Tiles',
+    capTitle: 'Simulation limit: 4 message queues',
     capReason:
-      'Four tiles is a simulation cap—real systems often run many domain queues or topics, while each tile here models a managed broker cluster.',
+      'Queues hold work until a worker can take it. Extra queues cannot finish jobs faster.',
     recommendedAlternative:
-      'Switch to Event Log mode for +30% throughput and +40% queue buffer, upgrade tier, or add downstream workers.',
+      'Add or upgrade the workers that take jobs from the queue.',
     configField: 'queueMode',
     variantGroupLabel: 'Broker Style (Job Queue vs Event Log)',
     defaultVariant: 'task-queue',
@@ -521,14 +521,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When read-heavy traffic or viral hot keys overload your database and brief staleness is acceptable.',
     scalingRule:
-      'Usually 1–2 clusters on this map (map cap: 4). Upgrade tier or tune strategy before adding separate cache tiles.',
+      'Usually 1–2 clusters in this simulation (limit: 4). Upgrade tier or tune strategy before adding separate caches.',
     maxCount: 4,
     sweetSpot: '1–2 clusters',
-    capTitle: 'Map Cap: 4 Memory Cache Tiles',
+    capTitle: 'Simulation limit: 4 memory caches',
     capReason:
-      'Four tiles is a simulation cap—each tile represents a clustered cache service. Spreading one workload across unrelated cache layers can fragment hit rates and complicate invalidation.',
+      'Separate caches can waste space storing the same answers.',
     recommendedAlternative:
-      'Upgrade your Memory Cache tier for higher model hit rates, tune caching strategy, or offload static files to an Edge CDN.',
+      'Upgrade an existing cache or serve static files through a CDN.',
     configField: 'cacheStrategy',
     variantGroupLabel: 'Cache Loading Strategy',
     defaultVariant: 'cache-aside',
@@ -601,32 +601,32 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When relational queries and strong single-node transaction guarantees matter—orders, ledgers, bookings, inventory, and core user records.',
     scalingRule:
-      'Usually 1 primary (or 2 for primary + standby failover; map cap: 2). Scale reads with Cache/Replicas, or shard for heavy writes.',
+      'Usually 1 primary (or 2 for primary + standby failover; limit: 2). Scale reads with Cache/Replicas, or shard for heavy writes.',
     maxCount: 2,
     sweetSpot: '1 primary (2 for failover)',
-    capTitle: 'Map Cap: 2 SQL Database Tiles',
+    capTitle: 'Simulation limit: 2 SQL databases',
     capReason:
-      'Two tiles is a simulation cap (primary + standby). In single-leader SQL, adding primary copies does not scale writes—concurrent leaders risk write conflicts unless you pay consensus overhead.',
+      'One database saves changes. The other can take over if the first fails.',
     recommendedAlternative:
-      'Add Read Replicas (up to 8) or a Memory Cache for reads, switch to LSM-Tree for faster writes, or use a Sharded Database.',
+      'Tap a database and choose Upgrade to handle more requests.',
     configField: 'storageEngine',
     variantGroupLabel: 'Storage Engine (B-Tree vs LSM-Tree)',
     defaultVariant: 'b-tree',
     variants: [
       {
         value: 'b-tree',
-        label: 'B-Tree (Balanced Reads & Locks · Postgres/MySQL)',
+        label: 'B-tree · Lookups and ranges',
         shortTag: 'B-TREE',
         summary:
-          'Indexes data in fixed-size disk pages for predictable point lookups, range scans, and row-level transaction locks.',
+          'Keeps keys in sorted pages so you can find one record or scan a range quickly.',
         pros: [
           'Fast, predictable point lookups and sorted range queries',
-          'Mature row-level locking for ACID transactions',
+          'Nearby keys are grouped together for ordered reads',
           'Reads do not merge across multiple SSTable layers',
         ],
         cons: [
           'Random updates rewrite whole disk pages (write amplification)',
-          'Lower raw write throughput than append-only LSM-Tree engines',
+          'Random writes can cost more than batching them in an LSM-tree',
           'Heavy random inserts can cause page splits and fragmentation',
         ],
         bestFor: 'Transactional apps, payments, bookings, and balanced read/write OLTP',
@@ -662,14 +662,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When read volume far exceeds writes and your primary SQL database is saturated. Route stale-tolerant reads here while keeping writes and read-your-writes queries on the primary.',
     scalingRule:
-      'Usually 1–5 followers (map cap: 8). Pair with a Memory Cache for hot reads so replication load stays manageable.',
+      'Usually 1–5 followers (limit: 8). Pair with a Memory Cache for hot reads so replication load stays manageable.',
     maxCount: 8,
     sweetSpot: '1–5 followers',
-    capTitle: 'Map Cap: 8 Read Replica Tiles',
+    capTitle: 'Simulation limit: 8 read replicas',
     capReason:
-      'Map cap: 8 Read Replicas. Real systems can exceed 8 using cascading or shared-storage replication, but streaming WAL/binlog directly from one primary increases sync overhead and replication lag.',
+      'Each replica needs a copy of every change. More copies can take longer to update.',
     recommendedAlternative:
-      'Add a Memory Cache to absorb repeat reads in RAM, or move high-write data to a Sharded Database.',
+      'Add a Memory Cache for frequent reads.',
   },
 
   sharded_db: {
@@ -680,14 +680,14 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'When sustained write rate or dataset size outgrows a single primary SQL server—chat history, social posts, telemetry, and large metadata stores.',
     scalingRule:
-      'Usually 1–3 clusters on this map (map cap: 4). Increase Shard Count inside an existing cluster before placing more tiles.',
+      'Usually 1–3 clusters in this simulation (limit: 4). Increase Shard Count inside an existing cluster before placing more components.',
     maxCount: 4,
     sweetSpot: '1–3 clusters',
-    capTitle: 'Map Cap: 4 Sharded Database Tiles',
+    capTitle: 'Simulation limit: 4 sharded databases',
     capReason:
-      'Four tiles is a simulation cap—each tile models a multi-shard cluster. Real platforms typically expand shard count within a cluster rather than managing many separate clusters.',
+      'Each database already splits records across several smaller groups called shards.',
     recommendedAlternative:
-      'Raise Shard Count in the inspector, upgrade cluster tier, or add a Memory Cache and Feed Workers for hot keys.',
+      'Increase the shard count in an existing database.',
     configField: 'shardMode',
     variantGroupLabel: 'Partitioning Strategy',
     defaultVariant: 'consistent-hash',
@@ -741,32 +741,32 @@ export const COMPONENT_GUIDES: Record<NodeKind, NodeEducationEntry> = {
     whenToUse:
       'For large files and media chunks. Avoid storing large binary files in SQL rows—keep blobs here and store only metadata and links in your database.',
     scalingRule:
-      'Usually 1–2 tiles on this map (map cap: 3). Put an Edge CDN in front for downloads and a File Splitter upstream for large uploads.',
+      'Usually 1–2 components in this simulation (limit: 3). Put an Edge CDN in front for downloads and a File Splitter upstream for large uploads.',
     maxCount: 3,
     sweetSpot: '1–2 storage vaults',
-    capTitle: 'Map Cap: 3 Object Storage Tiles',
+    capTitle: 'Simulation limit: 3 object stores',
     capReason:
-      'Three tiles is a simulation cap—real architectures often use many buckets for isolation and regional replication, while each tile here models a regional blob store.',
+      'Each store can hold many files. Popular downloads can still slow it down.',
     recommendedAlternative:
-      'Place an Edge CDN in front to offload static downloads, or add a File Splitter upstream for large uploads.',
+      'Use an Edge CDN to serve popular files closer to users.',
   },
 
   monitor: {
     kind: 'monitor',
     headline: 'Observability & Auto-Remediation',
     whatIsIt:
-      'In real systems, monitoring alerts engineers and triggers orchestrator restarts—it does not magically fix bugs. In this simulation, placing a Health Monitor enables map-wide auto-repair without wiring.',
+      'In real systems, monitoring alerts engineers and triggers orchestrator restarts—it does not magically fix bugs. In this simulation, placing a Health Monitor enables system-wide auto-repair without wiring.',
     whenToUse:
       'Useful in resilience and Stress Test lessons to shorten recovery time (MTTR). Works passively anywhere on the grid without wires.',
     scalingRule:
-      'Usually 1 tile (map cap: 2; a 2nd speeds up simulated repair slightly). Spend remaining budget removing single points of failure.',
+      'Usually 1 monitor (limit: 2; a 2nd speeds up simulated repair slightly). Spend remaining budget removing single points of failure.',
     maxCount: 2,
     sweetSpot: '1–2 monitors',
-    capTitle: 'Map Cap: 2 Health Monitor Tiles',
+    capTitle: 'Simulation limit: 2 health monitors',
     capReason:
-      'Two tiles is a simulation cap—1 monitor enables map-wide auto-repair and a 2nd adds a small repair-speed boost. Redundant servers and databases are what prevent single points of failure.',
+      'One monitor detects failures. A second speeds up repairs slightly.',
     recommendedAlternative:
-      'Remove single points of failure by adding redundant Load Balancers, App Servers, or database followers.',
+      'Add a backup server so requests can continue during repairs.',
   },
 };
 
@@ -894,10 +894,10 @@ export function getNextStepAdvice(
 
   let actionText: string;
   if (unwiredCount > 0) {
-    actionText = `Select Wire to connect your buildings left → right (${unwiredCount} unconnected building${unwiredCount === 1 ? '' : 's'} left)`;
+    actionText = `Select Wire to connect your components left → right (${unwiredCount} unconnected component${unwiredCount === 1 ? '' : 's'} left)`;
   } else if (activeEdgeCount < expectedEdgeCount) {
     actionText =
-      'Select Wire to connect your buildings left → right (or check any overloaded bottlenecks)';
+      'Select Wire to connect your components left → right (or check any overloaded bottlenecks)';
   } else {
     actionText =
       'Check bottlenecks, switch modes, or upgrade tiers until every target passes';
@@ -1182,8 +1182,8 @@ function buildBossPhaseStep(
     id,
     title,
     instruction: passed
-      ? `All ${layerNoun} buildings are placed.`
-      : `Place the remaining ${layerNoun} buildings: ${missingDescriptions.slice(0, 3).join(', ')}${missingDescriptions.length > 3 ? ` (+${missingDescriptions.length - 3} more)` : ''}.`,
+      ? `All ${layerNoun} components are placed.`
+      : `Place the remaining ${layerNoun} components: ${missingDescriptions.slice(0, 3).join(', ')}${missingDescriptions.length > 3 ? ` (+${missingDescriptions.length - 3} more)` : ''}.`,
     passed,
     progressText: passed ? undefined : `${placedClamped}/${totalExpected} placed`,
     cta:
@@ -1262,7 +1262,7 @@ function buildBossGuidedSteps(
     highlightWire = true;
     finalProgress = `${unwiredCount} not connected`;
     finalInstruction =
-      'Select Wire below, then connect buildings left to right (click source, then target) from front door to servers, queues, and storage.';
+      'Select Wire below, then connect components left to right (click source, then target) from front door to servers, queues, and storage.';
   } else if (needsChaosDrill) {
     finalCta = { label: 'Run Stress Test', action: 'chaos' };
     finalProgress =
@@ -1273,7 +1273,7 @@ function buildBossGuidedSteps(
     finalCta = { label: 'Show Blueprint', action: 'ghost' };
     finalProgress = `${objSummary.passedCount}/${objSummary.totalCount} goals`;
     finalInstruction =
-      'Toggle the Blueprint outline or select any overloaded building to upgrade tiers, switch modes, or adjust wiring until all goals pass.';
+      'Toggle the Blueprint outline or select any overloaded component to upgrade tiers, switch modes, or adjust wiring until all goals pass.';
   }
 
   steps.push({
@@ -1329,45 +1329,45 @@ export function getMissionGuidedSteps(
         step1Instruction = 'App Server and SQL Database are placed.';
       } else if (!hasApp && !hasSql) {
         step1Instruction =
-          'Choose App Server, then tap an empty tile near the middle of the grid. Skip DNS Lookup for now.';
+          'Choose App Server, then tap an empty square near the middle of the grid. Skip DNS Lookup here: assume the phone already knows the server address.';
       } else if (!hasApp) {
         step1Instruction =
-          'Select App Server below, then click an empty tile between Global Internet and SQL Database.';
+          'Select App Server below, then click an empty square between Public Internet and SQL Database.';
       } else {
         step1Instruction =
-          'Choose SQL Database, then tap an empty tile to the right of your App Server.';
+          'Choose SQL Database, then tap an empty square to the right of your App Server.';
       }
 
       let step2Instruction: string;
       let step2Progress: string | undefined;
       if (step2Passed) {
         step2Instruction =
-          'Path connected: requests flow from Global Internet through App Server to SQL Database.';
+          'Path connected: requests flow from Public Internet through App Server to SQL Database.';
       } else if (!step1Passed) {
         step2Instruction =
-          'After placing both buildings, select Wire below and connect Global Internet → App Server, then App Server → SQL Database (click source, then target for each wire).';
-        step2Progress = 'Place buildings first';
+          'After placing both components, select Wire below and connect Public Internet → App Server, then App Server → SQL Database (click source, then target for each wire).';
+        step2Progress = 'Place components first';
       } else if (hasReversedWire) {
         step2Instruction =
-          'A wire points right-to-left. Select Delete to remove it, then use Wire left-to-right: Global Internet → App Server, then App Server → SQL Database.';
+          'A wire points right-to-left. Select Delete to remove it, then use Wire left-to-right: Public Internet → App Server, then App Server → SQL Database.';
         step2Progress = 'Wire reversed';
       } else if (directInetSql) {
         step2Instruction =
-          'Global Internet is wired straight to SQL Database. Connect Global Internet → App Server, then App Server → SQL Database so traffic runs through your app code.';
+          'Public Internet is wired straight to SQL Database. Connect Public Internet → App Server, then App Server → SQL Database so traffic runs through your app code.';
         step2Progress = 'Route via App Server';
       } else if (!internetToApp) {
         if (hasDns && !internetToDns) {
           step2Instruction =
-            'Select Wire below, then click Global Internet and click DNS Lookup (or wire Global Internet straight to App Server).';
-          step2Progress = 'Internet → DNS/App missing';
+            'Select Wire below, then click Public Internet and click DNS Lookup (or wire Public Internet straight to App Server).';
+          step2Progress = 'Public Internet → DNS/App missing';
         } else if (hasDns && internetToDns) {
           step2Instruction =
             'With Wire selected, click DNS Lookup and then click App Server to complete the entry path.';
           step2Progress = 'DNS → App Server missing';
         } else {
           step2Instruction =
-            'Select Wire below, then click Global Internet and click App Server to draw the first wire.';
-          step2Progress = 'Internet → App Server missing';
+            'Select Wire below, then click Public Internet and click App Server to draw the first wire.';
+          step2Progress = 'Public Internet → App Server missing';
         }
       } else {
         step2Instruction =
@@ -1385,7 +1385,7 @@ export function getMissionGuidedSteps(
           'Simulation is paused. Press Play in the top bar so requests flow and verify all goals.';
         step3Progress = 'Paused';
       } else if (state.telemetry.costPerHour > mission.budgetPerHour) {
-        step3Instruction = `Hourly cost ($${Math.round(state.telemetry.costPerHour)}/hr) exceeds the $${mission.budgetPerHour}/hr target. Remove extra buildings to stay under budget.`;
+        step3Instruction = `Hourly cost ($${Math.round(state.telemetry.costPerHour)}/hr) exceeds the $${mission.budgetPerHour}/hr target. Remove extra components to stay under budget.`;
         step3Progress = `$${Math.round(state.telemetry.costPerHour)}/$${mission.budgetPerHour}/hr`;
       } else if (step2Passed && state.telemetry.totalCompleted > 0) {
         step3Instruction = `Requests are flowing. Hold >= 98% request success, <= 160ms p99 latency, and <= $${mission.budgetPerHour}/hr for ${mission.sustainSeconds}s.`;
@@ -1413,7 +1413,7 @@ export function getMissionGuidedSteps(
         },
         {
           id: 'l1-wire',
-          title: 'Wire Global Internet → App Server → SQL Database',
+          title: 'Wire Public Internet → App Server → SQL Database',
           instruction: step2Instruction,
           passed: step2Passed,
           progressText: step2Progress,
@@ -1864,7 +1864,7 @@ export function getMissionGuidedSteps(
           id: 'l9-spof',
           title: 'Add backups for single points of failure',
           instruction:
-            'Add a second tile for each solo building (DNS Lookup, Gateway, CDN, Load Balancer, Cache, SQL Database, Replica) and cross-wire them so a single node crash routes around.',
+            'Add a backup for each component that has no spare. Connect both copies so requests can still get through if one fails.',
           passed: step2Passed,
           progressText: step2Passed
             ? undefined
@@ -1899,7 +1899,7 @@ export function getMissionGuidedSteps(
           id: 'sb-build',
           title: 'Place & wire any architecture',
           instruction:
-            'Place any of the 16 building blocks on the grid, then select Wire below to connect them left to right for your custom traffic profile.',
+            'Place any of the 16 components on the grid, then select Wire below to connect them left to right for your custom traffic profile.',
           passed: hasWorkingTopology,
           cta: hasWorkingTopology
             ? undefined

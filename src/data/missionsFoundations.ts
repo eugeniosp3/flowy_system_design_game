@@ -145,7 +145,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     interviewRule:
       'A small app can run on one machine. Separate the work of answering requests from saving records so you can add more app servers later without making separate copies of user data.',
     sqlBoltChecklistTip:
-      'Place an App Server and a SQL Database (plus optional DNS), then press W to wire Global Internet -> App Server -> SQL Database.',
+      'Place an App Server and a SQL Database (plus optional DNS), then press W to wire Public Internet -> App Server -> SQL Database.',
     unlockedKinds: ['dns', 'app_server', 'sql_db'],
     traffic: {
       read: 55,
@@ -164,7 +164,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 1,
         gridY: 3,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
     ],
     starterEdges: [],
@@ -176,7 +176,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 1,
           gridY: 3,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l1-app',
@@ -206,7 +206,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         id: 'l1-topology',
         label: 'Connect App Server & Database',
         detail:
-          'Wire Global Internet -> App Server -> SQL Database (optionally via DNS) so user reads and writes work end-to-end.',
+          'Wire Public Internet -> App Server -> SQL Database (optionally via DNS) so user reads and writes work end-to-end.',
         evaluate: ({ nodes, edges }) => {
           const internetToApp = hasDirectedPathBetweenKinds(
             nodes,
@@ -227,8 +227,8 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
               ? 'Full path connected'
               : internetToApp
                 ? 'Connect App -> Database'
-                : 'Connect Internet -> App',
-            targetText: 'Internet -> App -> Database',
+                : 'Connect Public Internet -> App',
+            targetText: 'Public Internet -> App -> Database',
           };
         },
       },
@@ -267,8 +267,8 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'The Internet is already on the grid. Place one App Server to its right, then a Database farther right. Skip DNS for now.',
-      'Choose Wire. Tap Internet, then App Server. Connect App Server to Database the same way. Check that both arrows point toward the Database.',
+      'Public Internet is already on the grid. Place one App Server to its right, then a Database farther right. Assume the phone already knows where to connect.',
+      'Choose Wire. Tap Public Internet, then App Server. Connect App Server to Database the same way. Check that both arrows point toward the Database.',
       'Look for 75 of 75 requests handled each second: 55 reads and 20 writes. If traffic stays at zero, check the arrows and make sure the game is playing.',
     ],
     staffProbes: [
@@ -330,7 +330,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 1,
         gridY: 3,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
       {
         id: 'l2-dns',
@@ -371,7 +371,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 1,
           gridY: 3,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l2-dns',
@@ -561,7 +561,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 1,
         gridY: 3,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
       {
         id: 'l3-lb',
@@ -632,7 +632,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 1,
           gridY: 3,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l3-lb',
@@ -856,7 +856,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 1,
         gridY: 3,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
       {
         id: 'l4-dns',
@@ -928,7 +928,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 1,
           gridY: 3,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l4-dns',
@@ -1015,7 +1015,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       {
         id: 'l4-cdn-edge',
         label: 'Connect a CDN for Static Files',
-        detail: 'Wire an Edge CDN directly from Global DNS or Global Internet.',
+        detail: 'Wire an Edge CDN directly from Global DNS or Public Internet.',
         evaluate: ({ nodes, edges }) => {
           const wired =
             hasEdgeBetweenKinds(nodes, edges, 'dns', 'cdn') ||
@@ -1026,9 +1026,9 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
             currentText: passed
               ? 'CDN connected'
               : hasKind(nodes, 'cdn')
-                ? 'Wire DNS/Internet -> CDN'
+                ? 'Wire DNS/Public Internet -> CDN'
                 : 'No CDN placed',
-            targetText: 'DNS/Internet -> CDN',
+            targetText: 'DNS/Public Internet -> CDN',
           };
         },
       },
@@ -1149,7 +1149,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 4,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
       {
         id: 'l5-dns',
@@ -1261,7 +1261,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 4,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l5-dns',
@@ -1490,12 +1490,12 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 4,
     conceptTitle: 'Upload Chunking & Background Job Queues',
     conceptBrief:
-      'Creators are uploading multi-GB videos—shown as heavy Freight Trucks (45 req/s)—alongside 140 reads/sec and 90 static files/sec. Sending giant files straight into regular App Servers clogs them up immediately! Route uploads to an Upload Chunker (splits huge files into small pieces), buffer them in a Message Queue (a waiting line for background jobs), and convert them with a Media Transcoder into Object Storage and your CDN.',
+      'Your system gets 45 video uploads, 140 reads and 90 file requests per second. Large uploads tie up the App Servers. Split each video into smaller parts and queue them for background processing.',
     ddiaReference: 'DDIA Ch. 11 · Background Queues & Stream Processing',
     interviewRule:
       'Never force regular App Servers to handle giant video uploads while users wait. Split big files into resumable pieces (Chunking), drop them in a Message Queue, and process them in the background.',
     sqlBoltChecklistTip:
-      'Watch Freight Trucks jam your App Servers! Build a background lane along the bottom: Load Balancer -> Upload Chunker -> Message Queue -> Media Transcoder -> Object Storage & CDN.',
+      'Route uploads separately: Load Balancer → File Splitter → Message Queue → Video Encoder → Object Storage and CDN.',
     unlockedKinds: [
       'dns',
       'cdn',
@@ -1765,7 +1765,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       {
         id: 'l6-chunked-pct',
         label: 'Split Huge Uploads into Chunks',
-        detail: 'Split at least 80.0% of incoming Freight Truck uploads into parallel chunks.',
+        detail: 'Split at least 80.0% of incoming large uploads into parallel chunks.',
         evaluate: ({ telemetry }) => ({
           passed: telemetry.chunkedFreightPct >= 80 && telemetry.totalCompleted > 0,
           currentText: fmtPct(telemetry.chunkedFreightPct),
@@ -1807,7 +1807,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Regular App Servers jam immediately when hit by giant Freight Truck uploads. Your Load Balancer can send normal reads to App Servers while routing Freight Trucks to an Upload Chunker!',
+      'Keep reads on your App Servers. Send large uploads from the Load Balancer to a File Splitter instead.',
       'Along the bottom row (y = 6), place an Upload Chunker (5, 6), a Message Queue (7, 6), a Media Transcoder (9, 6), and Object Storage (11, 6).',
       'Wire Front Load Balancer -> Upload Chunker -> Message Queue -> Media Transcoder -> Object Storage (and optionally Media Transcoder -> Media CDN for fast playback).',
     ],
@@ -1816,7 +1816,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         question:
           'Why do real video platforms let users upload file chunks straight to Object Storage using temporary upload links instead of passing gigabytes through their API servers?',
         staffAnswer:
-          'Passing a 4 GB video through your App Servers is like making a front-desk receptionist hand-carry every moving box instead of pointing the truck straight to the warehouse dock. Proxying huge bytes doubles bandwidth bills, pins server connections for minutes, and hits gateway size caps (like AWS API Gateway’s 10 MB limit). With presigned multipart URLs, browsers upload 16–64 MB chunks directly to S3/GCS in parallel with checksums and retry only failed pieces if Wi-Fi drops.',
+          'Sending a 4 GB video through an App Server ties up a connection and uses extra bandwidth. Instead, the server can give the browser temporary upload links. The browser sends pieces directly to storage and retries only the pieces that fail.',
         ddiaTag: 'Xu Vol. 1 Ch. 14 · Direct Chunked Uploads (Presigned URLs)',
       },
       {
@@ -2695,7 +2695,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
         gridX: 0,
         gridY: 4,
         locked: true,
-        label: 'Global Internet',
+        label: 'Public Internet',
       },
       {
         id: 'l9-dns1',
@@ -2817,7 +2817,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
           gridX: 0,
           gridY: 4,
           locked: true,
-          label: 'Global Internet',
+          label: 'Public Internet',
         },
         {
           id: 'l9-mon',
@@ -3123,7 +3123,7 @@ export const FOUNDATION_MISSIONS: MissionDefinition[] = [
     hints: [
       'Check the amber SPOF badge in the top bar! Any solo server along your traffic path will cut off users when Chaos Monkey triggers a crash.',
       'First place an Observability & Repair Monitor at (1, 0) so crashed servers begin healing automatically. Then add a 4th App Server so 3 healthy survivors (420 req/s) still cover all 330 dynamic requests/sec.',
-      'Mirror the lower half of the map (y = 5..7) with a second DNS, Firewall Gateway, Load Balancer, Memory Cache, Backup SQL Database, and Read Replica—and cross-wire adjacent layers so traffic routes around any crash!',
+      'Mirror the lower half of the diagram (y = 5..7) with a second DNS, Firewall Gateway, Load Balancer, Memory Cache, Backup SQL Database, and Read Replica—and cross-wire adjacent layers so traffic routes around any crash!',
     ],
     staffProbes: [
       {

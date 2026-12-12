@@ -60,7 +60,7 @@ describe('Learning path', () => {
     expect(improved.costPerHour).toBeGreaterThan(initial.costPerHour);
   });
 
-  it('reproduces the API-only peak and the suggested fix without using the sample city', () => {
+  it('reproduces the API-only peak and the suggested fix without using the sample design', () => {
     const sandbox = getMissionById('sandbox');
     const measure = (mission: MissionDefinition, read: number, write: number) => {
       const state = createInitialSimulationState(mission, 'generic');

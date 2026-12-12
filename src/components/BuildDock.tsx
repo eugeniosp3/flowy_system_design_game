@@ -515,7 +515,7 @@ export function BuildDock({
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2 font-mono-tech text-[10px] leading-none tabular-nums text-ink-secondary">
                   {hoveredKind === 'monitor' ? (
                     <>
-                      <span className="text-ink">Map-wide</span>
+                      <span className="text-ink">System-wide</span>
                       <span className="text-ink-muted">·</span>
                       <span>No wires</span>
                       <span className="text-ink-muted">·</span>
@@ -550,7 +550,7 @@ export function BuildDock({
                   <div className="text-[10.5px] leading-snug text-cyan">
                     Modes:{' '}
                     {hoveredGuide.variants.map((v) => v.shortTag).join(' / ')}{' '}
-                    (select building after placing)
+                    (select component after placing)
                   </div>
                 )}
 
@@ -564,8 +564,8 @@ export function BuildDock({
                     {hoveredCap.allowed
                       ? isOptionalInMission(mission.id, hoveredKind)
                         ? 'Optional in Lesson 1'
-                        : 'Select tile to place'
-                      : 'Map cap reached'}
+                        : 'Choose an empty square'
+                      : 'Limit reached'}
                   </span>
                   <button
                     type="button"
@@ -722,7 +722,7 @@ export function BuildDock({
                   </div>
                   <div className="px-2 py-1.5">
                     <div className="text-[8.5px] uppercase tracking-[0.08em] text-ink-secondary">
-                      Map Cap
+                      Simulation limit
                     </div>
                     <div className="mt-0.5 text-xs font-bold text-ink">
                       max {pinnedCap.maxCount}
@@ -754,7 +754,7 @@ export function BuildDock({
                     <span>
                       {!pinnedCap.allowed
                         ? pinnedGuide.capTitle
-                        : `Simulation cap (${pinnedCap.maxCount} max per map)`}
+                        : `Simulation cap (${pinnedCap.maxCount} max per design)`}
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] leading-snug text-ink-secondary">
@@ -877,7 +877,7 @@ export function BuildDock({
                         Coverage
                       </div>
                       <div className="mt-0.5 font-mono-tech text-xs font-semibold text-ink">
-                        Map-wide
+                        System-wide
                       </div>
                     </div>
 
@@ -979,8 +979,8 @@ export function BuildDock({
                 {pinnedCap.allowed
                   ? pinnedGuide.variants && pinnedGuide.variants.length > 0
                     ? 'Place on grid, then select to switch modes.'
-                    : 'Select a grid tile to place. Open Guide anytime.'
-                  : `Map cap reached (${pinnedCap.maxCount} max in this simulation).`}
+                    : 'Select an empty square. Open Guide anytime.'
+                  : `Limit reached (${pinnedCap.maxCount} max in this simulation).`}
               </span>
 
               {pinnedCap.allowed ? (
@@ -1013,7 +1013,7 @@ export function BuildDock({
 
       {/* 2-Row Compact Mobile (< sm) -> Single-Row Tablet/Desktop (sm+) Marathon Build Dock */}
       <nav
-        aria-label="Building Dock"
+        aria-label="Components"
         className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-2xl border border-line bg-panel p-1.5 sm:px-2 sm:py-1.5 shadow-lg [&_button]:rounded-lg"
       >
         {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
@@ -1080,7 +1080,7 @@ export function BuildDock({
                     ? ` (${meta.serviceName})`
                     : '';
                   const statusContext = isCapped
-                    ? ` — map cap reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
+                    ? ` — limit reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
                     : optionalHere
                       ? ' — optional in Lesson 1. Select to place, then open Guide for details.'
                       : expectedCount > 0
@@ -1191,8 +1191,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'select' })}
-              title="Select and Inspect Buildings"
-              aria-label="Select and Inspect Buildings"
+              title="Tap to inspect · Drag to move · Right-click for actions"
+              aria-label="Select and Inspect Components"
               aria-pressed={tool.mode === 'select'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
                 tool.mode === 'select'
@@ -1217,8 +1217,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'connect', fromNodeId: null })}
-              title="Wire Buildings Together"
-              aria-label="Wire Buildings Together"
+              title="Wire Components Together"
+              aria-label="Wire Components Together"
               aria-pressed={tool.mode === 'connect'}
               className={`relative flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
                 tool.mode === 'connect'
@@ -1253,8 +1253,8 @@ export function BuildDock({
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'delete' })}
-              title="Delete Building or Wire"
-              aria-label="Delete Building or Wire"
+              title="Delete Component or Wire"
+              aria-label="Delete Component or Wire"
               aria-pressed={tool.mode === 'delete'}
               className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
                 tool.mode === 'delete'
@@ -1280,8 +1280,8 @@ export function BuildDock({
               <button
                 type="button"
                 onClick={() => handleToggleQuickRef(tool.kind)}
-                title={`Building Guide: ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
-                aria-label={`Building Guide for ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
+                title={`Component Guide: ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
+                aria-label={`Component Guide for ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
                 aria-expanded={pinnedKind === tool.kind}
                 className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
                   pinnedKind === tool.kind

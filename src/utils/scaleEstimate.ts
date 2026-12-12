@@ -533,7 +533,7 @@ export function diagnoseScaleLabState(
     return {
       tone: 'warn',
       headline: 'No path wired yet',
-      action: 'Wire Internet to a minimal path (App Server -> SQL DB) first, then apply peak load.',
+      action: 'Wire Public Internet to a minimal path (App Server -> SQL DB) first, then apply peak load.',
       bottleneckLabel,
       bottleneckLoadPct,
     };
@@ -555,7 +555,7 @@ export function diagnoseScaleLabState(
     return {
       tone: 'warn',
       headline: 'Uploads need a separate path',
-      action: 'Wire Gateway → File Splitter → Object Storage. Connect the CDN to that storage too. Repair any red buildings and check the new result.',
+      action: 'Wire Gateway → File Splitter → Object Storage. Connect the CDN to that storage too. Repair any red components and check the new result.',
       bottleneckLabel,
       bottleneckLoadPct,
     };
@@ -654,7 +654,7 @@ export function diagnoseScaleLabState(
       tone: 'info',
       headline: 'Estimate ready to apply',
       action: estimate
-        ? `Click Apply Peak (${formatInt(estimate.peakQps)} req/s) to test these assumptions on your city.`
+        ? `Click Apply Peak (${formatInt(estimate.peakQps)} req/s) to test these assumptions on your system.`
         : 'Fix the invalid input above to calculate and apply a valid traffic mix.',
       bottleneckLabel,
       bottleneckLoadPct,

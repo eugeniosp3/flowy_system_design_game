@@ -209,6 +209,12 @@
     padding: 8px;
     border-radius: 8px;
   }
+  .lesson button.lesson-term {
+    display: inline;
+    cursor: help;
+    font: inherit;
+    vertical-align: baseline;
+  }
   .lesson-action {
     display: flex;
     align-items: center;

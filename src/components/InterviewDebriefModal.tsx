@@ -158,12 +158,12 @@ const POSTURE_MAP: Readonly<Record<ConsistencyPosture, PostureDetails>> = {
     capSummary: 'Active failures or overload are hurting speed and reliability',
     badgeClass: 'border-danger bg-danger-surface text-danger',
     interviewCue:
-      'Your system is dropping requests or has broken buildings. Add a Firewall or queue to absorb spikes, add backup copies of key buildings, and place a Health Monitor.',
+      'Your system is dropping requests or has broken components. Add a Firewall or queue to absorb spikes, add backup copies of key components, and place a Health Monitor.',
   },
 };
 
 const SPOF_REMEDIATION: Readonly<Record<NodeKind, string>> = {
-  internet: 'Main traffic entry — protect it with multiple front-door buildings.',
+  internet: 'Main traffic entry — protect it with multiple entry points.',
   celebrity_source: 'Viral traffic source — shield with a CDN, Cache, and Fan-Out Workers.',
   dns: 'Pair DNS with quick health checks and multiple front-door targets.',
   cdn: 'Add a second Edge CDN or backup path so images and videos stay fast.',
@@ -180,7 +180,7 @@ const SPOF_REMEDIATION: Readonly<Record<NodeKind, string>> = {
   read_replica: 'Add a second Read Replica so read traffic survives if one goes down.',
   sharded_db: 'Add a second Sharded Database node so data stays reachable if one crashes.',
   object_storage: 'Pair File Storage with an Edge CDN for reads and a queue for uploads.',
-  monitor: 'Health monitoring building — make sure your traffic and data buildings also have backups.',
+  monitor: 'Health Monitor — make sure your traffic and data components also have backups.',
 };
 
 interface GroupedBuildingRow {
@@ -644,7 +644,7 @@ export function InterviewDebriefModal({
         node: null,
         displayName: spofRef,
         genericName: 'Single Failure Point',
-        remediation: 'Add a backup building behind a Load Balancer or backup path.',
+        remediation: 'Add a backup component behind a Load Balancer or backup path.',
       };
     });
   }, [state.nodes, state.cloudProvider, telemetry.spofNodes]);
@@ -715,13 +715,13 @@ export function InterviewDebriefModal({
         bottleneckNode,
         bottleneckLabel,
         status: 'idle',
-        badgeLabel: trafficNodes.length === 0 ? 'NO BUILDINGS' : 'WAITING FOR TRAFFIC',
+        badgeLabel: trafficNodes.length === 0 ? 'NO COMPONENTS' : 'WAITING FOR TRAFFIC',
         badgeClass: 'border-line bg-void text-ink-secondary',
         barClass: 'bg-ink-muted',
         verdictText:
           trafficNodes.length === 0
-            ? 'Place buildings on the grid to see if your setup can handle a 3× viral traffic spike.'
-            : 'Resume the simulation to measure live building load and 3× spike capacity.',
+            ? 'Place components on the grid to see if your setup can handle a 3× viral traffic spike.'
+            : 'Resume the simulation to measure live component load and 3× spike capacity.',
       };
     } else if (telemetry.activeFaults > 0 || telemetry.errorRatePct >= 5) {
       headroom = {
@@ -734,7 +734,7 @@ export function InterviewDebriefModal({
         badgeLabel: 'STRUGGLING NOW',
         badgeClass: 'border-danger bg-danger-surface text-danger',
         barClass: 'bg-danger',
-        verdictText: `Already dropping requests (${telemetry.errorRatePct.toFixed(1)}% errors) or dealing with broken buildings at normal traffic. Fix ${bottleneckLabel} before a 3× spike.`,
+        verdictText: `Already dropping requests (${telemetry.errorRatePct.toFixed(1)}% errors) or dealing with broken components at normal traffic. Fix ${bottleneckLabel} before a 3× spike.`,
       };
     } else if (projected3xLoadRatio <= 0.85) {
       headroom = {
@@ -747,7 +747,7 @@ export function InterviewDebriefModal({
         badgeLabel: 'READY FOR 3× SPIKE',
         badgeClass: 'border-ok bg-void text-ok',
         barClass: 'bg-ok',
-        verdictText: `Easily handles a 3× traffic spike (${Math.round(peak3xQps)} req/s). Your busiest building (${bottleneckLabel}) would only reach ${Math.round(projected3xLoadRatio * 100)}% load.`,
+        verdictText: `Easily handles a 3× traffic spike (${Math.round(peak3xQps)} req/s). Your busiest component (${bottleneckLabel}) would only reach ${Math.round(projected3xLoadRatio * 100)}% load.`,
       };
     } else if (projected3xLoadRatio <= 1.05) {
       headroom = {
@@ -773,7 +773,7 @@ export function InterviewDebriefModal({
         badgeLabel: 'OVERLOADS AT 3×',
         badgeClass: 'border-danger bg-danger-surface text-danger',
         barClass: 'bg-danger',
-        verdictText: `${bottleneckLabel} will overload at ${Math.round(projected3xLoadRatio * 100)}% during a 3× spike (${Math.round(peak3xQps)} req/s). Add more buildings here or put a cache or queue in front of it.`,
+        verdictText: `${bottleneckLabel} will overload at ${Math.round(projected3xLoadRatio * 100)}% during a 3× spike (${Math.round(peak3xQps)} req/s). Add more components here or put a cache or queue in front of it.`,
       };
     }
 
@@ -916,11 +916,11 @@ export function InterviewDebriefModal({
       `| **Reliability** | ${Math.round(telemetry.reliabilityScore)}/100 | Data Safety ${telemetry.durabilityPct.toFixed(1)}%, Active Issues: ${telemetry.activeFaults}, Dropped Payments: ${telemetry.totalPaymentsDropped}, Leaked Bot Attacks: ${telemetry.totalAttacksLeaked} |`,
       `| **Uptime** | ${Math.round(telemetry.availabilityScore)}/100 | **${availabilityStats.pctText}** (${availabilityStats.ninesLabel}) — Est. Downtime **${availabilityStats.downtimeYearText}** (${availabilityStats.downtimeMonthText} budget) |`,
       `| **Scalability** | ${Math.round(telemetry.scalabilityScore)}/100 | Slowest ${Math.round(telemetry.p99LatencyMs)}ms, Cache Hits ${Math.round(telemetry.cacheHitRatePct)}%, CDN Handled ${Math.round(telemetry.cdnOffloadPct)}% |`,
-      `| **Simplicity** | ${Math.round(telemetry.maintainabilityScore)}/100 | ${deployableNodes.length} Buildings, ${state.edges.length} Links, ${monitorCount} Health Monitor(s), ${telemetry.repairedCount} Repaired |`,
+      `| **Simplicity** | ${Math.round(telemetry.maintainabilityScore)}/100 | ${deployableNodes.length} Components, ${state.edges.length} Links, ${monitorCount} Health Monitor(s), ${telemetry.repairedCount} Repaired |`,
       '',
       `- **Data Safety vs. Speed Balance**: \`${posture.displayLabel}\` — **${posture.pacelcTag}** (${posture.capSummary}; Sync Delay: ${Math.round(telemetry.replicationLagMs)}ms)`,
       resolvedSpofs.length === 0
-        ? `- **Single Failure Point Check**: No Single Failure Points across ${deployableNodes.length} placed buildings.`
+        ? `- **Single Failure Point Check**: No Single Failure Points across ${deployableNodes.length} placed components.`
         : `- **Single Failure Point Check (${resolvedSpofs.length} Found)**:`,
     ];
 
@@ -965,9 +965,9 @@ export function InterviewDebriefModal({
     if (groupedBuildings.length > 0) {
       lines.push(
         '',
-        '### Placed Buildings Across Cloud Platforms',
+        '### Placed Components Across Cloud Platforms',
         '',
-        '| Building (Qty / Tier) | AWS | GCP | Azure | Vercel + Supabase |',
+        '| Component (Qty / Tier) | AWS | GCP | Azure | Vercel + Supabase |',
         '| :--- | :--- | :--- | :--- | :--- |',
       );
       for (const row of groupedBuildings) {
@@ -1114,7 +1114,7 @@ export function InterviewDebriefModal({
       label: 'Simplicity',
       icon: Wrench,
       score: Math.round(clamp(telemetry.maintainabilityScore, 0, 100)),
-      detail: `${deployableNodes.length} buildings · ${state.edges.length} links · ${monitorCount} auto-repair${telemetry.repairedCount > 0 ? ` (${telemetry.repairedCount} fixed)` : ''}`,
+      detail: `${deployableNodes.length} components · ${state.edges.length} links · ${monitorCount} auto-repair${telemetry.repairedCount > 0 ? ` (${telemetry.repairedCount} fixed)` : ''}`,
     },
   ];
 
@@ -1462,7 +1462,7 @@ export function InterviewDebriefModal({
 
                   {deployableNodes.length === 0 ? (
                     <span className="inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-card px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase text-ink-secondary">
-                      No Buildings Placed
+                      No Components Placed
                     </span>
                   ) : resolvedSpofs.length === 0 ? (
                     <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-ok px-2.5 py-0.5 font-mono-tech text-[10px] font-bold uppercase tracking-[0.1em] text-panel">
@@ -1479,12 +1479,12 @@ export function InterviewDebriefModal({
 
                 {deployableNodes.length === 0 ? (
                   <p className="mt-2 text-xs text-ink-secondary">
-                    Place buildings on the grid to run a live single failure point check.
+                    Place components on the grid to run a live single failure point check.
                   </p>
                 ) : resolvedSpofs.length === 0 ? (
                   <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-                    Backup check passed across all {deployableNodes.length} placed building
-                    {deployableNodes.length === 1 ? '' : 's'}. Key traffic paths can survive a single building crash without going offline.
+                    Backup check passed across all {deployableNodes.length} placed component
+                    {deployableNodes.length === 1 ? '' : 's'}. Key traffic paths can survive a single component crash without going offline.
                   </p>
                 ) : (
                   <div className="mt-2.5 space-y-2 lg:max-h-[200px] lg:overflow-y-auto lg:pr-1">
@@ -1684,7 +1684,7 @@ export function InterviewDebriefModal({
                 <div className="mt-2.5">
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-mono-tech text-[10px] text-ink-muted tabular-nums">
                     <span>
-                      Busiest Building Now:{' '}
+                      Busiest Component Now:{' '}
                       <strong className="text-ink">{Math.round(currentLoadPct)}%</strong>
                     </span>
                     <span>
@@ -1894,7 +1894,7 @@ export function InterviewDebriefModal({
                     Cloud Platform &amp; Cost Comparison
                   </h3>
                   <p className="mt-1 font-mono-tech text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                    Your {deployableNodes.length} Placed Building
+                    Your {deployableNodes.length} Placed Component
                     {deployableNodes.length === 1 ? '' : 's'} Compared Side-by-Side Across AWS · GCP · Azure · Vercel + Supabase
                   </p>
                 </div>
@@ -2056,7 +2056,7 @@ export function InterviewDebriefModal({
                 <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
                   <Layers className="h-6 w-6 text-ink-muted" />
                   <p className="mt-2 text-xs font-semibold text-ink">
-                    No buildings placed on the grid yet.
+                    No components placed on the grid yet.
                   </p>
                   <p className="mt-1 text-[11px] text-ink-secondary">
                     Place a CDN, Firewall, App Server, Cache, or SQL Database to compare real cloud services and costs.
@@ -2187,7 +2187,7 @@ export function InterviewDebriefModal({
                     {/* Compact Total Hourly Cost Summary (< md) */}
                     <div className="border-t border-line-strong bg-card p-3 sm:p-4">
                       <div className="font-mono-tech text-[10px] font-bold uppercase tracking-[0.08em] text-ink">
-                        Total Hourly Cost ({deployableNodes.length} building{deployableNodes.length === 1 ? '' : 's'})
+                        Total Hourly Cost ({deployableNodes.length} component{deployableNodes.length === 1 ? '' : 's'})
                       </div>
                       <div className="mt-2 grid grid-cols-2 gap-2">
                         {cloudSummaries.map((summary) => {
@@ -2229,7 +2229,7 @@ export function InterviewDebriefModal({
                       <thead>
                         <tr className="border-b border-line bg-card font-mono-tech text-[10px] uppercase tracking-[0.1em] text-ink-secondary">
                           <th className="sticky left-0 z-20 bg-card border-r border-line after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-line px-4 py-2.5 font-bold">
-                            Placed Building (Click row for cloud notes)
+                            Placed Component (Click row for cloud notes)
                           </th>
                           {comparisonClouds.map((cloud) => {
                             const isActive = state.cloudProvider === cloud.id;
@@ -2374,7 +2374,7 @@ export function InterviewDebriefModal({
                       <tfoot>
                         <tr className="border-t border-line-strong bg-card font-mono-tech text-xs">
                           <td className="sticky left-0 z-10 bg-card border-r border-line after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-line px-4 py-3 font-bold uppercase tracking-[0.08em] text-ink">
-                            Total Hourly Cost ({deployableNodes.length} building{deployableNodes.length === 1 ? '' : 's'})
+                            Total Hourly Cost ({deployableNodes.length} component{deployableNodes.length === 1 ? '' : 's'})
                           </td>
                           {cloudSummaries.map((summary) => {
                             const isActive = state.cloudProvider === summary.profile.id;
@@ -2412,7 +2412,7 @@ export function InterviewDebriefModal({
             <kbd className="rounded-[2px] border border-line bg-card px-1.5 py-0.5 text-ink">
               Esc
             </kbd>{' '}
-            to return to the map · Click any cloud card to switch platforms instantly
+            to return to the diagram · Click any cloud card to switch platforms instantly
           </div>
 
           <div className="flex w-full sm:w-auto sm:ml-auto lg:ml-0 items-center justify-end gap-2.5">

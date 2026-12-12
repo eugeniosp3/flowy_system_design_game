@@ -47,7 +47,7 @@ export const MISSION_PREDICTIONS: Readonly<Record<ScoredCourseMissionId, Mission
         id: 'l1-b',
         label: 'A post saved on one computer may be missing on the other.',
         feedback:
-          'Exactly. Let both app servers use one shared database. Start with Internet → App Server → Database.',
+          'Exactly. Let both app servers use one shared database. Start with Public Internet → App Server → Database.',
       },
       {
         id: 'l1-c',
@@ -187,13 +187,13 @@ export const MISSION_PREDICTIONS: Readonly<Record<ScoredCourseMissionId, Mission
         id: 'l6-b',
         label: 'The Info Cache rejects read packets whenever video files exist.',
         feedback:
-          'The Cache is downstream—giant Freight Trucks jam your App Servers first. Route uploads off App Servers into a Chunker → Queue → Transcoder pipeline.',
+          'The Cache is downstream—large uploads overload your App Servers first. Route uploads off App Servers into a Chunker → Queue → Transcoder pipeline.',
       },
       {
         id: 'l6-c',
         label: 'Adding a Read Replica lets App Servers encode raw videos faster.',
         feedback:
-          'Read Replicas only scale database queries, not binary file chunking or video encoding. Give Freight Trucks a dedicated Chunker, Queue, Transcoder, and Object Storage lane.',
+          'Read Replicas only scale database queries, not binary file chunking or video encoding. Give large uploads a dedicated Chunker, Queue, Transcoder, and Object Storage lane.',
       },
     ],
     correctOptionId: 'l6-a',

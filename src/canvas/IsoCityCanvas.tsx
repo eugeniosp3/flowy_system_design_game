@@ -13,6 +13,8 @@ import type {
   VisualBurst,
 } from '../types/game';
 import { NODE_CATALOG } from '../data/nodeCatalog';
+import { canMoveBuilding } from './movement';
+import { BoardMenu, type BoardTarget } from './BoardMenu';
 import { routeTraffic, trafficColors, type Flow } from './traffic';
 import { PLAIN_BUILDING_LABELS } from '../data/componentGuides';
 import { getNodeDisplayMeta } from '../data/cloudProviders';
@@ -36,6 +38,9 @@ export interface IsoCityCanvasProps {
   showGhostBlueprint: boolean;
   theme?: ThemeMode;
   onSelectNode: (nodeId: string | null) => void;
+  onMoveNode: (nodeId: string, gridX: number, gridY: number) => void;
+  onStartConnect: (nodeId: string) => void;
+  onUpgradeNode: (nodeId: string) => void;
   onPlaceNode: (kind: NodeKind, gridX: number, gridY: number) => void;
   onConnectNodes: (fromId: string, toId: string) => void;
   onDeleteNode: (nodeId: string) => void;
@@ -85,7 +90,8 @@ interface PinchState {
 
 interface DragState {
   active: boolean;
-  mode: 'pan' | 'wire';
+  mode: 'pan' | 'wire' | 'move';
+  movingId?: string;
   button: number;
   pointerId: number;
   startX: number;
@@ -1554,7 +1560,7 @@ function renderTileFace(
   const catalog = NODE_CATALOG[kind];
   const down = node?.status === 'down' || node?.status === 'degraded';
   const compact = zoom < 0.54;
-  const name = kind === 'internet' ? 'Internet' : PLAIN_BUILDING_LABELS[kind];
+  const name = PLAIN_BUILDING_LABELS[kind];
   const lines = compact ? [compactNames[kind]] : kind === 'ws_gateway' ? ['Web', 'Socket'] : name.split(' ');
   const iconRadius = (compact ? 19 : 15) * zoom;
   const iconY = centerY - (compact ? 14 : 20) * zoom;
@@ -2046,6 +2052,9 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   showGhostBlueprint,
   theme = 'dark',
   onSelectNode,
+  onMoveNode,
+  onStartConnect,
+  onUpgradeNode,
   onPlaceNode,
   onConnectNodes,
   onDeleteNode,
@@ -2054,6 +2063,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   onCancelTool,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [menu, setMenu] = useState<BoardTarget | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const themeRef = useRef<ThemeMode>(theme);
   themeRef.current = theme;
@@ -2065,6 +2075,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     selectedNodeId,
     showGhostBlueprint,
     onSelectNode,
+    onMoveNode,
     onPlaceNode,
     onConnectNodes,
     onDeleteNode,
@@ -2079,6 +2090,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     selectedNodeId,
     showGhostBlueprint,
     onSelectNode,
+    onMoveNode,
     onPlaceNode,
     onConnectNodes,
     onDeleteNode,
@@ -2295,7 +2307,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
       if (event.key !== 'Escape') {
         return;
       }
-      if (dragRef.current.active && dragRef.current.mode === 'wire') {
+      if (dragRef.current.active) {
+        suppressTapUntilIdleRef.current = true;
         dragRef.current.active = false;
         dragRef.current.moved = false;
         dragRef.current.wireFromId = null;
@@ -2330,7 +2343,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
   }, [clearHoverState]);
 
   // Compute live hit tests from pointer screen coordinates (touch-adaptive targets & tie-breaking)
-  const updateHoverAt = useCallback((sx: number, sy: number, isTouch = false) => {
+  const updateHoverAt = useCallback((sx: number, sy: number, isTouch = false, includeWires = false) => {
     const cam = cameraRef.current;
     const { mission: curMission, state: curState, tool: curTool } = propsRef.current;
     const rawTile = screenToTile(sx, sy, cam.originX, cam.originY, cam.zoom);
@@ -2403,7 +2416,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     }
 
     // 4. Edge delete corridor (24px touch / 12px mouse — checked BEFORE expanded touch node fallback)
-    if (!nodeId && curTool.mode === 'delete') {
+    if (!nodeId && (curTool.mode === 'delete' || includeWires)) {
       let bestDist = isTouch ? 24 : 12;
       const segs = edgeHitsRef.current;
       for (let i = 0; i < segs.length; i += 1) {
@@ -2463,7 +2476,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
     } else if (curTool.mode === 'delete') {
       nextCursor = nodeId || edgeId ? 'pointer' : 'crosshair';
     } else if (nodeId) {
-      nextCursor = 'pointer';
+      nextCursor = 'grab';
     } else {
       nextCursor = 'grab';
     }
@@ -2619,14 +2632,15 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         return;
       }
 
-      // Pan starts on right-drag, middle-drag, or empty-canvas primary-drag in select mode
+      const movingId = isPrimaryButton && curTool.mode === 'select' && !localConnectFromRef.current &&
+        !hover.repairPillNodeId ? hover.nodeId : null;
       const allowLeftPan =
         isPrimaryButton &&
         curTool.mode === 'select' &&
         !hover.nodeId &&
         !hover.repairPillNodeId;
 
-      if (event.button === 1 || event.button === 2 || allowLeftPan) {
+      if (event.button === 1 || event.button === 2 || allowLeftPan || movingId) {
         targetCameraRef.current = null;
         try {
           canvas.setPointerCapture(event.pointerId);
@@ -2635,7 +2649,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         }
         dragRef.current = {
           active: true,
-          mode: 'pan',
+          mode: movingId ? 'move' : 'pan',
+          movingId: movingId ?? undefined,
           button: event.button,
           pointerId: event.pointerId,
           startX: sx,
@@ -2779,7 +2794,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         return;
       }
 
-      updateHoverAt(sx, sy, isTouch);
+      updateHoverAt(sx, sy, isTouch, event.button === 2);
 
       const drag = dragRef.current;
       const matchesDrag = drag.active && (drag.pointerId === -1 || drag.pointerId === event.pointerId);
@@ -2850,8 +2865,19 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           return;
         }
 
-        // Right-click without dragging cancels active tool
-        if (event.button === 2 && !didMove) {
+        if (wasDragging && dragMode === 'move' && didMove && drag.movingId) {
+          if (hover.tile && document.elementFromPoint(event.clientX, event.clientY) === canvas) {
+            propsRef.current.onMoveNode(drag.movingId, hover.tile.gx, hover.tile.gy);
+          }
+          setCursorStyle('grab');
+          return;
+        }
+
+        if (event.button === 2 && wasDragging && !didMove) {
+          const nodeId = hover.nodeId ?? hover.wireHandleNodeId ?? hover.repairPillNodeId;
+          if (nodeId || hover.edgeId) {
+            setMenu({ x: sx, y: sy, nodeId, edgeId: nodeId ? null : hover.edgeId });
+          }
           if (localConnectFromRef.current) {
             localConnectFromRef.current = null;
             setConnectPromptFromId(null);
@@ -2875,6 +2901,12 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
 
         // Primary tap / click tool dispatch
         if (curTool.mode === 'place') {
+          if (hover.nodeId && curState.nodes.some(node => node.id === hover.nodeId &&
+            node.gridX === hover.tile?.gx && node.gridY === hover.tile.gy)) {
+            cancelTool();
+            selectNode(hover.nodeId);
+            return;
+          }
           if (hover.tile) {
             const occupied = curState.nodes.some(
               (n) => n.gridX === hover.tile!.gx && n.gridY === hover.tile!.gy,
@@ -2910,11 +2942,13 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         if (curTool.mode === 'delete') {
           if (hover.nodeId) {
             const target = curState.nodes.find((n) => n.id === hover.nodeId);
-            if (target && !target.locked) {
+            if (target) {
               deleteNode(target.id);
+              cancelTool();
             }
           } else if (hover.edgeId) {
             deleteEdge(hover.edgeId);
+            cancelTool();
           }
           return;
         }
@@ -2941,17 +2975,6 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           // Shift+click from an already selected node wires them immediately
           if (event.shiftKey && curSelectedId && curSelectedId !== hover.nodeId) {
             connectNodes(curSelectedId, hover.nodeId);
-            return;
-          }
-
-          const clicked = curState.nodes.find((n) => n.id === hover.nodeId);
-          if (clicked && (clicked.status === 'down' || clicked.status === 'degraded')) {
-            selectNode(clicked.id);
-            repairNode(clicked.id);
-            return;
-          }
-          if (clicked && clicked.status === 'repairing' && curSelectedId === clicked.id) {
-            repairNode(clicked.id);
             return;
           }
 
@@ -3195,11 +3218,15 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         }
       }
 
-      // Build node lookup & occupied tile set
+      const movingId = drag.active && drag.moved && drag.mode === 'move' ? drag.movingId : null;
+      const destination = movingId && hover.tile && canMoveBuilding(
+        curState.nodes, curMission, movingId, hover.tile.gx, hover.tile.gy,
+      ) ? hover.tile : null;
+      const displayNodes = destination ? curState.nodes.map(node => node.id === movingId
+        ? { ...node, gridX: destination.gx, gridY: destination.gy } : node) : curState.nodes;
       const nodeMap = new Map<string, CityNode>();
       const occupiedTiles = new Set<string>();
-      for (let i = 0; i < curState.nodes.length; i += 1) {
-        const n = curState.nodes[i];
+      for (const n of displayNodes) {
         nodeMap.set(n.id, n);
         occupiedTiles.add(`${n.gridX},${n.gridY}`);
       }
@@ -3302,8 +3329,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         const tCenter = gridToScreen(hover.tile.gx, hover.tile.gy, 0, cam.originX, cam.originY, cam.zoom);
         const tHalf = tilePx * 0.46;
 
-        if (curTool.mode === 'place') {
-          const valid = !occupant;
+        if (curTool.mode === 'place' || movingId) {
+          const valid = !occupant || occupant.id === movingId;
           ctx.save();
           ctx.fillStyle = valid ? P.placeValidFill : P.placeInvalidFill;
           ctx.fillRect(tCenter.x - tHalf, tCenter.y - tHalf, tHalf * 2, tHalf * 2);
@@ -3623,9 +3650,12 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         hitIndex: number;
       }> = [];
 
-      for (let i = 0; i < curState.nodes.length; i += 1) {
-        const node = curState.nodes[i];
+      for (const node of displayNodes) {
         const pos = gridToScreen(node.gridX, node.gridY, 0, cam.originX, cam.originY, cam.zoom);
+        if (node.id === movingId) {
+          pos.x = hover.mouseX;
+          pos.y = hover.mouseY;
+        }
         const isSelected = curSelectedId === node.id;
         const isHovered = hover.nodeId === node.id;
         const isConnectSource = liveWireFromId === node.id;
@@ -3665,7 +3695,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           );
         }
 
-        const outline = isDeleteHover ? (node.locked ? P.yellow : P.red)
+        const outline = node.id === movingId ? (destination || (hover.tile?.gx === node.gridX && hover.tile.gy === node.gridY) ? P.volt : P.red)
+          : isDeleteHover ? (node.locked ? P.yellow : P.red)
           : isConnectSource ? P.cyan
           : isSelected ? P.volt
           : isHovered ? resolveChipAccent(NODE_CATALOG[node.kind].accentColor)
@@ -4035,6 +4066,11 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         className="block h-full w-full touch-none"
         style={{ cursor: cursorStyle }}
       />
+      {menu && (
+        <BoardMenu target={menu} state={state} onClose={() => setMenu(null)}
+          onSelectNode={onSelectNode} onStartConnect={onStartConnect} onUpgradeNode={onUpgradeNode}
+          onRepairNode={onRepairNode} onDeleteNode={onDeleteNode} onDeleteEdge={onDeleteEdge} />
+      )}
 
       {/* Top-Center Contextual Status Pill (container-query adaptive) */}
       <div className="pointer-events-none absolute top-[52px] left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1.5 @[860px]:top-3 @[860px]:max-w-[min(420px,calc(100%-24rem))]">
@@ -4051,7 +4087,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-volt-ink bg-panel py-0.5 pr-1 pl-2.5 shadow-[var(--t-shadow-panel)]">
             <Layers className="h-3 w-3 shrink-0 text-volt-ink" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-ink">
-              Place <strong className="text-volt-ink">{placeMeta.serviceName}</strong> · Tap empty tile
+              Place <strong className="text-volt-ink">{placeMeta.serviceName}</strong> · Tap empty square
             </span>
             <button
               type="button"
@@ -4070,8 +4106,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
             <Unplug className="h-3 w-3 shrink-0 text-cyan" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-ink">
               {activeConnectName
-                ? `${activeConnectName} → Tap building to connect`
-                : 'Wire · Tap or drag between two buildings'}
+                ? `${activeConnectName} → Tap a component to connect`
+                : 'Wire · Tap or drag between two components'}
             </span>
             <button
               type="button"
@@ -4089,7 +4125,7 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
           <div className="flex min-w-0 items-center gap-1.5 rounded-[2px] border border-danger bg-panel py-0.5 pr-1 pl-2.5 shadow-[var(--t-shadow-panel)]">
             <Trash2 className="h-3 w-3 shrink-0 text-danger" />
             <span className="truncate font-mono-tech text-[10px] font-medium text-ink">
-              Delete · Tap a building or wire
+              Delete · Tap a component or wire
             </span>
             <button
               type="button"
@@ -4135,8 +4171,8 @@ export const IsoCityCanvas: React.FC<IsoCityCanvasProps> = ({
         <button
           type="button"
           onClick={handleResetView}
-          aria-label="Fit map to screen"
-          title="Fit map to screen"
+          aria-label="Fit diagram to screen"
+          title="Fit diagram to screen"
           className="flex h-8 min-w-8 items-center justify-center gap-1 rounded-[2px] font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-ink-secondary transition hover:bg-hover hover:text-volt-ink cursor-pointer @[460px]:px-2 2xl:h-9 2xl:min-w-9"
         >
           <Maximize2 className="h-3.5 w-3.5 shrink-0" />

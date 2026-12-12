@@ -340,7 +340,7 @@ function resolveDefaultTab(
   kind: NodeKind,
   preferOverviewDefault: boolean
 ): InspectorTab {
-  if (preferOverviewDefault && kind !== 'load_balancer') {
+  if (preferOverviewDefault && kind !== 'load_balancer' && kind !== 'sql_db' && kind !== 'sharded_db') {
     return 'overview';
   }
   const entry = COMPONENT_GUIDES[kind];
@@ -547,7 +547,7 @@ export function NodeInspector({
   return (
     <aside
       aria-label={`Inspecting ${meta.serviceName}`}
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex w-full max-h-[68dvh] flex-col overflow-hidden rounded-t-[4px] border-t border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-auto sm:max-h-[min(56dvh,430px)] sm:rounded-[2px] sm:border md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:right-3 md:z-30 md:w-[320px] xl:w-[344px] 2xl:w-[368px] md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))]"
+      className="pointer-events-auto flex shrink-0 w-full h-[44%] md:h-full md:w-[292px] xl:w-[320px] 2xl:w-[344px] flex-col overflow-y-auto overscroll-contain border-t md:border-t-0 md:border-l border-line-strong bg-panel"
     >
       {/* Top 2px painted accent bar */}
       <div
@@ -560,7 +560,7 @@ export function NodeInspector({
       />
 
       {/* SPACIOUS 2-ROW SWISS HEADER */}
-      <header className="shrink-0 border-b border-line bg-panel px-3.5 sm:px-4 py-2.5 sm:py-3.5">
+      <header className="sticky top-0 z-10 shrink-0 border-b border-line bg-panel px-3.5 sm:px-4 py-2 md:py-3.5">
         {/* Row 1: Service Title + Close Button */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -580,7 +580,7 @@ export function NodeInspector({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Building Inspector"
+            aria-label="Close Component Inspector"
             className="flex h-9 w-9 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[2px] border border-line bg-card text-ink-muted transition-colors hover:border-line-strong hover:text-ink cursor-pointer"
           >
             <X className="h-4 w-4 lg:h-3.5 lg:w-3.5" />
@@ -643,7 +643,7 @@ export function NodeInspector({
       {/* SWISS UNDERLINE TABS */}
       <div
         role="tablist"
-        aria-label="Building Inspector Tabs"
+        aria-label="Component Inspector Tabs"
         className="flex shrink-0 items-center gap-3 sm:gap-5 border-b border-line bg-panel px-3 sm:px-4"
       >
         {tabs.map((tab) => {
@@ -682,12 +682,42 @@ export function NodeInspector({
       <div
         ref={scrollBodyRef}
         role="tabpanel"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-smooth"
+        className="shrink-0 md:min-h-[180px] md:flex-1 md:overflow-y-auto scroll-smooth"
       >
         {/* TAB 1: MODES (Instant stacked Swiss option cards) */}
         {effectiveTab === 'modes' && hasModes && (
           <div className="p-3 sm:p-4 space-y-3">
-            {hasVariants && (
+            {(node.kind === 'sql_db' || node.kind === 'sharded_db') && (
+              <fieldset className="min-w-0 space-y-2">
+                <legend className="font-display text-sm font-bold text-ink">How should it store data?</legend>
+                {(['b-tree', 'lsm-tree'] as const).map(engine => {
+                  const isTree = engine === 'b-tree';
+                  const selected = engine === (node.config.storageEngine ?? (node.kind === 'sql_db' ? 'b-tree' : 'lsm-tree'));
+                  return (
+                    <label key={engine} className={`block cursor-pointer rounded-md border p-3 ${selected ? 'border-cyan bg-cyan-surface' : 'border-line bg-card hover:border-line-strong'}`}>
+                      <span className="flex items-center gap-2 text-[13px] font-bold text-ink">
+                        <input type="radio" name="storage-engine" value={engine} checked={selected}
+                          onChange={() => onUpdateConfig(node.id, { storageEngine: engine })} />
+                        {isTree ? 'B-tree · Frequent lookups' : 'LSM-tree · Frequent writes'}
+                      </span>
+                      <span className="mt-1 block text-xs leading-relaxed text-ink-secondary">
+                        {isTree ? 'Find a booking or list orders by date. Sorted pages make lookups fast, but inserts can split a page.'
+                          : 'Collect a stream of events. Writes are batched, but reads may check several files while older data merges.'}
+                      </span>
+                    </label>
+                  );
+                })}
+                <p className="text-xs leading-relaxed text-cyan">
+                  In this game, compared with B-tree, LSM-tree gives {node.kind === 'sql_db'
+                    ? '35% more write capacity but adds 15% to database read time.'
+                    : '25% more write capacity on a sharded database. Read time stays the same.'}
+                </p>
+                <p className="text-xs leading-relaxed text-ink-secondary">
+                  Both can support transactions. To book a seat only once, the database must also enforce a rule against double bookings.
+                </p>
+              </fieldset>
+            )}
+            {hasVariants && node.kind !== 'sql_db' && (
               <>
                 <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                   {formatVariantGroupHeader(guide.variantGroupLabel)}
@@ -899,7 +929,7 @@ export function NodeInspector({
         {effectiveTab === 'overview' && (
           <div className="p-3 sm:p-4 space-y-4">
             {/* Solid Thin Telemetry Meters */}
-            <section aria-label="Live Building Stats" className="space-y-3.5">
+            <section aria-label="Live Component Stats" className="space-y-3.5">
               {/* Load */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -983,7 +1013,7 @@ export function NodeInspector({
 
             {/* Single Flat Hairline-Divided Stat Row */}
             <section
-              aria-label="Building Counters"
+              aria-label="Component Counters"
               className={`grid divide-x divide-line border-y border-line py-3 ${
                 contextStat ? 'grid-cols-3' : 'grid-cols-2'
               }`}
@@ -1044,7 +1074,7 @@ export function NodeInspector({
 
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                  Building Type
+                  Component Type
                 </span>
                 <span className="truncate font-mono-tech text-[11px] text-ink-secondary">
                   {catalog.name}
@@ -1216,7 +1246,7 @@ export function NodeInspector({
           <button
             type="button"
             onClick={() => onStartConnect(node.id)}
-            title="Connect a wire from this building"
+            title="Connect a wire from this component"
             className="flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border border-line bg-card px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider text-ink transition-colors hover:border-cyan hover:text-cyan cursor-pointer"
           >
             <Cable className="h-3.5 w-3.5 text-cyan" />
@@ -1230,7 +1260,7 @@ export function NodeInspector({
             title={
               node.locked
                 ? 'Starting traffic source cannot be deleted'
-                : 'Remove building and its wires'
+                : 'Remove component and its wires'
             }
             className={`flex min-h-[40px] lg:min-h-[36px] items-center justify-center gap-1.5 rounded-[2px] border px-2.5 py-2 font-mono-tech text-[11px] font-semibold uppercase tracking-wider transition-colors ${
               node.locked

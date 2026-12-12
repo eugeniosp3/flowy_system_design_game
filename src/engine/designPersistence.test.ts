@@ -451,6 +451,20 @@ describe('Design Persistence', () => {
     }
   });
 
+  it('keeps a moved traffic source protected and connected after reload', () => {
+    const mission = getMissionById('L1');
+    const storage = new MemoryStorage();
+    const state = createInitialSimulationState(mission, 'generic', false);
+    const source = state.nodes[0];
+    source.gridX += 1;
+    state.nodes.push(createCityNode({ id: 'app', kind: 'app_server', gridX: 6, gridY: 3 }));
+    state.edges.push({ id: 'link', from: source.id, to: 'app', utilization: 0, activePackets: 0 });
+    expect(saveMissionDesign(mission, state, storage)).toBe(true);
+    const restored = loadMissionDesign(mission, storage);
+    expect(restored?.nodes[0]).toMatchObject({ id: source.id, gridX: source.gridX, locked: true });
+    expect(restored?.edges[0]).toMatchObject({ from: source.id, to: 'app' });
+  });
+
   it('guards against corrupt JSON, wrong versions, prototype pollution, and invalid mission saves', () => {
     const storage = new MemoryStorage();
     const l1 = getMissionById('L1');
@@ -489,18 +503,6 @@ describe('Design Persistence', () => {
         name: 'missing locked starter node',
         payload: {
           nodes: [{ id: 'app-1', kind: 'app_server', gridX: 4, gridY: 3, tier: 1 }],
-          edges: [],
-        },
-      },
-      {
-        name: 'locked starter moved off origin',
-        payload: {
-          nodes: [
-            {
-              ...l1.starterNodes[0],
-              gridX: l1.starterNodes[0].gridX + 1,
-            },
-          ],
           edges: [],
         },
       },

@@ -453,7 +453,8 @@ export function validateMissionDesign(
         return null;
       }
       if (entry.label.length > 0) {
-        label = entry.label;
+        label = entry.kind === 'internet' && entry.label === 'Global Internet'
+          ? 'Public Internet' : entry.label;
       }
     }
 
@@ -504,9 +505,7 @@ export function validateMissionDesign(
     if (
       !match ||
       match.kind !== starter.kind ||
-      match.locked !== true ||
-      match.gridX !== starter.gridX ||
-      match.gridY !== starter.gridY
+      match.locked !== true
     ) {
       return null;
     }

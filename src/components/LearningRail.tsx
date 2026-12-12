@@ -4,6 +4,7 @@ import type { MissionGuidedStep } from '../data/componentGuides';
 import { getLessonGuide } from '../data/lessonGuides';
 import type { LessonGuideBullet, MissionDefinition, NodeKind, SimulationState } from '../types/game';
 import { PredictionCheck } from './PredictionCheck';
+import { LessonTerms, rich } from './LessonTerms';
 
 export interface LearningRailProps {
   inSolution: boolean;
@@ -32,12 +33,6 @@ export interface LearningRailProps {
   onPickNodeKind?: (kind: NodeKind) => void;
   onSelectToolMode?: (mode: 'select' | 'connect' | 'delete') => void;
   onTriggerQuickChaos?: () => void;
-}
-
-function rich(text: string) {
-  return text.split('**').map((part, index) => index % 2
-    ? <strong key={index} className="font-semibold text-ink">{part}</strong>
-    : part);
 }
 
 function Points({ points }: { points: LessonGuideBullet[] }) {
@@ -82,11 +77,12 @@ export function LearningRail(props: LearningRailProps) {
           {inSolution ? `Solution · ${mission.title}` : `${lab ? 'Final lab' : `Lesson ${props.lessonNumber} of ${props.totalLessons}`} · ~${minutes} min`}
           {!inSolution && props.completedMissionIds.includes(mission.id) && !lab && ' · Done'}
         </button>
-        <button className="grid size-9 place-items-center rounded-lg hover:bg-hover" aria-label={isOverlayMode ? 'View city' : 'Hide lesson'} onClick={onToggleCollapse}>
+        <button className="grid size-9 place-items-center rounded-lg hover:bg-hover" aria-label={isOverlayMode ? 'View diagram' : 'Hide lesson'} onClick={onToggleCollapse}>
           {isOverlayMode ? <X size={19} /> : <PanelLeftClose size={18} />}
         </button>
       </div>
-      <div key={String(inSolution)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [overflow-wrap:anywhere]">
+      <LessonTerms key={`${mission.id}-${inSolution}`}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [overflow-wrap:anywhere]">
         <h1 ref={heading} tabIndex={-1} className="mb-2 font-display text-[25px] font-bold leading-tight tracking-tight text-ink outline-none">
           {inSolution ? guide.solutionHeadline : mission.title}
         </h1>
@@ -94,8 +90,8 @@ export function LearningRail(props: LearningRailProps) {
         {inSolution ? <>
           <div className="my-4 rounded-xl bg-cyan-surface p-3 text-sm">
             <strong className="block text-cyan">Explore the working example</strong>
-            Change a wire or remove a building. Your own build stays untouched. Example changes disappear when you leave.
-            {isOverlayMode && <button className="lesson-action mt-3" onClick={onToggleCollapse}>Explore the city <ArrowRight size={16} /></button>}
+            Change a wire or remove a component. Your own build stays untouched. Example changes disappear when you leave.
+            {isOverlayMode && <button className="lesson-action mt-3" onClick={onToggleCollapse}>Explore the diagram <ArrowRight size={16} /></button>}
           </div>
           <h2 className="text-lg font-semibold text-ink">Why it works</h2>
           <Points points={guide.solutionPoints} />
@@ -105,7 +101,7 @@ export function LearningRail(props: LearningRailProps) {
           <div className="my-4 rounded-xl border border-line bg-card p-4">
             {lab ? <>
               <h2 className="font-semibold text-ink">Can you serve a million daily users?</h2>
-              <p className="my-2">Estimate peak traffic, apply it to your city, then take a server offline.</p>
+              <p className="my-2">Estimate peak traffic, apply it to your system, then take a server offline.</p>
               <button className="lesson-action" onClick={props.onOpenScaleLab}>Open scale lab</button>
             </> : state.missionComplete ? <>
               <h2 className="font-semibold text-ok">Lesson complete</h2>
@@ -114,12 +110,12 @@ export function LearningRail(props: LearningRailProps) {
             </> : <>
               <div className="mb-2 flex gap-1" aria-hidden="true">{steps.map(item => <span key={item.id} className={`h-1 flex-1 rounded-full ${item.passed ? 'bg-ok' : item === step ? 'bg-volt-ink' : 'bg-line-strong'}`} />)}</div>
               <div aria-live="polite">
-                <span className="text-sm font-semibold text-volt-ink">{step ? `Step ${active + 1} of ${steps.length}` : 'Checking your city'}</span>
+                <span className="text-sm font-semibold text-volt-ink">{step ? `Step ${active + 1} of ${steps.length}` : 'Checking your design'}</span>
                 <h2 className="mb-1 text-lg font-semibold leading-snug text-ink">{step?.title ?? `Meet all goals for ${mission.sustainSeconds} seconds`}</h2>
               </div>
               {step && <p>{rich(step.instruction)}</p>}
               {!state.running ? <button className="lesson-action mt-3" onClick={props.onToggleRunning}>Resume traffic</button> :
-                (cta || isOverlayMode) && <button className="lesson-action mt-3" onClick={startStep}>{cta?.label.replace(/^\+ /, 'Place ') ?? 'View city'} <ArrowRight size={16}/></button>}
+                (cta || isOverlayMode) && <button className="lesson-action mt-3" onClick={startStep}>{cta?.label.replace(/^\+ /, 'Place ') ?? 'View diagram'} <ArrowRight size={16}/></button>}
             </>}
           </div>
           <h2 className="mb-1 font-semibold text-ink">Your challenge</h2>
@@ -132,7 +128,7 @@ export function LearningRail(props: LearningRailProps) {
           <details><summary>All steps &amp; hints</summary>
             <ol className="list-decimal space-y-2 pl-5">{steps.map(item => <li key={item.id}>{item.title} {item.passed && <Check className="inline text-ok" size={16}/>}</li>)}</ol>
             {mission.hints.map(hint => <p className="mt-3" key={hint}>{rich(hint)}</p>)}
-            <button className="my-3 font-semibold text-volt-ink" onClick={() => { props.onToggleGhostBlueprint(); if (isOverlayMode) onToggleCollapse(); }}>{props.showGhostBlueprint ? 'Hide' : 'Show'} building outlines</button>
+            <button className="my-3 font-semibold text-volt-ink" onClick={() => { props.onToggleGhostBlueprint(); if (isOverlayMode) onToggleCollapse(); }}>{props.showGhostBlueprint ? 'Hide' : 'Show'} solution outline</button>
           </details>
         </>}
         {mission.objectives.length > 0 && <details><summary>Live goals · ${mission.budgetPerHour}/hr budget</summary>
@@ -141,20 +137,21 @@ export function LearningRail(props: LearningRailProps) {
             return <div key={goal.id} className="mb-3">
               <strong className={result.passed ? 'text-ok' : 'text-ink'}>{result.passed ? '✓ ' : ''}{goal.label}</strong>
               <p>{result.currentText} · Goal: {result.targetText}</p>
-              {!result.passed && <p className="text-sm text-ink-secondary">{goal.detail}</p>}
+              {!result.passed && <p className="text-sm text-ink-secondary">{rich(goal.detail)}</p>}
             </div>;
           })}
         </details>}
         <details><summary>Key terms</summary>
-          {terms.map(entry => <p className="mb-3" key={entry.term}><strong className="block text-ink">{entry.term}</strong>{rich(entry.plainMeaning)}</p>)}
+          {terms.map(entry => <p className="mb-3" key={entry.term}><strong className="block text-ink">{rich(entry.term)}</strong>{rich(entry.plainMeaning)}</p>)}
         </details>
         {!lab && <details><summary>Quick quiz</summary><PredictionCheck missionId={mission.id} /></details>}
         <button className="block py-3 font-semibold text-volt-ink" onClick={props.onOpenDebrief}>System report &amp; interview practice →</button>
         <button className="py-2 text-sm text-ink-secondary hover:text-ink" onClick={props.onResetMission}>{inSolution ? 'Reset example' : 'Restart this build'}</button>
       </div>
+      </LessonTerms>
       <nav aria-label="Lesson navigation" className="flex items-center justify-between gap-2 border-t border-line px-4 py-2 text-sm font-semibold">
         <button className="flex min-h-10 items-center disabled:opacity-40" disabled={!props.hasPrevMission} onClick={props.onPrevMission}><ChevronLeft size={16}/> Previous</button>
-        {isOverlayMode && <button className="text-volt-ink" onClick={onToggleCollapse}>View city</button>}
+        {isOverlayMode && <button className="text-volt-ink" onClick={onToggleCollapse}>View diagram</button>}
         <button className="flex min-h-10 items-center" onClick={props.hasNextMission ? props.onNextMission : props.onOpenCampaignModal}>{props.hasNextMission ? 'Next lesson' : 'All lessons'} <ChevronRight size={16}/></button>
       </nav>
     </aside>

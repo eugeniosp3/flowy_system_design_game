@@ -40,7 +40,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
   internet: {
     kind: 'internet',
     category: 'source',
-    name: 'Global Internet',
+    name: 'Public Internet',
     shortName: 'INET',
     accentColor: '#00E5FF',
     heightUnits: 1.5,
@@ -389,7 +389,7 @@ export const NODE_CATALOG: Record<NodeKind, NodeCatalogEntry> = {
     costPerHour: 10,
     maxQueue: 120,
     description:
-      'Watches your entire system for crashes and automatically repairs broken buildings to keep downtime tiny.',
+      'Watches your entire system for crashes and automatically repairs broken components to keep downtime tiny.',
     ddiaConcept: 'Watching & Auto-Healing Systems (Observability)',
     handles: [],
     typicalDownstream: [],

@@ -190,7 +190,7 @@ export interface NodeCatalogEntry {
   maxQueue: number;
   description: string;
   ddiaConcept: string;
-  /** Which packet kinds this building excels at or terminates */
+  /** Which packet kinds this component excels at or terminates */
   handles: PacketKind[];
   /** Suggested downstream kinds for auto-hinting */
   typicalDownstream: NodeKind[];

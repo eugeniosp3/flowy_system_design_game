@@ -10,7 +10,6 @@ import {
 import { ALL_MISSIONS, getMissionById } from './data/missions';
 import { CLOUD_PROVIDERS, getNodeDisplayMeta } from './data/cloudProviders';
 import {
-  COMPONENT_GUIDES,
   checkPlacementCap,
   getMissionGuidedSteps,
 } from './data/componentGuides';
@@ -35,6 +34,7 @@ import {
 import { soundEngine } from './engine/sound';
 import { createWorkedExample } from './engine/workedExample';
 import { IsoCityCanvas } from './canvas/IsoCityCanvas';
+import { canMoveBuilding } from './canvas/movement';
 import { TelemetryBar } from './components/TelemetryBar';
 import { TriangleRadar } from './components/TriangleRadar';
 import { LearningRail } from './components/LearningRail';
@@ -152,7 +152,7 @@ function loadCloudProvider(): CloudProviderId {
 }
 
 function loadCurrentMissionId(): string {
-  const fallback = ALL_MISSIONS[0]?.id ?? 'm01-first-city';
+  const fallback = ALL_MISSIONS[0]?.id ?? 'L1';
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEYS.currentMissionId);
@@ -713,6 +713,16 @@ export function App() {
   }, []);
 
   // Topology editing handlers
+  const handleMoveNode = useCallback((nodeId: string, gridX: number, gridY: number) => {
+    const previous = simStateRef.current;
+    if (!canMoveBuilding(previous.nodes, missionRef.current, nodeId, gridX, gridY)) return;
+    pushUndoSnapshot(previous);
+    commitDesignState(current => ({
+      ...current,
+      nodes: current.nodes.map(node => node.id === nodeId ? { ...node, gridX, gridY } : node),
+    }));
+  }, [commitDesignState, pushUndoSnapshot]);
+
   const handlePlaceNode = useCallback(
     (kind: NodeKind, gridX: number, gridY: number) => {
       const activeMission = missionRef.current;
@@ -765,20 +775,9 @@ export function App() {
 
       soundEngine.playPlace();
 
-      // Instant Learn-On-Drop: open Node Inspector immediately for components with
-      // configurable variants (e.g. L4 Network vs L7 Application LB) on L2+.
-      // Suppress auto-open on Lesson 01 and for non-LB nodes on narrow phone cover screens (< 640px).
-      const guide = COMPONENT_GUIDES[kind];
-      const hasConfigurableVariants = Boolean(guide.variants?.length);
-      const isFirstOfKind = cap.currentCount === 0;
-      const isNarrowViewport =
-        typeof window !== 'undefined' && window.innerWidth < 640;
-      if (
-        activeMission.order >= 2 &&
-        isFirstOfKind &&
-        (kind === 'load_balancer' ||
-          (hasConfigurableVariants && !isNarrowViewport))
-      ) {
+      setTool({ mode: 'select' });
+      setSelectedNodeId(null);
+      if (kind === 'sql_db' || kind === 'sharded_db') {
         setSelectedNodeId(created.id);
         setChaosOpen(false);
         if (!canDualRightPanels) {
@@ -799,12 +798,11 @@ export function App() {
         const hasSql = updatedState.nodes.some((n) => n.kind === 'sql_db');
         if (hasApp && hasSql) {
           showToast(
-            'Nice! Choose Wire below to connect Internet → App Server → Database',
+            'Nice! Choose Wire below to connect Public Internet → App Server → Database',
             'info'
           );
         }
       }
-      // Deliberately keep `place` tool active smoothly so multi-drop remains effortless
     },
     [
       canDualRightPanels,
@@ -834,7 +832,7 @@ export function App() {
         (e) => e.from === fromId && e.to === toId
       );
       if (duplicate) {
-        showToast('These two buildings are already wired together', 'warning');
+        showToast('These two components are already wired together', 'warning');
         setTool((currentTool) =>
           currentTool.mode === 'connect' && currentTool.fromNodeId !== null
             ? { mode: 'connect', fromNodeId: null }
@@ -859,8 +857,8 @@ export function App() {
       }));
 
       setTool((currentTool) =>
-        currentTool.mode === 'connect' && currentTool.fromNodeId !== null
-          ? { mode: 'connect', fromNodeId: null }
+        currentTool.mode === 'connect'
+          ? { mode: 'select' }
           : currentTool
       );
 
@@ -1175,7 +1173,7 @@ export function App() {
     (nodeId: string) => {
       setSelectedNodeId(null);
       setTool({ mode: 'connect', fromNodeId: nodeId });
-      showToast('Tap or click another building to connect a wire', 'info');
+      showToast('Tap or click another component to connect a wire', 'info');
     },
     [showToast]
   );
@@ -1244,6 +1242,8 @@ export function App() {
     const handleKeyDown = (event: KeyboardEvent) => {
       const key = event.key;
       const lower = key.toLowerCase();
+      if (key === 'Escape' && document.querySelector('[data-lesson-tip]')) return;
+      if (event.target instanceof Element && event.target.closest('[data-board-menu]')) return;
       if (document.querySelector('header :popover-open')) return;
       if (event.target instanceof Element && event.target.closest('button, summary, a') &&
           (key === 'Enter' || key === ' ')) return;
@@ -1564,7 +1564,8 @@ export function App() {
         />
 
         {/* Primary 2D Orthogonal Canvas & Floating HUD Layer */}
-        <main inert={!isDesktopDock && !railCollapsed} className="flex-1 relative overflow-hidden min-w-0">
+        <main inert={!isDesktopDock && !railCollapsed} className="flex-1 flex flex-col md:flex-row relative overflow-hidden min-w-0">
+          <section aria-label="Design board" className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
           <IsoCityCanvas
             key={`${currentMission.id}-${inSolution}`}
             state={simState}
@@ -1575,6 +1576,9 @@ export function App() {
             theme={theme}
             onSelectNode={handleSelectNode}
             onPlaceNode={handlePlaceNode}
+            onMoveNode={handleMoveNode}
+            onStartConnect={handleStartConnectFromInspector}
+            onUpgradeNode={handleUpgradeNode}
             onConnectNodes={handleConnectNodes}
             onDeleteNode={handleDeleteNode}
             onDeleteEdge={handleDeleteEdge}
@@ -1612,7 +1616,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={dismissCapAlert}
-                      aria-label="Dismiss building limit warning"
+                      aria-label="Dismiss component limit warning"
                       className="font-mono-tech inline-flex min-h-[36px] sm:min-h-[30px] shrink-0 items-center gap-1 rounded-[2px] border border-line-strong bg-card px-3 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-ink transition-colors hover:border-volt-ink hover:text-volt-ink cursor-pointer"
                     >
                       <span>Got it</span>
@@ -1631,7 +1635,7 @@ export function App() {
 
                   <div className="rounded-[2px] border border-line border-l-[2px] border-l-ok bg-card px-3 py-2 text-[12px] leading-snug text-ink">
                     <span className="font-mono-tech mr-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-ok">
-                      Try instead:
+                      Try instead:{' '}
                     </span>
                     <span>{capAlert.alternative}</span>
                   </div>
@@ -1720,11 +1724,7 @@ export function App() {
           {/* Floating DDIA Triangle Radar Popover (< md bottom sheet, md+ right panel, xl+ dual-panel offset) */}
           {showTriangleOverlay && (
             <div
-              className={`pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex max-h-[72dvh] flex-col sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:max-h-[62dvh] md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:z-30 md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))] transition-all duration-200 ${
-                selectedNode && canDualRightPanels
-                  ? 'md:right-3 xl:right-[368px] 2xl:right-[392px]'
-                  : 'md:right-3'
-              }`}
+              className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex max-h-[72dvh] flex-col sm:inset-x-3 sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:max-h-[62dvh] md:absolute md:inset-x-auto md:bottom-auto md:top-[56px] md:right-3 md:z-30 md:max-h-[calc(100%-7.75rem-env(safe-area-inset-bottom,0px))] transition-all duration-200"
             >
               <TriangleRadar
                 telemetry={simState.telemetry}
@@ -1736,22 +1736,6 @@ export function App() {
             </div>
           )}
 
-          {/* Floating Right-Side Node Inspector */}
-          {selectedNode && (
-            <NodeInspector
-              node={selectedNode}
-              mission={currentMission}
-              allNodes={simState.nodes}
-              cloudProvider={simState.cloudProvider}
-              preferOverviewDefault={currentMission.order <= 1}
-              onClose={() => setSelectedNodeId(null)}
-              onUpgradeNode={handleUpgradeNode}
-              onRepairNode={handleRepairNode}
-              onDeleteNode={handleDeleteNode}
-              onStartConnect={handleStartConnectFromInspector}
-              onUpdateConfig={handleUpdateNodeConfig}
-            />
-          )}
 
           {/* Floating GameDay Chaos & Traffic Deck */}
           {(chaosOpen || currentMission.act === 'sandbox') && (
@@ -1781,6 +1765,22 @@ export function App() {
             onToggleChaos={handleToggleChaos}
             onCapBlocked={(kind) => triggerCapAlert(kind)}
           />
+          </section>
+          {selectedNode && (
+            <NodeInspector
+              node={selectedNode}
+              mission={currentMission}
+              allNodes={simState.nodes}
+              cloudProvider={simState.cloudProvider}
+              preferOverviewDefault={currentMission.order <= 1}
+              onClose={() => setSelectedNodeId(null)}
+              onUpgradeNode={handleUpgradeNode}
+              onRepairNode={handleRepairNode}
+              onDeleteNode={handleDeleteNode}
+              onStartConnect={handleStartConnectFromInspector}
+              onUpdateConfig={handleUpdateNodeConfig}
+            />
+          )}
         </main>
       </div>
 

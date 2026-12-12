@@ -22,17 +22,17 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     badgeColor: '#F4F6F9',
     accentHex: '#F4F6F9',
     philosophy:
-      'Clean, cloud-neutral building blocks so you can learn core system-design ideas that work on any cloud platform.',
+      'Clean, cloud-neutral components so you can learn core system-design ideas that work on any cloud platform.',
     strengths: [
       'Plain everyday names with zero vendor lock-in or brand jargon',
-      'Even 1.0x baseline cost and speed across every building for fair learning',
-      'Matches the universal building blocks used in real engineering interviews',
+      'Even 1.0x baseline cost and speed across every component for fair learning',
+      'Matches the universal components used in real engineering interviews',
     ],
     caveat:
       'Hides real cloud quirks like data-transfer fees, account limits, and provider-specific extras.',
     services: {
       internet: {
-        serviceName: 'Global Internet',
+        serviceName: 'Public Internet',
         shortLabel: 'INET',
         tagline: 'Everyday users & apps worldwide',
         costMultiplier: 1.0,
@@ -203,7 +203,7 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
     badgeColor: '#FFD000',
     accentHex: '#FFD000',
     philosophy:
-      'The largest toolbox of cloud building blocks—famous for rock-solid S3 storage, smart Aurora databases, and lower-cost Valkey caching.',
+      'The largest toolbox of cloud components—famous for rock-solid S3 storage, smart Aurora databases, and lower-cost Valkey caching.',
     strengths: [
       'Huge catalog from ultra-durable Amazon S3 storage to managed broadcast video encoding',
       'ElastiCache for Valkey cuts caching bills by ~20–33% compared to older Redis plans',
@@ -581,7 +581,7 @@ export const CLOUD_PROVIDERS: Record<CloudProviderId, CloudProviderProfile> = {
         costMultiplier: 1.0,
         latencyBonusMs: 0,
         staffNote:
-          'Send web traffic through Azure Front Door so users hop onto Microsoft’s private global fiber right near their city.',
+          'Send web traffic through Azure Front Door so users hop onto Microsoft’s private global fiber right near their location.',
       },
       celebrity_source: {
         serviceName: 'Viral Surge (Azure Edge)',

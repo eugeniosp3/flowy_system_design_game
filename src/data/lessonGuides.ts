@@ -13,7 +13,8 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         lead: 'The App Server takes your order',
         details: [
           'Like a waiter, it checks what you asked for and brings back the answer.',
-          'Skip **DNS Lookup** for now. It helps a phone find the address of a server.',
+          'A phone needs an **IP address** to connect. **DNS Lookup** finds that address from a name like example.com.',
+          'Skip this step for now. Assume the phone already knows the address so you can focus on how the app gets the post. In Lesson 2, DNS will point to a load balancer.',
         ],
       },
       {
@@ -32,10 +33,10 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         ],
       },
       {
-        lead: 'Place buildings and connect them',
+        lead: 'Place components and connect them',
         details: [
-          'Pick a building in the bottom dock, then click an empty tile to place it',
-          'Choose **Wire** in the dock and click two buildings left-to-right to connect them',
+          'Pick a component in the bottom dock, then click an empty square to place it',
+          'Choose **Wire** in the dock and click two components left-to-right to connect them',
         ],
       },
     ],
@@ -47,7 +48,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
       {
         term: 'DNS (Optional)',
-        plainMeaning: 'Cached internet phonebook turning a domain name into an IP address before requests connect.',
+        plainMeaning: 'DNS looks up the IP address for a name like example.com. Your phone uses that address to connect.',
       },
       {
         term: 'Database',
@@ -59,15 +60,15 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       },
     ],
     challengeSummary:
-      'People open 55 posts and save 20 new ones every second. Connect **Internet → App Server → SQL Database** to handle all **75 requests**. Check the live goals below.',
-    solutionHeadline: 'Why use two buildings?',
+      'People open 55 posts and save 20 new ones every second. Connect **Public Internet → App Server → SQL Database** to handle all **75 requests**. Check the live goals below.',
+    solutionHeadline: 'Why separate the app server and the database?',
     solutionIntro:
       'The **App Server** answers questions. The **Database** keeps the posts, even when you restart the app.',
     solutionPoints: [
       {
         lead: 'How traffic flows (model vs. reality)',
         details: [
-          'On this grid, requests travel **Internet → App Server → SQL** (optionally via **DNS**)',
+          'On this grid, requests travel **Public Internet → App Server → SQL** (optionally via **DNS**)',
           'A browser can remember the address from **DNS** for a while. DNS does not carry each post.',
         ],
       },
@@ -829,12 +830,12 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
   L9: {
     guideHeadline: 'Can the app survive a crash?',
     guideIntro:
-      'Every **9 seconds**, the simulator breaks a building or slows a region. A backup only helps if requests can reach it.',
+      'Every **9 seconds**, the simulator breaks a component or slows a region. A backup only helps if requests can reach it.',
     guidePoints: [
       {
         lead: 'Spot every Single Point of Failure (SPOF)',
         details: [
-          'Your starter city has lone boxes at **DNS, Gateway, LB, Cache, and SQL** — losing any one drops traffic',
+          'The starting design has only one **DNS service, gateway, load balancer, cache and SQL database**. Losing any one interrupts requests.',
           'Note: real managed DNS is already Anycast-redundant; adding a 2nd DNS here models multi-provider failover and clears the sim’s SPOF check',
         ],
       },
@@ -876,7 +877,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       'Remove places where one failure stops the whole app. Add a **Health Monitor** and survive a failure while keeping at least **98.5%** of requests working.',
     solutionHeadline: 'What happens when a server fails?',
     solutionIntro:
-      'Extra servers give traffic another route. The **Health Monitor** helps the city detect failures and recover faster.',
+      'Extra servers give traffic another route. The **Health Monitor** helps the system detect failures and recover faster.',
     solutionPoints: [
       {
         lead: 'What happens during a live crash (model vs. reality)',
@@ -896,7 +897,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         lead: 'The honest trade-offs: idle headroom & complexity',
         details: [
           'Carrying **N+1 spare capacity** raises hourly bills and doubles operational wiring',
-          'Foundations complete — next, apply these 9 building blocks to five real-world product scenarios!',
+          'Foundations complete — next, apply these 9 components to five real-world product scenarios!',
         ],
       },
     ],
@@ -941,7 +942,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       {
         lead: 'Stream 420 video req/s from Edge CDN',
         details: [
-          'Wire **Internet → Edge CDN → Object Storage** so popular clips stream from nearby hubs',
+          'Wire **Public Internet → Edge CDN → Object Storage** so popular clips stream from nearby hubs',
           'Viewing follows a steep **Zipf skew** (a tiny viral slice drives most views); private/unlisted videos use **signed URLs**',
         ],
       },
@@ -1478,7 +1479,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
         lead: 'Run the 1M-User Scale Lab inside Stress Test',
         details: [
           'Open **Stress Test** (bottom dock or Tools menu) to test **Photo Feed** or **API Only** with **Avg (232/s)** and **Apply Peak (1,158/s)**',
-          'Start from the minimal city (not the sample), click **Record** to save **request success**, **p99 Speed**, and **cost**, and fix one bottleneck at a time',
+          'Start from the starting design (not the sample), click **Record** to save **request success**, **p99 Speed**, and **cost**, and fix one bottleneck at a time',
         ],
       },
       {
@@ -1512,7 +1513,7 @@ export const LESSON_GUIDES: Record<string, LessonGuideContent> = {
       'Try **average** and **peak** traffic. Record your result, lose one server and fix the weakest part. Test twice the demand and explain the extra cost.',
     solutionHeadline: 'Give photos their own route',
     solutionIntro:
-      'This city is running at **1,158 requests per second**. Two extra buildings keep large photo files away from the servers that handle posts and likes.',
+      'This system is running at **1,158 requests per second**. Two extra components keep large photo files away from the servers that handle posts and likes.',
     solutionPoints: [
       {
         lead: 'Follow a photo',

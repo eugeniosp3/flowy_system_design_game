@@ -75,7 +75,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 4,
     conceptTitle: 'Separate Video Files from Video Info & Encode in Parallel',
     conceptBrief:
-      'YouTube gets roughly 200 views for every 1 upload, yet 4K creator uploads arrive as giant Freight Trucks that jam ordinary App Servers. Split your design into two clean lanes: stream video playback globally from an Edge CDN (nearby edge servers), send raw uploads through Gateway -> Upload Chunker (splits huge files) -> Object Storage & Queue -> Media Transcoder (encodes videos in parallel into multiple qualities) -> Object Storage, and serve video titles/views via Load Balancer -> App Servers -> Cache -> Sharded DB.',
+      'Viewers need fast playback even while creators upload large videos. Serve video from an Edge CDN. Split uploads into smaller parts and queue them for encoding. Use App Servers and a database for video titles and view counts.',
     ddiaReference: 'DDIA Ch. 11 (Parallel Encoding Pipelines) · Ch. 6 (Sharded Metadata)',
     interviewRule:
       'Keep giant video files completely out of your regular App Servers. Split uploads into resumable chunks, save them to file storage, convert them in the background, and stream finished videos from a global CDN.',
@@ -285,7 +285,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
         id: 'yt-pipeline',
         label: 'Chunk & Transcode Video Uploads',
         detail:
-          'Route Freight Truck uploads through Chunker -> Object Storage & Queue -> Transcoder with >= 85% chunked.',
+          'Route large uploads through Chunker -> Object Storage & Queue -> Transcoder with >= 85% chunked.',
         evaluate: ({ nodes, edges, telemetry }) => {
           const wired =
             hasKind(nodes, 'chunker') &&
@@ -348,7 +348,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'Split traffic at the front door: connect Internet directly to BOTH a CDN (for 420 req/s of video streaming) and an API Gateway (to block attacks and route uploads + video info).',
+      'Split traffic at the front door: connect Public Internet directly to BOTH a CDN (for 420 req/s of video streaming) and an API Gateway (to block attacks and route uploads + video info).',
       'Wire Gateway -> Chunker -> Object Storage AND Chunker -> Queue -> two Transcoders -> Object Storage so giant 4K uploads split cleanly without overloading one encoder.',
       'For video info (260 reads/sec + 60 writes/sec), wire Gateway -> Load Balancer -> 3 App Servers (Tier 2) -> Cache -> Sharded DB.',
     ],
@@ -1734,7 +1734,7 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
     sustainSeconds: 4,
     conceptTitle: 'Open Architecture Playground & Cloud Trade-Off Lab',
     conceptBrief:
-      'Open Stress Test to size a photo feed for a million daily users. Try the busiest part of the day, find the first overloaded building and change one thing at a time. You can also set your own traffic.',
+      'Open Stress Test to size a photo feed for a million daily users. Try the busiest part of the day, find the first overloaded component and change one thing at a time. You can also set your own traffic.',
     ddiaReference: 'DDIA Ch. 1–12 · Reliability, Scalability & Maintainability',
     interviewRule:
       'Great engineers do not over-build on day one. Measure the real bottleneck, state your trade-offs clearly, and add complexity only when traffic actually demands it.',
@@ -2082,10 +2082,10 @@ export const BOSS_AND_SANDBOX_MISSIONS: MissionDefinition[] = [
       },
     ],
     hints: [
-      'For the million-user exercise, use the starting city, not the sample solution. At 20 requests per person per day, the average is about 231 per second. A fivefold peak needs room for 1,158.',
+      'For the million-user exercise, use the starting design, not the sample solution. At 20 requests per person per day, the average is about 231 per second. A fivefold peak needs room for 1,158.',
       'Photo feed: where can the CDN find a missing image? Where should uploads go instead of your main database?',
-      'Photo feed: add Object Storage. Wire Edge CDN → Object Storage and Gateway → File Splitter → Object Storage. Let the city recover. Compare cost and speed, then try losing one app server.',
-      'API only: all 1,158 requests now need the app. Add a second Internet → Gateway → Load Balancer path. Try tier 3 for the load balancer, cache and database. Which upgrade helps most?',
+      'Photo feed: add Object Storage. Wire Edge CDN → Object Storage and Gateway → File Splitter → Object Storage. Let the system recover. Compare cost and speed, then try losing one app server.',
+      'API only: all 1,158 requests now need the app. Add a second Public Internet → Gateway → Load Balancer path. Try tier 3 for the load balancer, cache and database. Which upgrade helps most?',
       'For other workloads, try a Chunker, Transcoder and Object Storage for video, WebSockets for live chat, or Fan-Out for viral posts.',
     ],
     staffProbes: [
