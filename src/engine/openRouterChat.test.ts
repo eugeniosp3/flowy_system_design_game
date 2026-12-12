@@ -157,6 +157,8 @@ describe('openRouterChat', () => {
     expect(sys1[0].text).toContain('Consistent Hashing');
     expect(req1.usage).toEqual({ include: true });
     expect(req1.session_id).toBe('strata-L8-session-1');
+    expect(req1.max_tokens).toBe(4096);
+    expect(req1.reasoning).toEqual({ effort: 'low' });
 
     // Second breakpoint placed on last historical turn in multi-turn chat
     const lastHist = req2.messages[2].content as OpenRouterContentPart[];
@@ -296,5 +298,64 @@ describe('openRouterChat', () => {
     expect(loadOpenRouterKey(jar)).toBe('');
     expect(loadTutorChatOpenCookie(jar)).toBe(false);
     expect(loadRailWidthCookie(jar)).toBeNull();
+  });
+
+  it('handles reasoning deltas from reasoning models like DeepSeek V4.1 Flash without returning empty content', async () => {
+    const encoder = new TextEncoder();
+    const reasoningThenAnswer = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"reasoning":"Thinking about sharding..."}}]}\n\n'));
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"You spin up new shard clusters and dual-write."}}]}\n\n'));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const onReasoning = vi.fn();
+    const mission = getMissionById('L8');
+    const state = createInitialSimulationState(mission, 'generic', false);
+    const payload = buildOpenRouterRequestPayload({
+      modelId: 'deepseek/deepseek-v4.1-flash',
+      mission,
+      state,
+      inSolution: false,
+      history: [],
+      userQuestion: 'How do I migrate to sharded DB?',
+      sessionId: 'ds-sess',
+      stream: true,
+    });
+
+    const res = await sendOpenRouterTutorRequest({
+      apiKey: 'sk-or-v1-test',
+      payload,
+      onReasoning,
+      fetchImpl: vi.fn(async () =>
+        new Response(reasoningThenAnswer, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+      ) as unknown as typeof fetch,
+    });
+
+    expect(onReasoning).toHaveBeenCalledTimes(1);
+    expect(res.content).toBe('You spin up new shard clusters and dual-write.');
+
+    // Fallback when a model exhausts output tokens inside reasoning without writing delta.content
+    const reasoningOnly = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"reasoning_content":"First, spin up shards."},"finish_reason":"length"}]}\n\n'));
+        controller.close();
+      },
+    });
+    const fallbackRes = await sendOpenRouterTutorRequest({
+      apiKey: 'sk-or-v1-test',
+      payload,
+      fetchImpl: vi.fn(async () =>
+        new Response(reasoningOnly, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+      ) as unknown as typeof fetch,
+    });
+    expect(fallbackRes.content).toContain('First, spin up shards.');
   });
 });

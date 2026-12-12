@@ -117,6 +117,7 @@ export interface OpenRouterChatRequestPayload {
   messages: OpenRouterWireMessage[];
   stream: boolean;
   max_tokens: number;
+  reasoning: { effort: 'low' };
   usage: { include: true };
   session_id: string;
 }
@@ -694,7 +695,8 @@ export function buildOpenRouterRequestPayload(options: {
     model: options.modelId,
     messages,
     stream: options.stream ?? true,
-    max_tokens: 900,
+    max_tokens: 4096,
+    reasoning: { effort: 'low' },
     usage: { include: true },
     session_id: options.sessionId,
   };
@@ -740,11 +742,41 @@ export function parseUsageStats(raw: unknown): TutorUsageStats | undefined {
   };
 }
 
+function extractTextContent(raw: unknown): string {
+  if (typeof raw === 'string') return raw;
+  if (Array.isArray(raw)) {
+    let out = '';
+    for (let i = 0; i < raw.length; i += 1) {
+      const part = raw[i];
+      if (typeof part === 'string') {
+        out += part;
+      } else if (
+        part &&
+        typeof part === 'object' &&
+        typeof (part as { text?: unknown }).text === 'string' &&
+        (part as { type?: unknown }).type !== 'reasoning'
+      ) {
+        out += (part as { text: string }).text;
+      }
+    }
+    return out;
+  }
+  return '';
+}
+
+function extractReasoningText(obj: Record<string, unknown> | undefined): string {
+  if (!obj) return '';
+  if (typeof obj.reasoning === 'string') return obj.reasoning;
+  if (typeof obj.reasoning_content === 'string') return obj.reasoning_content;
+  return '';
+}
+
 export async function sendOpenRouterTutorRequest(options: {
   apiKey: string;
   payload: OpenRouterChatRequestPayload;
   signal?: AbortSignal;
   onToken?: (deltaText: string) => void;
+  onReasoning?: () => void;
   fetchImpl?: typeof fetch;
 }): Promise<{ content: string; usage?: TutorUsageStats }> {
   const fetcher = options.fetchImpl ?? fetch;
@@ -784,25 +816,83 @@ export async function sendOpenRouterTutorRequest(options: {
   const contentType = response.headers.get('content-type') ?? '';
   if (!options.payload.stream || !contentType.includes('text/event-stream') || !response.body) {
     const json = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{
+        finish_reason?: string | null;
+        message?: Record<string, unknown>;
+      }>;
       usage?: unknown;
     };
-    const content = json.choices?.[0]?.message?.content ?? '';
-    if (content && options.onToken) {
-      options.onToken(content);
+    const msgObj = json.choices?.[0]?.message;
+    const content = extractTextContent(msgObj?.content);
+    const reasoning = extractReasoningText(msgObj);
+    const finalText =
+      content ||
+      (reasoning
+        ? `${reasoning}\n\n_(Model stopped before finalizing answer — try asking a shorter follow-up or switching models.)_`
+        : '');
+    if (finalText && options.onToken) {
+      options.onToken(finalText);
     }
     return {
-      content,
+      content: finalText,
       usage: parseUsageStats(json.usage),
     };
   }
 
-  // SSE streaming parser
+  // SSE streaming parser (handles content strings/arrays, reasoning deltas, and trailing buffer flush)
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let fullText = '';
+  let reasoningText = '';
   let usage: TutorUsageStats | undefined;
+
+  const processLine = (rawLine: string) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith(':') || !line.startsWith('data:')) {
+      return;
+    }
+    const dataStr = line.slice(5).trim();
+    if (dataStr === '[DONE]') {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(dataStr) as {
+        choices?: Array<{
+          finish_reason?: string | null;
+          delta?: Record<string, unknown>;
+          message?: Record<string, unknown>;
+        }>;
+        usage?: unknown;
+        error?: { message?: string };
+      };
+      if (parsed.error?.message) {
+        throw new Error(parsed.error.message);
+      }
+      const choice = parsed.choices?.[0];
+      const deltaObj = choice?.delta;
+      const deltaContent =
+        extractTextContent(deltaObj?.content) ||
+        (!deltaObj ? extractTextContent(choice?.message?.content) : '');
+      if (deltaContent.length > 0) {
+        fullText += deltaContent;
+        options.onToken?.(deltaContent);
+      }
+      const deltaReasoning = extractReasoningText(deltaObj);
+      if (deltaReasoning.length > 0) {
+        reasoningText += deltaReasoning;
+        options.onReasoning?.();
+      }
+      const parsedUsage = parseUsageStats(parsed.usage);
+      if (parsedUsage) {
+        usage = parsedUsage;
+      }
+    } catch (parseErr) {
+      if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
+        throw parseErr;
+      }
+    }
+  };
 
   try {
     while (true) {
@@ -812,44 +902,23 @@ export async function sendOpenRouterTutorRequest(options: {
 
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? '';
-
       for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i].trim();
-        if (!line || line.startsWith(':') || !line.startsWith('data:')) {
-          continue;
-        }
-        const dataStr = line.slice(5).trim();
-        if (dataStr === '[DONE]') {
-          continue;
-        }
-        try {
-          const parsed = JSON.parse(dataStr) as {
-            choices?: Array<{ delta?: { content?: string } }>;
-            usage?: unknown;
-            error?: { message?: string };
-          };
-          if (parsed.error?.message) {
-            throw new Error(parsed.error.message);
-          }
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (typeof delta === 'string' && delta.length > 0) {
-            fullText += delta;
-            options.onToken?.(delta);
-          }
-          const parsedUsage = parseUsageStats(parsed.usage);
-          if (parsedUsage) {
-            usage = parsedUsage;
-          }
-        } catch (parseErr) {
-          if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
-            throw parseErr;
-          }
-        }
+        processLine(lines[i]);
       }
+    }
+    // Flush any remaining partial line at EOF
+    buffer += decoder.decode();
+    if (buffer.trim().length > 0) {
+      processLine(buffer);
     }
   } finally {
     reader.releaseLock();
   }
 
-  return { content: fullText, usage };
+  const finalContent =
+    fullText ||
+    (reasoningText
+      ? `${reasoningText}\n\n_(Model hit output token limit while reasoning — try switching models or asking a shorter follow-up.)_`
+      : '');
+  return { content: finalContent, usage };
 }
