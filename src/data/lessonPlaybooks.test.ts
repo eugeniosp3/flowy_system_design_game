@@ -26,16 +26,20 @@ describe('Lesson 3-page operational study playbook PDFs', () => {
       const pb = getLessonPlaybook(mission.id);
       expect(pb.missionId).toBe(mission.id);
       expect(pb.topologyDiagram.trim().split('\n').length).toBeGreaterThanOrEqual(3);
+      expect(pb.realWorldSnippet.title.length).toBeGreaterThan(4);
+      expect(pb.realWorldSnippet.code.trim().split('\n').length).toBeGreaterThanOrEqual(4);
       expect(pb.simulatorVsProd.boardShows.length).toBeGreaterThan(20);
       expect(pb.simulatorVsProd.prodReality.length).toBeGreaterThan(20);
       expect(pb.simulatorVsProd.biggestCaveat.length).toBeGreaterThan(20);
       expect(pb.straightAnswer.length).toBeGreaterThanOrEqual(3);
       expect(pb.operationalSteps.length).toBeGreaterThanOrEqual(5);
       expect(pb.tradeoffTable.length).toBeGreaterThanOrEqual(4);
+      expect(pb.capacityMath.length).toBeGreaterThanOrEqual(3);
       expect(pb.rulesOfThumb.length).toBeGreaterThanOrEqual(4);
       expect(pb.scaleBoundaries.length).toBeGreaterThanOrEqual(3);
       expect(pb.failureModes.length).toBeGreaterThanOrEqual(3);
       expect(pb.interviewQA.length).toBeGreaterThanOrEqual(4);
+      expect(pb.interviewSoundbite.length).toBeGreaterThan(40);
 
       const url = getLessonPlaybookPdfUrl(mission.id);
       expect(url).toBe(`/guides/${pb.pdfFilename}`);

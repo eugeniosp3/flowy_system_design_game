@@ -20,6 +20,17 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
       '                                                     │ (S3 Event)',
       'ASYNC WORKERS: Edge CDN <── HLS/DASH <── FFmpeg <── SQS / Kafka',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Presigned S3 Multipart API & Lifecycle',
+      code: [
+        '// 1. Control Plane (App) signs; 2. Data Plane (S3) ingests chunks',
+        'POST /uploads/init     -> { uploadId, presignedUrls[1..400] }',
+        'PUT  s3://raw/v9?part=1 (10MB direct body) -> 200 ETag: "a91f"',
+        'POST /uploads/complete -> CompleteMultipartUpload + SQS pointer',
+        '// S3 Lifecycle Rule: auto-abort abandoned uploads after 7 days',
+        '"AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 7 }',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'The board wires uploads through Load Balancer → Upload Chunker → Queue → Transcoder → Object Storage as one clean async lane separated from browsing.',
@@ -113,6 +124,11 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
           'Parallel GOP encoding requires a keyframe splitter, workflow orchestrator (**Temporal**), and final manifest stitcher.',
       },
     ],
+    capacityMath: [
+      'A **4 GB** upload in **10 MB** parts yields **400 parallel chunks**, saturating bandwidth while capping Wi-Fi retry waste at **0.25%** per drop.',
+      'Proxying **80 uploads/s** (1 MB/s avg) through App Servers pins **640+ Mbps** of worker sockets and doubles egress, versus **0 Mbps** direct-to-S3.',
+      'Splitting a **60-min 4K** master into **900 4-sec GOP segments** across **30 spot workers** cuts transcoding turnaround from **120 min** to **~4 min**.',
+    ],
     rulesOfThumb: [
       '**Never proxy multi-GB uploads through App Servers**—keep compute on the tiny Control Plane and stream raw bytes straight to Object Storage.',
       '**Always attach an S3 abort-incomplete-multipart lifecycle rule (24–72h)** or abandoned uploads will silently hoard terabytes of ghost storage.',
@@ -198,6 +214,8 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'I split the **Control Plane** from the **Data Plane** so App Servers only mint **presigned S3 multipart URLs**. Browsers stream **10 MB resumable chunks** straight to S3, emitting tiny **SQS/Kafka** pointers for idempotent **FFmpeg** workers.',
   },
 
   // =========================================================================
@@ -220,6 +238,17 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
       '                                │       │',
       '                       (429) <──┘       └──> Private ALB ──> App Fleet',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Redis Lua Token Bucket & HTTP 429',
+      code: [
+        "local r = redis.call('HMGET', KEYS[1], 't', 'ts') -- Redis Lua",
+        'local tok = math.min(cap, (r[1] or cap) + (now - (r[2] or now)) * rate)',
+        'if tok < 1 then return {0, math.ceil(1 / rate)} end',
+        "redis.call('HSET', KEYS[1], 't', tok - 1, 'ts', now)",
+        "redis.call('EXPIRE', KEYS[1], 60); return {1, tok - 1}",
+        '-- On 0: HTTP/1.1 429 Too Many Requests | Retry-After: 4',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'The board collapses perimeter security into one API Gateway & WAF block between DNS and Load Balancer that filters all red attack traffic in one hop.',
@@ -313,6 +342,11 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
           'Fail-open exposes backends to floods if Redis crashes; fail-closed turns any limiter hiccup into 100% customer downtime.',
       },
     ],
+    capacityMath: [
+      'Blocking **200k bot RPS** at the **Edge WAF** (**2 ms** each) instead of **App/SQL** (**40 ms**) saves **20× compute** and spares **~7,600 CPU cores**.',
+      'Storing **10M active Token Bucket keys** at **~64 bytes** each consumes just **~640 MB Redis RAM**, fitting inside one primary shard with room to spare.',
+      'A **500 Gbps** L3/L4 flood overwhelms a **10 Gbps** VPC link **50× over**, requiring **Anycast** edges while **20 ms** Redis timeouts shield gateway threads.',
+    ],
     rulesOfThumb: [
       '**Scrub L3/L4 floods at Anycast edges; rate-limit L7 bots at the gateway**—no single VPC firewall box stops both.',
       '**Never rate-limit authenticated users by IP alone**—corporate NAT and mobile CGNAT turn IP caps into self-inflicted enterprise lockouts.',
@@ -397,6 +431,8 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'I defend from the outside in: **Anycast** absorbs **L3/L4 floods**, while **Edge WAF** plus **origin mTLS** seals the ALB. At the gateway, **identity-keyed Redis Lua** buckets shed bots fast with **HTTP 429** and local fallback.',
   },
 
   // =========================================================================
@@ -418,6 +454,17 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
       '',
       'OLTP Shards (point lookups) ──CDC/Kafka──> Warehouse/Lakehouse (scans)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Shard Router Cutover & Vitess VSchema',
+      code: [
+        '// Vitess VSchema: route each user_id write to 1 OLTP shard',
+        '"orders": {"column_vindexes":[{"column":"user_id","name":"xxhash"}]}',
+        '// Router lookup + dual-write cutover (CDC/Kafka -> Lakehouse)',
+        'shard = ring.lookup(hash(user_id))   // 1 request hits 1 shard',
+        'if (migrating) write(legacyDb, row)  // dual-write until 0 drift',
+        'write(shard.primary, row)            // WAL -> CDC -> Iceberg',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'The board bundles each shard and its read replicas into one Sharded DB node and lights both router wires simultaneously because fleet-wide traffic hits both shards.',
@@ -517,6 +564,11 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
           'Proxies add an HA tier to operate; app-side rings force every language SDK to track live topology updates.',
       },
     ],
+    capacityMath: [
+      'At **260 writes/s**, a **130 req/s** primary hits **2× overload**; **2 shards** cut per-primary write CPU in half (**130/s**), while **4 shards** leave **50%** headroom.',
+      'Adding shard **#3** relocates only **1/3 (33%)** of keys under **consistent hashing**, versus **~67%** full-fleet churn with naive `hash(user_id) % N` modulo routing.',
+      'Storing **5 trillion rows × 200 B** equals **1 PB** raw OLTP data, compressing to **~150 TB** in columnar **Iceberg Parquet** for fast Lakehouse scans.',
+    ],
     rulesOfThumb: [
       '**5 trillion rows alone isn’t the deciding factor—write rate × access pattern is** (OLTP point lookups vs. columnar scans).',
       '**There is no ALTER TABLE SHARD flag**—you literally create N separate Primary+Replica DBs and place a Shard Router in front.',
@@ -601,6 +653,8 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Sharding is never a flag—I spin up **N Primary+Replica clusters** behind a **Shard Router** and migrate via **dual-write, throttled backfill, and checksums**. OLTP stays single-shard on `user_id`, while **CDC** feeds a **Lakehouse** for analytical scans.',
   },
 
   // =========================================================================
@@ -622,6 +676,17 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
       '                                       ▼                │ Fence/STONITH',
       '     Raft/etcd Quorum (3-AZ) ─────> Standby DB (Promotes Epoch #43)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Full-Jitter Retry Budget & Fencing SQL',
+      code: [
+        '// Client: Exponential Backoff + Full Jitter + 10% Retry Budget',
+        'if (retryRatio() > 0.10) return degradedFallback() // cap storm',
+        'sleep(rand(0, min(maxMs, baseMs * 2 ** attempt)))  // full jitter',
+        '// DB Fencing Guard: reject deposed Primary writes (split-brain)',
+        'UPDATE accounts SET bal = $1 WHERE epoch = $expected AND id = $2;',
+        '-- 0 rows updated => stale leader epoch fenced; abort write',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'The board mirrors each tier into twin nodes plus an Auto-Healer Monitor and seamlessly reroutes traffic to the surviving twin when Chaos crashes a node.',
@@ -715,6 +780,11 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
           'Fixed per-hop retries multiply exponentially (3³ = 27x load) across services and lock recovering hosts in death spirals.',
       },
     ],
+    capacityMath: [
+      'Running **3-AZ Active-Active** at **≤65% peak** means losing **1 AZ** shifts load onto **2 survivors** at **97.5%** (`65% × 3/2`), avoiding **>100%** collapse.',
+      'Jumping from **99.9%** (**43.8 min/mo** downtime) to **99.99%** (**4.38 min/mo**) cuts error budget **10×**, demanding automated **<30s** fenced failover over manual paging.',
+      'Naive **3× retries** across **3 hops** amplify traffic **27×** (`3³`) during brownouts, whereas a **10% retry budget** caps total load increase at **1.1×**.',
+    ],
     rulesOfThumb: [
       '**Failover is never zero-cost**—budget for 5–30s detection lag, dropped in-flight calls, and a cold-cache herd on surviving nodes.',
       '**An idle cold standby is a broken standby**—if it never serves live traffic or GameDay drills, assume config drift already killed it.',
@@ -799,5 +869,7 @@ export const PLAYBOOKS_PART_2: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Failover is never free, so I run **3-AZ Active-Active** at **≤65% peak** instead of rotting cold standbys. I stop **retry storms** with **full jitter + a 10% retry budget** and block **split-brain** via **quorum + fencing epochs**.',
   },
 };

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  ExternalLink,
   FileDown,
   MessageSquare,
   PanelLeftClose,
@@ -298,14 +299,24 @@ export function LearningRail(props: LearningRailProps) {
           {inSolution ? guide.solutionHeadline : mission.title}
         </h1>
         <p>{rich(inSolution ? guide.solutionIntro : guide.guideIntro)}</p>
-        <div className="mt-3 mb-1">
+        <div className="mt-3 mb-1 flex flex-wrap items-center gap-2">
+          <a
+            href={playbookPdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 font-mono-tech text-xs font-semibold text-ink transition hover:border-volt-ink hover:text-volt-ink"
+          >
+            <ExternalLink size={13} className="shrink-0 text-cyan" aria-hidden="true" />
+            <span>Read 3-page study PDF</span>
+          </a>
           <a
             href={playbookPdfUrl}
             download={playbook.pdfFilename}
-            className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3 py-1.5 font-mono-tech text-xs font-semibold text-ink transition hover:border-volt-ink hover:text-volt-ink"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 font-mono-tech text-xs font-semibold text-ink-secondary transition hover:border-volt-ink hover:text-volt-ink"
+            aria-label={`Download ${playbook.title} 3-page study playbook PDF`}
           >
-            <FileDown size={14} className="shrink-0 text-cyan" aria-hidden="true" />
-            <span>Download 3-page study playbook (PDF)</span>
+            <FileDown size={13} className="shrink-0 text-cyan" aria-hidden="true" />
+            <span>Download</span>
           </a>
         </div>
         {inSolution ? <>

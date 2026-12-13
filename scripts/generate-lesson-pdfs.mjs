@@ -93,18 +93,18 @@ function renderPlaybookHtml(pb) {
       background: #ffffff;
       color: #0f172a;
       font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
-      font-size: 8.75pt;
-      line-height: 1.34;
+      font-size: 8.55pt;
+      line-height: 1.32;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
     code {
       font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
-      font-size: 7.9pt;
+      font-size: 7.75pt;
       background: #f1f5f9;
       border: 0.5pt solid #cbd5e1;
       border-radius: 2pt;
-      padding: 0.3pt 2.4pt;
+      padding: 0.25pt 2.2pt;
       color: #0369a1;
     }
     strong {
@@ -115,7 +115,7 @@ function renderPlaybookHtml(pb) {
     .page {
       width: 8.5in;
       height: 11in;
-      padding: 0.36in 0.44in 0.3in;
+      padding: 0.32in 0.42in 0.26in;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -130,50 +130,50 @@ function renderPlaybookHtml(pb) {
     .page-body {
       display: flex;
       flex-direction: column;
-      gap: 8.5pt;
+      gap: 7pt;
     }
 
     /* Page 1 Header */
     .hero {
       border-bottom: 1.5pt solid #0f172a;
-      padding-bottom: 6pt;
+      padding-bottom: 5pt;
     }
     .hero-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8pt;
-      margin-bottom: 3.5pt;
+      margin-bottom: 3pt;
     }
     .badge {
       display: inline-block;
       background: #0f172a;
       color: #d8ff00;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.4pt;
+      font-size: 7.2pt;
       font-weight: 700;
       letter-spacing: 0.08em;
-      padding: 2pt 6pt;
+      padding: 1.8pt 5.5pt;
       border-radius: 2pt;
     }
     .guide-tag {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.2pt;
+      font-size: 7pt;
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
       color: #475569;
     }
     h1 {
-      font-size: 17.2pt;
+      font-size: 16.5pt;
       font-weight: 800;
       letter-spacing: -0.02em;
-      line-height: 1.14;
+      line-height: 1.12;
       color: #0f172a;
     }
     .subtitle {
-      margin-top: 2pt;
-      font-size: 9pt;
+      margin-top: 1.5pt;
+      font-size: 8.8pt;
       color: #475569;
       font-weight: 500;
     }
@@ -184,46 +184,53 @@ function renderPlaybookHtml(pb) {
       border: 0.75pt solid #cbd5e1;
       border-left: 3pt solid #0284c7;
       border-radius: 3pt;
-      padding: 5pt 8pt;
+      padding: 4.5pt 7.5pt;
     }
     .flow-label {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.6pt;
+      font-size: 6.4pt;
       font-weight: 700;
       letter-spacing: 0.09em;
       text-transform: uppercase;
       color: #0284c7;
-      margin-bottom: 1.5pt;
+      margin-bottom: 1pt;
     }
     .flow-code {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.8pt;
+      font-size: 7.6pt;
       font-weight: 600;
       color: #0f172a;
-      line-height: 1.32;
+      line-height: 1.28;
     }
 
-    /* Production Topology Blueprint Card */
-    .topology-box {
+    /* Production Topology Blueprint Card & Real-World Code Snippet Card */
+    .topology-box, .snippet-box {
       background: #0f172a;
       color: #f1f5f9;
       border-radius: 3.5pt;
       border-left: 3pt solid #38bdf8;
-      padding: 6.5pt 9pt;
+      padding: 5.5pt 8.5pt;
     }
-    .topology-label {
+    .snippet-box {
+      border-left-color: #a3e635;
+      background: #111827;
+    }
+    .topology-label, .snippet-label {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.7pt;
+      font-size: 6.5pt;
       font-weight: 700;
-      letter-spacing: 0.09em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #38bdf8;
-      margin-bottom: 3.5pt;
+      margin-bottom: 3pt;
     }
-    .topology-pre {
+    .snippet-label {
+      color: #bef264;
+    }
+    .topology-pre, .snippet-pre {
       font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
-      font-size: 7.55pt;
-      line-height: 1.34;
+      font-size: 7.35pt;
+      line-height: 1.32;
       color: #e2e8f0;
       white-space: pre;
       overflow: hidden;
@@ -235,9 +242,9 @@ function renderPlaybookHtml(pb) {
       align-items: center;
       justify-content: space-between;
       border-bottom: 1pt solid #cbd5e1;
-      padding-bottom: 4pt;
+      padding-bottom: 3.5pt;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.2pt;
+      font-size: 7pt;
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -251,24 +258,24 @@ function renderPlaybookHtml(pb) {
     .section-title {
       display: flex;
       align-items: center;
-      gap: 6pt;
-      font-size: 9.7pt;
+      gap: 5.5pt;
+      font-size: 9.4pt;
       font-weight: 800;
       letter-spacing: -0.01em;
       color: #0f172a;
-      margin-bottom: 4pt;
+      margin-bottom: 3.5pt;
     }
     .sec-num {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 13.5pt;
-      height: 13.5pt;
+      width: 13pt;
+      height: 13pt;
       border-radius: 2pt;
       background: #e0f2fe;
       color: #0369a1;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.3pt;
+      font-size: 7.1pt;
       font-weight: 800;
       flex-shrink: 0;
     }
@@ -278,32 +285,32 @@ function renderPlaybookHtml(pb) {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 4.5pt;
+      gap: 3.8pt;
     }
     .lead-row {
       display: flex;
       align-items: flex-start;
-      gap: 5pt;
+      gap: 4.8pt;
     }
     .dot {
-      width: 4.2pt;
-      height: 4.2pt;
+      width: 4pt;
+      height: 4pt;
       border-radius: 50%;
       background: #0284c7;
-      margin-top: 3.8pt;
+      margin-top: 3.6pt;
       flex-shrink: 0;
     }
     .step-num {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 12.5pt;
-      height: 12.5pt;
+      width: 12pt;
+      height: 12pt;
       border-radius: 50%;
       background: #0f172a;
       color: #ffffff;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7pt;
+      font-size: 6.8pt;
       font-weight: 700;
       margin-top: 0.4pt;
       flex-shrink: 0;
@@ -311,22 +318,22 @@ function renderPlaybookHtml(pb) {
     .lead-text {
       font-weight: 700;
       color: #0f172a;
-      font-size: 8.85pt;
+      font-size: 8.6pt;
     }
     .sub-list {
       list-style: none;
-      margin-top: 1.8pt;
-      margin-left: 15pt;
+      margin-top: 1.5pt;
+      margin-left: 14.5pt;
       display: flex;
       flex-direction: column;
-      gap: 1.5pt;
+      gap: 1.2pt;
     }
     .sub-list li {
       position: relative;
-      padding-left: 7.5pt;
-      font-size: 8.25pt;
+      padding-left: 7pt;
+      font-size: 8.05pt;
       color: #334155;
-      line-height: 1.3;
+      line-height: 1.28;
     }
     .sub-list li::before {
       content: "›";
@@ -347,9 +354,9 @@ function renderPlaybookHtml(pb) {
     .reality-header {
       background: #f1f5f9;
       border-bottom: 0.6pt solid #cbd5e1;
-      padding: 4pt 8pt;
+      padding: 3.5pt 7.5pt;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7pt;
+      font-size: 6.8pt;
       font-weight: 800;
       letter-spacing: 0.07em;
       text-transform: uppercase;
@@ -361,36 +368,36 @@ function renderPlaybookHtml(pb) {
       border-bottom: 0.6pt solid #e2e8f0;
     }
     .reality-col {
-      padding: 5.5pt 8pt;
+      padding: 4.8pt 7.5pt;
     }
     .reality-col + .reality-col {
       border-left: 0.6pt solid #e2e8f0;
     }
     .reality-col-tag {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.7pt;
+      font-size: 6.5pt;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: #0369a1;
-      margin-bottom: 2pt;
+      margin-bottom: 1.5pt;
     }
     .reality-col p {
-      font-size: 8.15pt;
+      font-size: 7.95pt;
       color: #334155;
-      line-height: 1.3;
+      line-height: 1.28;
     }
     .caveat-bar {
       background: #fffbeb;
       border-left: 3pt solid #d97706;
-      padding: 5pt 8pt;
-      font-size: 8.15pt;
+      padding: 4.5pt 7.5pt;
+      font-size: 7.95pt;
       color: #451a03;
-      line-height: 1.3;
+      line-height: 1.28;
     }
     .caveat-tag {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.8pt;
+      font-size: 6.6pt;
       font-weight: 800;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -402,26 +409,26 @@ function renderPlaybookHtml(pb) {
     table.tradeoffs {
       width: 100%;
       border-collapse: collapse;
-      font-size: 8pt;
+      font-size: 7.85pt;
       border: 0.75pt solid #cbd5e1;
     }
     table.tradeoffs th {
       background: #0f172a;
       color: #f8fafc;
       text-align: left;
-      padding: 4pt 6pt;
+      padding: 3.6pt 5.5pt;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7pt;
+      font-size: 6.8pt;
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
     }
     table.tradeoffs td {
-      padding: 4.2pt 6pt;
+      padding: 3.8pt 5.5pt;
       border-top: 0.6pt solid #cbd5e1;
       vertical-align: top;
       color: #334155;
-      line-height: 1.28;
+      line-height: 1.25;
     }
     table.tradeoffs tr:nth-child(even) td {
       background: #f8fafc;
@@ -438,35 +445,74 @@ function renderPlaybookHtml(pb) {
       width: 37%;
     }
 
+    /* Capacity Math Box */
+    .math-box {
+      background: #f0f9ff;
+      border: 0.75pt solid #bae6fd;
+      border-left: 3pt solid #0284c7;
+      border-radius: 3.5pt;
+      padding: 5.5pt 8pt;
+    }
+    .math-title {
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 6.9pt;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #0369a1;
+      margin-bottom: 3pt;
+    }
+    .math-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2.2pt;
+    }
+    .math-list li {
+      position: relative;
+      padding-left: 9pt;
+      font-size: 7.95pt;
+      color: #0c4a6e;
+      line-height: 1.28;
+    }
+    .math-list li::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #0284c7;
+      font-weight: 800;
+    }
+
     /* Rules of Thumb Cheat Sheet */
     .rules-box {
       background: #f0fdf4;
       border: 0.75pt solid #bbf7d0;
       border-left: 3pt solid #059669;
       border-radius: 3.5pt;
-      padding: 6.5pt 8.5pt;
+      padding: 5.5pt 8pt;
     }
     .rules-title {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 7.1pt;
+      font-size: 6.9pt;
       font-weight: 800;
       letter-spacing: 0.07em;
       text-transform: uppercase;
       color: #047857;
-      margin-bottom: 3.5pt;
+      margin-bottom: 3pt;
     }
     .rules-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 2.8pt;
+      gap: 2.2pt;
     }
     .rules-list li {
       position: relative;
-      padding-left: 10pt;
-      font-size: 8.2pt;
+      padding-left: 9.5pt;
+      font-size: 7.95pt;
       color: #14532d;
-      line-height: 1.3;
+      line-height: 1.28;
     }
     .rules-list li::before {
       content: "→";
@@ -483,38 +529,38 @@ function renderPlaybookHtml(pb) {
       border: 0.75pt solid #cbd5e1;
       border-left: 3pt solid #0f172a;
       border-radius: 3pt;
-      padding: 6pt 8.5pt;
+      padding: 5pt 8pt;
     }
 
     /* Failure Modes Grid */
     .failure-list {
       display: flex;
       flex-direction: column;
-      gap: 3.8pt;
+      gap: 3.2pt;
     }
     .failure-row {
       display: grid;
       grid-template-columns: 34% 1fr;
-      gap: 7.5pt;
+      gap: 7pt;
       border: 0.6pt solid #e2e8f0;
       border-radius: 3pt;
-      padding: 4pt 6.5pt;
+      padding: 3.6pt 6pt;
       background: #ffffff;
     }
     .failure-what {
-      font-size: 8.1pt;
+      font-size: 7.9pt;
       font-weight: 700;
       color: #b91c1c;
-      line-height: 1.28;
+      line-height: 1.25;
     }
     .failure-fix {
-      font-size: 8.1pt;
+      font-size: 7.9pt;
       color: #1e293b;
-      line-height: 1.28;
+      line-height: 1.25;
     }
     .failure-fix .guard-tag {
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.8pt;
+      font-size: 6.6pt;
       font-weight: 700;
       color: #047857;
       text-transform: uppercase;
@@ -526,53 +572,53 @@ function renderPlaybookHtml(pb) {
     .qa-list {
       display: flex;
       flex-direction: column;
-      gap: 4.8pt;
+      gap: 4pt;
     }
     .qa-card {
       border: 0.75pt solid #cbd5e1;
       border-radius: 3pt;
-      padding: 5pt 7.5pt;
+      padding: 4.4pt 7pt;
       background: #ffffff;
     }
     .qa-q {
-      font-size: 8.45pt;
+      font-size: 8.2pt;
       font-weight: 800;
       color: #0f172a;
-      line-height: 1.25;
+      line-height: 1.22;
     }
     .qa-q-tag {
       display: inline-block;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.9pt;
+      font-size: 6.7pt;
       font-weight: 800;
       color: #0369a1;
       background: #e0f2fe;
-      padding: 0.4pt 3.8pt;
+      padding: 0.3pt 3.5pt;
       border-radius: 2pt;
       margin-right: 4pt;
       vertical-align: 0.4pt;
     }
     .qa-short {
-      margin-top: 2pt;
-      font-size: 8.2pt;
+      margin-top: 1.8pt;
+      font-size: 8pt;
       font-weight: 600;
       color: #047857;
-      line-height: 1.28;
+      line-height: 1.25;
     }
     .qa-points {
       list-style: none;
-      margin-top: 2pt;
+      margin-top: 1.8pt;
       margin-left: 5pt;
       display: flex;
       flex-direction: column;
-      gap: 1.4pt;
+      gap: 1.2pt;
     }
     .qa-points li {
       position: relative;
-      padding-left: 7.5pt;
-      font-size: 7.95pt;
+      padding-left: 7pt;
+      font-size: 7.75pt;
       color: #334155;
-      line-height: 1.28;
+      line-height: 1.25;
     }
     .qa-points li::before {
       content: "•";
@@ -582,23 +628,54 @@ function renderPlaybookHtml(pb) {
       font-weight: 700;
     }
 
+    /* 20-Second Interview Soundbite Closing Strip */
+    .soundbite-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-left: 3pt solid #d8ff00;
+      border-radius: 3.5pt;
+      padding: 5.5pt 8.5pt;
+    }
+    .soundbite-box strong {
+      color: #d8ff00;
+    }
+    .soundbite-box code {
+      background: #1e293b;
+      border-color: #334155;
+      color: #38bdf8;
+    }
+    .soundbite-label {
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 6.5pt;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #d8ff00;
+      margin-bottom: 2pt;
+    }
+    .soundbite-text {
+      font-size: 8pt;
+      line-height: 1.3;
+      color: #e2e8f0;
+    }
+
     /* Footer */
     .page-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
       border-top: 0.75pt solid #cbd5e1;
-      padding-top: 4pt;
-      margin-top: 4pt;
+      padding-top: 3.5pt;
+      margin-top: 3pt;
       font-family: "Cascadia Mono", Consolas, monospace;
-      font-size: 6.9pt;
+      font-size: 6.8pt;
       color: #64748b;
     }
   </style>
 </head>
 <body>
-  <!-- PAGE 1: MENTAL MODEL, REAL PRODUCTION TOPOLOGY & SIMULATOR VS. REALITY -->
-  <section class="page">
+  <!-- PAGE 1: MENTAL MODEL, TOPOLOGY, REALITY CHECK & PRODUCTION CODE -->
+  <section class="page" data-page="1">
     <div class="page-body">
       <header class="hero">
         <div class="hero-top">
@@ -640,6 +717,11 @@ function renderPlaybookHtml(pb) {
           <span class="caveat-tag">#1 Caveat Teams Regret:</span>${formatRich(pb.simulatorVsProd.biggestCaveat)}
         </div>
       </div>
+
+      <div class="snippet-box">
+        <div class="snippet-label">Production Implementation · ${escapeHtml(pb.realWorldSnippet.title)}</div>
+        <pre class="snippet-pre">${escapeHtml(pb.realWorldSnippet.code.trim())}</pre>
+      </div>
     </div>
 
     <footer class="page-footer">
@@ -648,12 +730,12 @@ function renderPlaybookHtml(pb) {
     </footer>
   </section>
 
-  <!-- PAGE 2: OPERATIONAL MIGRATION RUNBOOK, DECISION MATRIX & RULES OF THUMB -->
-  <section class="page">
+  <!-- PAGE 2: OPERATIONAL RUNBOOK, DECISION MATRIX, CAPACITY MATH & RULES OF THUMB -->
+  <section class="page" data-page="2">
     <div class="page-body">
       <div class="running-header">
         <span><strong>${escapeHtml(codeBadge)}</strong> · ${escapeHtml(pb.title)}</span>
-        <span>Operational Runbook · Decision Matrix · Rules of Thumb</span>
+        <span>Operational Runbook · Decision Matrix · Sizing Math</span>
       </div>
 
       <div>
@@ -686,6 +768,13 @@ function renderPlaybookHtml(pb) {
         </table>
       </div>
 
+      <div class="math-box">
+        <div class="math-title">Back-of-the-Envelope Numbers &amp; Production Sizing</div>
+        <ul class="math-list">
+          ${pb.capacityMath.map((line) => `<li>${formatRich(line)}</li>`).join('')}
+        </ul>
+      </div>
+
       <div class="rules-box">
         <div class="rules-title">Staff-Level Rules of Thumb (Interview Cheat Sheet)</div>
         <ul class="rules-list">
@@ -700,8 +789,8 @@ function renderPlaybookHtml(pb) {
     </footer>
   </section>
 
-  <!-- PAGE 3: SCALE BOUNDARIES, FAILURE MODES & DEEP-DIVE INTERVIEW Q&A -->
-  <section class="page">
+  <!-- PAGE 3: SCALE BOUNDARIES, FAILURE MODES, INTERVIEW Q&A & SOUNDBITE -->
+  <section class="page" data-page="3">
     <div class="page-body">
       <div class="running-header">
         <span><strong>${escapeHtml(codeBadge)}</strong> · ${escapeHtml(pb.title)}</span>
@@ -745,6 +834,11 @@ function renderPlaybookHtml(pb) {
             .join('')}
         </div>
       </div>
+
+      <div class="soundbite-box">
+        <div class="soundbite-label">20-Second Staff Interview Soundbite</div>
+        <div class="soundbite-text">${formatRich(pb.interviewSoundbite)}</div>
+      </div>
     </div>
 
     <footer class="page-footer">
@@ -752,6 +846,22 @@ function renderPlaybookHtml(pb) {
       <span>Page 3 of 3</span>
     </footer>
   </section>
+  <script>
+    (() => {
+      const report = Array.from(document.querySelectorAll('.page')).map((page) => {
+        const body = page.querySelector('.page-body');
+        const footer = page.querySelector('.page-footer');
+        const cs = getComputedStyle(page);
+        const usableH = page.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+        const usedH = (body ? body.getBoundingClientRect().height : 0) + (footer ? footer.getBoundingClientRect().height + 6 : 0);
+        const overflowPx = Math.round(page.scrollHeight - page.clientHeight);
+        const bodyOverflowPx = Math.round(usedH - usableH);
+        const fillPct = Math.round((usedH / usableH) * 100);
+        return { page: Number(page.dataset.page), overflowPx, bodyOverflowPx, fillPct };
+      });
+      document.body.setAttribute('data-layout-audit', JSON.stringify(report));
+    })();
+  </script>
 </body>
 </html>`;
 }
@@ -760,6 +870,18 @@ function countPdfPages(pdfBuffer) {
   const text = pdfBuffer.toString('latin1');
   const matches = text.match(/\/Type\s*\/Page\b/g);
   return matches ? matches.length : 0;
+}
+
+function auditLayout(browser, fileUrl) {
+  const dom = execFileSync(
+    browser,
+    ['--headless=new', '--disable-gpu', '--no-sandbox', '--window-size=816,3200', '--dump-dom', fileUrl],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 },
+  );
+  const match = dom.match(/data-layout-audit="([^"]+)"/);
+  if (!match) return [];
+  const raw = match[1].replaceAll('&quot;', '"');
+  return JSON.parse(raw);
 }
 
 async function main() {
@@ -786,12 +908,15 @@ async function main() {
     fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
     let allThreePages = true;
+    const overflowFailures = [];
     for (const pb of playbooks) {
       const htmlPath = path.join(tmpDir, `${pb.missionId}.html`);
       const pdfPath = path.join(OUTPUT_DIR, pb.pdfFilename);
       fs.writeFileSync(htmlPath, renderPlaybookHtml(pb), 'utf8');
 
       const fileUrl = pathToFileURL(htmlPath).href;
+      const audit = auditLayout(browser, fileUrl);
+
       execFileSync(
         browser,
         [
@@ -811,13 +936,24 @@ async function main() {
       if (pageCount !== 3) {
         allThreePages = false;
       }
-      console.log(`${pb.code.padEnd(4)} -> ${pb.pdfFilename.padEnd(36)} | ${pageCount} pages | ${sizeKb} KB`);
+
+      const fills = audit.map((p) => {
+        if (p.overflowPx > 1 || p.bodyOverflowPx > 1) {
+          overflowFailures.push(`${pb.code} p${p.page}: overflow=${p.overflowPx}px bodyOver=${p.bodyOverflowPx}px (${p.fillPct}%)`);
+        }
+        return `p${p.page}:${p.fillPct}%${p.overflowPx > 1 || p.bodyOverflowPx > 1 ? '!' : ''}`;
+      }).join(' ');
+
+      console.log(`${pb.code.padEnd(4)} -> ${pb.pdfFilename.padEnd(36)} | ${pageCount}p | ${sizeKb.padStart(5)} KB | ${fills}`);
     }
 
     if (!allThreePages) {
       throw new Error('One or more generated PDFs did not equal exactly 3 pages!');
     }
-    console.log(`\nGenerated all ${playbooks.length} 3-page study playbook PDFs in ${OUTPUT_DIR}`);
+    if (overflowFailures.length > 0) {
+      throw new Error(`Page clipping detected:\n  ${overflowFailures.join('\n  ')}`);
+    }
+    console.log(`\nGenerated all ${playbooks.length} overflow-free 3-page study playbook PDFs in ${OUTPUT_DIR}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

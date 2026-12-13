@@ -475,6 +475,13 @@ export interface PlaybookSimulatorReality {
   biggestCaveat: string;
 }
 
+export interface PlaybookCodeSnippet {
+  /** Short title shown in the snippet header (e.g. "Postgres Idempotency + Outbox SQL") */
+  title: string;
+  /** 5-7 concise lines of real production SQL, config, or pseudocode (<= 74 chars/line) */
+  code: string;
+}
+
 export interface LessonPlaybook {
   missionId: string;
   code: string;
@@ -485,6 +492,8 @@ export interface LessonPlaybook {
   architectureFlow: string;
   /** Multi-line ASCII production anatomy & routing diagram (printed in monospace blueprint card) */
   topologyDiagram: string;
+  /** Page 1: Real production config, SQL, or pseudocode illustrating the core mechanism (5-7 lines) */
+  realWorldSnippet: PlaybookCodeSnippet;
   /** Explicit "What the Board Simplifies vs. Production Reality" callout */
   simulatorVsProd: PlaybookSimulatorReality;
   /** Page 1 · Section 1: Blunt, myth-busting plain-English mechanics (3-4 bullets) */
@@ -493,6 +502,8 @@ export interface LessonPlaybook {
   operationalSteps: LessonGuideBullet[];
   /** Page 2 · Section 3: Workload & config decision matrix (4 rows) */
   tradeoffTable: PlaybookTradeoffRow[];
+  /** Page 2 · Concrete back-of-the-envelope numbers & sizing math (3 bullets with bold numbers) */
+  capacityMath: string[];
   /** Page 2 · Crisp Staff-level rules of thumb you can recite in interviews (3-4 one-liners) */
   rulesOfThumb: string[];
   /** Page 3 · Section 4: Where this pattern stops & what takes over at extreme scale (3 bullets) */
@@ -501,4 +512,6 @@ export interface LessonPlaybook {
   failureModes: PlaybookFailureMode[];
   /** Page 3 · Section 6: Deep-dive interview questions with blunt plain-English answers (4 Q&As) */
   interviewQA: PlaybookInterviewQA[];
+  /** Page 3 · Punchy 2-sentence Staff-level interview closing soundbite */
+  interviewSoundbite: string;
 }

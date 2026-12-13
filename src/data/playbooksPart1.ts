@@ -21,6 +21,17 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
       '                                       └─> PgBouncer ──> Primary SQL',
       '                                           (Tx Pool)     (B-Tree + WAL)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'PgBouncer Pooling & Postgres Query Guardrails',
+      code: [
+        '# pgbouncer.ini: 2,000 app sockets -> 40 warm Postgres backends',
+        'pool_mode = transaction',
+        'max_client_conn = 2000',
+        'default_pool_size = 40',
+        "ALTER ROLE api SET statement_timeout = '2s'; -- Postgres guardrail",
+        'EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM users WHERE email = $1;',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'One clean wire from Public Internet (or DNS) into an App Server and SQL box, hiding frontend execution, TLS handshakes, and connection pooling.',
@@ -108,6 +119,11 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         watchOut: 'Transaction pooling breaks session-level prepared statements and `LISTEN/NOTIFY` unless bypassed.',
       },
     ],
+    capacityMath: [
+      '**PgBouncer RAM math**: Direct Postgres burns **2,000 pods × 8 MB = 16 GB**; pooling onto **40 warm backends** uses **320 MB** (**50x less RAM**).',
+      '**Single-box API ceiling**: One **4-vCPU** app host spending **2 ms CPU/req** caps at **4 ÷ 0.002 = 2,000 RPS** (~**1,400 RPS** safe at 70% CPU).',
+      '**Primary SQL headroom**: **10M rows × 500 B = 5 GB** table (**~12 GB** with indexes + WAL), fitting inside **16 GB RAM** for **5k–10k reads/s**.',
+    ],
     rulesOfThumb: [
       '**DNS is out-of-band**: clients resolve the IP once per TTL, then talk directly to your server over **TCP/TLS**.',
       '**Start boring with Postgres**: one well-indexed **B-Tree** primary handles **5k–10k reads/s** and **1k–2k writes/s** before sharding.',
@@ -189,6 +205,8 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'On day one, keep **compute stateless**, treat **DNS as a cached phonebook**, and push all durability into **Postgres with WAL**. Front it with **PgBouncer** and a **2-second `statement_timeout`** so burst traffic scales cleanly without exhausting connections.',
   },
 
   // =========================================================================
@@ -211,6 +229,17 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
       'Deploy: Fail /ready ──> Wait 10s (LB lag) ──> Drain 30s ──> Exit',
       'Routing: Power-of-2 / Least-Busy across healthy pods (no RAM state)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Kubernetes Zero-Downtime Probe & PreStop Drain',
+      code: [
+        'terminationGracePeriodSeconds: 45  # 10s LB lag + 35s active drain',
+        'containers:',
+        '- name: api',
+        '  readinessProbe:',
+        '    httpGet: { path: /ready, port: 8080 }  # local only; never SQL',
+        '  lifecycle: { preStop: { exec: { command: ["sleep", "10"] } } }',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'A single Load Balancer node fanning traffic neatly across identical App Servers, skipping login session sharing, TLS termination, and rolling deploy shutdowns.',
@@ -297,6 +326,11 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         watchOut: 'Pure least-connections can flood a freshly booted cold pod unless **slow-start** ramp-up is enabled.',
       },
     ],
+    capacityMath: [
+      '**Multi-AZ pod sizing**: **8,000 RPS ÷ 1,000 RPS/pod = 8 pods**; deploy **12 pods across 3 AZs** so **2 AZs** survive a full zone outage.',
+      '**Redis session memory**: **5M active sessions × 512 B = 2.56 GB** (**~4 GB** with Redis overhead), fitting cleanly on one multi-AZ **8 GB** pair.',
+      '**Deploy 502 blast math**: At **1,000 RPS/pod**, exiting **3 seconds** before ALB propagation drops **3,000 live requests**—a **10s `preStop` sleep** eliminates it.',
+    ],
     rulesOfThumb: [
       '**Scale up for simplicity, scale out for survival**: vertical upgrades hit hardware walls and leave a hard **SPOF**.',
       '**Sticky sessions are a red flag**: cookie pinning creates hot pods, breaks autoscaling, and logs users out on deploys.',
@@ -378,6 +412,8 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Scale out horizontally behind a **multi-AZ L7 Load Balancer** using **Least-Outstanding-Requests**, keep **sessions in Redis or signed JWTs**, and keep `/ready` strictly local. Pair a **10-second `preStop` sleep** with **30-second connection draining** for true zero-downtime deploys.',
   },
 
   // =========================================================================
@@ -400,6 +436,17 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
       'WRITE (Delete-on-Write — never blind SET overwrite):',
       '  App ──[1. COMMIT SQL]──> Postgres  ──then──>  App ──[2. DEL]──> Redis',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Cache-Aside Read, Singleflight & Delete-on-Write',
+      code: [
+        '// READ: Cache-Aside + singleflight + jittered TTL',
+        'const hit = await redis.get(key); if (hit) return JSON.parse(hit);',
+        'const row = await singleflight(key, () => db.query(sql, [id]));',
+        "await redis.set(key, JSON.stringify(row), 'EX', 300 + jitter(45));",
+        '// WRITE: commit Postgres first, then DEL (never blind overwrite)',
+        'await db.transaction(updateSql); await redis.del(key);',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'A Cache box wired inline between App Servers and SQL like a transparent proxy that forwards misses and handles writes automatically.',
@@ -486,6 +533,11 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         watchOut: 'Naive `hash(key) % N` remaps ~90% of keys on resize, triggering an instant cold-cache stampede.',
       },
     ],
+    capacityMath: [
+      '**DB read offload**: A **90% cache hit rate** cuts **5,000 read QPS** down to **500 Postgres QPS** (**10x** relief; **250 QPS** at **95% hits**).',
+      '**Redis RAM footprint**: **10M hot keys × 2 KB = 20 GB** raw (**~26 GB** with overhead); provision **32 GB+** so **RDB forks** never trigger OOM.',
+      '**Hot-key L1 shield**: One **100k RPS** key melts a Redis shard; **5s L1 caches** on **50 pods** cut shard hits to **10 RPS** (**50 ÷ 5s**).',
+    ],
     rulesOfThumb: [
       '**Commit SQL, then `DEL` Redis**: deleting beats overwriting because concurrent writers cannot permanently corrupt cache order.',
       '**Every key needs TTL + ±15% jitter**: bounded TTLs self-heal dropped deletes, and jitter stops synchronized expiry herds.',
@@ -567,6 +619,8 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Use **Cache-Aside** where app code explicitly calls Redis and Postgres, always **commit SQL before `DEL`**, and attach **±15% jittered TTLs**. Protect Postgres from stampedes with **singleflight** and isolate celebrity hot keys behind a **5-second in-process L1 cache**.',
   },
 
   // =========================================================================
@@ -589,6 +643,17 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
       '  Browser ──HTTPS──> App Pool ──[Mints 5m Signed URL]──> Browser',
       '                     └─> Browser fetches private file direct from PoP',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Immutable CDN Headers & S3 Presigned URLs',
+      code: [
+        '# /assets/app.9f3a2c.js (hashed bundle: 1-year edge cache)',
+        'Cache-Control: public, max-age=31536000, immutable',
+        '# /index.html (entrypoint: revalidate ETag on every load)',
+        'Cache-Control: no-cache, must-revalidate',
+        '# Private S3 Presigned GET (300s TTL; Cache-Control: private)',
+        'GET /u/42.webp?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'DNS routing static traffic straight to one CDN box backed by Object Storage, hiding immutable content hashes, Origin Shield, and private file authorization.',
@@ -674,6 +739,11 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         watchOut: 'Direct S3->Internet egress fees explode at terabyte scale unless shielded by CloudFront or R2.',
       },
     ],
+    capacityMath: [
+      '**Origin egress math**: **1,000 img/s × 200 KB × 8 = 1.6 Gbps** total traffic; a **95% CDN hit rate** cuts origin egress to **80 Mbps**.',
+      '**Origin Shield collapse**: A viral **10 MB** file cold-missing **300 PoPs** pulls **3 GB** from S3; **Origin Shield** collapses it into **one 10 MB fetch**.',
+      '**Edge format savings**: Serving **50 TB/mo** of JPEGs at **$0.085/GB** costs **$4,250/mo**; **WebP/AVIF** cuts payloads **50%**, saving **25 TB** and **$2,125/mo**.',
+    ],
     rulesOfThumb: [
       '**Hash filenames, never purge caches**: immutable 1-year bundles plus uncached **`index.html`** give instant, purge-free deploys.',
       '**Never proxy blobs through App Servers**: APIs handle **Control Plane** auth; **CDN + S3** handles **Data Plane** bytes.',
@@ -755,6 +825,8 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Separate **Control Plane** auth from **Data Plane** bytes: ship **content-hashed bundles** with 1-year `immutable` headers and uncached `index.html` for purge-free deploys. For private files, lock **S3 behind OAC** and mint **5-minute Signed URLs** shielded by **Origin Shield**.',
   },
 
   // =========================================================================
@@ -777,6 +849,17 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
       'RYW Rule: Save WAL LSN / write_ts ──> pin writer to Primary for 5s',
       'Failover: Patroni/etcd or RDS Multi-AZ fences dead Primary first',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Postgres Lag Query & Read-Your-Writes Router',
+      code: [
+        '-- Primary SQL: measure replica replay_lag & WAL byte lag',
+        'SELECT client_addr, replay_lag,',
+        '  pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS lag_bytes',
+        'FROM pg_stat_replication;',
+        '// App RYW router: pin writer 5s (or until replica >= writeLsn)',
+        'const db = (Date.now() - sess.writeMs < 5000) ? primary : replica;',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'Clean arrows from Main SQL to Read Replicas fanning reads out instantly, hiding WAL streaming lag, read/write pool splitting, and failover fencing.',
@@ -863,6 +946,11 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         watchOut: 'Slower than RAM (5–20ms) and every replica still replays 100% of Primary write disk I/O.',
       },
     ],
+    capacityMath: [
+      '**Read QPS scaling**: At **12,000 QPS** (**90% reads = 10,800/s**), **3 replicas** take **3,600 reads/s** each while **Primary** focuses on **1,200 writes/s**.',
+      '**WAL fan-out bandwidth**: **2,000 writes/s × 4 KB WAL = 8 MB/s** (**64 Mbps**) per follower; streaming directly to **10 replicas** steals **640 Mbps** from Primary.',
+      '**Async RPO exposure**: Under **1,500 writes/s** and **200 ms replication lag**, a sudden Primary crash loses up to **300 committed writes** unless **semi-sync** is enabled.',
+    ],
     rulesOfThumb: [
       '**Replicas are NOT backups**: a bad `DELETE` without `WHERE` streams through WAL and wipes every follower in **<50ms**.',
       '**Replicas scale reads, never writes**: ten followers still push 100% of mutations through **one Primary** and replay them everywhere.',
@@ -944,5 +1032,7 @@ export const PLAYBOOKS_PART_1: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      '**Read Replicas scale reads via async WAL streaming, never writes**, and they are **never backups** because bad deletes replicate instantly. Fix **Read-Your-Writes** lag by pinning recent writers to Primary for **3–5 seconds**, and always **fence** deposed leaders before failover.',
   },
 };

@@ -21,6 +21,17 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '[PLAYBACK] Client ──> ISP Edge (GGC) ──(5% miss)──> Origin Shield',
       '                                                       └─> HLS/DASH S3',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Parallel GOP HLS DAG & CloudFront Cookie',
+      code: [
+        '# 1. Parallel GOP-aligned HLS/DASH DAG (4s chunks on spot workers)',
+        'chunks = gop_split(raw_s3, keyframe_sec=4)',
+        'parallel_map(chunks, [4K, 1080p, 360p], encode_hls) -> s3://hls/vid/',
+        'write_manifest("s3://hls/vid/manifest.m3u8"); mark_vitess("READY")',
+        '# 2. Edge playback: verify CloudFront signed cookie (no origin hit)',
+        'if (!verify_rsa(cookie["CloudFront-Signature"], policy)) return 403;',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'One Edge CDN, an Upload Chunker, two Transcoders, Object Storage, and a single Metadata Cache + Sharded DB serving all viewers and creators.',
@@ -107,6 +118,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Leaked URLs work until TTL expires; keep 5–15 min lifetimes with silent player token refresh.',
       },
     ],
+    capacityMath: [
+      '**Upload & Storage:** **500 hrs/min** (**720k hrs/day**) at **2 GB/hr** encoded across bitrates adds **1.44 PB/day** (**526 PB/yr**) to Object Storage.',
+      '**Playback Egress:** **17.4M** concurrent streams at **5 Mbps** demand **87 Tbps**; a **95% ISP edge** hit rate drops origin traffic to **4.35 Tbps**.',
+      '**Metadata vs. Media:** **5B views/day** (`~58k avg`, **175k peak QPS**) moves only **2.8 Gbps** of **2 KB** JSON—**30,000×** smaller than video egress.',
+    ],
     rulesOfThumb: [
       '**Control Plane = KB, Media Plane = GB:** Keep video bytes permanently off API servers via presigned uploads and CDN delivery.',
       '**Encode cheap fast, encode expensive lazily:** Publish `360p–1080p` H.264 right away; encode `4K`/`AV1` only when views justify the CPU.',
@@ -184,6 +200,8 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Split the **Control Plane from the Media Plane** so video bytes never touch API servers. Upload straight to **S3 via resumable multipart**, transcode **GOP chunks in a parallel DAG**, and serve hot streams from **ISP edge caches** with signed cookies.',
   },
 
   // =========================================================================
@@ -206,6 +224,17 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '                      ├─> L1 App Cache + TAO ──> Hydrate + ACL Filter',
       '                      └─> ML Ranker ──> Cursor-Paginated Feed JSON',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Hybrid Fan-Out & Salted Celebrity Read',
+      code: [
+        'if author.followers > 100_000:  # Celebrity: pull & merge on read',
+        '  for s in range(16): redis.lpush(f"celeb:{aid}#{s}", post_id)',
+        'else:                           # Normal: push IDs to active feeds',
+        '  for uid in active_followers: redis.lpush(f"feed:{uid}", post_id)',
+        '# Read: pick random salt (#0..#15) to avoid melting one Redis shard',
+        'hot = redis.lrange(f"celeb:{cid}#{randint(0, 15)}", 0, 19)  # merge',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'A Feed Load Balancer, stateless Feed Servers, a New Posts Queue, Fan-Out Workers, Timeline + Celebrity Caches, and one Sharded Social DB.',
@@ -291,6 +320,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Introduces 5–10s staleness across copies and requires automated hot-key detection telemetry.',
       },
     ],
+    capacityMath: [
+      '**ID-Only RAM:** **500M** timelines × **200** ZSET `(post_id, ts)` entries (**~100 B**) need **10 TB** Redis RAM vs. **200 TB** (**20×**) for **2 KB** JSON.',
+      '**Fan-Out Amplification:** Pushing a **100M-follower** post at **500k writes/s** stalls queues for **200s**; capping push at **100k followers** finishes in **200ms**.',
+      '**Read QPS & Salting:** **1B DAU** × **10 opens/day** drives **116k avg** (**350k peak QPS**); **16× salting** splits an **800k QPS** viral key to **50k/shard**.',
+    ],
     rulesOfThumb: [
       '**Never push for celebrities:** Above **~100k–1M followers**, flip dynamically to pull-on-read or fan-out queues will melt.',
       '**Timelines hold IDs, not JSON:** Store `post_id` lists in Redis and hydrate bodies, counts, and ACLs fresh on read.',
@@ -368,6 +402,8 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Use **Hybrid Fan-Out**: push only **`post_id`s** to Redis timelines for normal authors, and **pull-merge celebrities** above 100k followers at read time. Break hot keys with **16× salting plus L1 caches**, then hydrate fresh bodies and **fail-closed ACLs** via TAO.',
   },
 
   // =========================================================================
@@ -390,6 +426,17 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '[MEDIA] Alice ──(E2E AES Blob)──> Presigned S3 ──> CDN ──> Bob',
       '        (Only E2E ciphertext + CDN pointer crosses chat WebSocket)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Per-Chat Seq Upsert & Gateway Route',
+      code: [
+        'seq_id = sql("INSERT INTO chat_seq VALUES($1,1) ON CONFLICT(cid) "',
+        '  "DO UPDATE SET seq_id = chat_seq.seq_id + 1 RETURNING seq_id")',
+        'save_msg(cid, seq_id, client_msg_id, ciphertext)  # dedupe + ACK',
+        'gw = redis.hget(f"conn:{to_uid}", "gw_node")      # live socket',
+        'if gw and grpc_send(gw, to_uid, seq_id, ciphertext): return "LIVE"',
+        'offline_q.push(to_uid, seq_id, ciphertext); send_apns_fcm(to_uid)',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'Two Live Chat WebSocket nodes, an Online Presence Cache, an Offline Queue, Encrypted Media Storage + CDN, and one Sharded Message DB.',
@@ -476,6 +523,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Kills server-side full-text search and spam scanning; clients must maintain local encrypted FTS indexes.',
       },
     ],
+    capacityMath: [
+      '**Gateway Fleet:** **100M** live sockets at **500k/node** need **200** Erlang/Go gateways (~**8 GB** socket RAM/node at **16 KB/conn**; **300** with headroom).',
+      '**Message & Registry:** **100B msgs/day** = **1.16M avg** (**3.5M peak msg/s**); **100M** `conn:<uid>` entries at **64 B** take just **6.4 GB** Redis RAM.',
+      '**Text vs. Media:** **100B** texts/day (**200 B**) = **20 TB/day** (pruned on ACK), while **5B** encrypted photos (**200 KB**) push **1 PB/day** to S3/CDN.',
+    ],
     rulesOfThumb: [
       '**Never HTTP-poll chat:** Polling wastes 99% of calls returning empty arrays; hold **WebSockets** behind an **L4 NLB**.',
       '**Size gateways by RAM and FDs:** One tuned Erlang/Go node holds **500k–1M sockets** long before maxing CPU.',
@@ -553,6 +605,8 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Hold **sticky WebSockets behind an L4 NLB**, stamp every message with a **per-chat monotonic `seq_id`**, and route via a **Redis session registry** with an **offline queue + APNs/FCM fallback**. Encrypt media off-band to **S3/CDN**, knowing E2E forces **local device search**.',
   },
 
   // =========================================================================
@@ -575,6 +629,17 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '                           │ (Debezium CDC tails Outbox)',
       '                           └─> Kafka ──> Webhook Workers (HMAC+Retry)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Postgres Idempotency, Ledger & Outbox SQL',
+      code: [
+        'BEGIN; -- Sync Multi-AZ WAL (RPO=0); call Visa OUTSIDE this lock',
+        'INSERT INTO idempotency_keys(m_id, key, hash) VALUES($1,$2,$3)',
+        '  ON CONFLICT (m_id, key) DO NOTHING RETURNING key; -- null = replay',
+        'INSERT INTO ledger_entries(tx_id, acct, cents) VALUES',
+        "  ($4, 'buyer', -5000), ($4, 'merchant', +4850), ($4, 'fee', +150);",
+        'INSERT INTO outbox_events(tx_id, event) VALUES($4,$5); COMMIT;',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'Idempotency Gateways, redundant Checkout LBs, Payment Servers, two Sync Payment SQL nodes, an Analytics Replica, and a Webhook Queue.',
@@ -660,6 +725,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Adds 2–5ms cross-AZ commit latency and pauses writes until the synchronous quorum acknowledges.',
       },
     ],
+    capacityMath: [
+      '**Checkout TPS:** **300M charges/day** = **3.5k avg** (**17.5k peak TPS**); **16 sync multi-AZ** Postgres cells hold **~1.1k TPS/cell** at **2–5ms** WAL RTT.',
+      '**Ledger Storage:** **5 rows/charge** (**~1 KB** total) × **300M/day** = **300 GB/day**; **7-year** compliance retention with **3× replication** totals **~2.3 PB** tiered storage.',
+      '**Lock-Free Pool Math:** Holding DB locks across **800ms** card calls pins **14,000** slots (`17.5k × 0.8s`); releasing locks cuts `W` to **10ms** (**175** slots).',
+    ],
     rulesOfThumb: [
       '**Money is append-only:** Never `UPDATE` historical rows—append balanced **debit/credit ledger entries** and reverse mistakes with new rows.',
       '**Never dual-write DB + Kafka:** Commit ledger rows and an **Outbox row** in one Postgres transaction; let **CDC** publish reliably.',
@@ -737,6 +807,8 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Never use eventual NoSQL or Redis alone for money. Commit **`Idempotency-Key`**, append-only **zero-sum double-entry rows**, and a **Transactional Outbox** in one **sync multi-AZ Postgres transaction (RPO = 0)**, then call card rails **lock-free** and relay webhooks via **CDC**.',
   },
 
   // =========================================================================
@@ -759,6 +831,17 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '[DATA]    Viewer ──(Signed URL, 1 hop)──> Open Connect (Comcast/AT&T)',
       '          AWS Spot Transcode ──(2-6 AM Fill)──┘',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Region Evacuation Weights & ML Fallback',
+      code: [
+        '// 1. Project Nimble / GeoDNS weights: evacuate degraded us-east-1',
+        'dnsWeights = { "us-east-1": 0, "us-west-2": 50, "eu-west-1": 50 };',
+        '// 2. Bulkhead + circuit breaker: never let slow ML kill Play',
+        'const rows = await breaker("ml-rank", { timeoutMs: 120, maxPool: 64 })',
+        '  .exec(() => recommend(userId))',
+        '  .catch(() => cachedTop10(region)); // degraded browse, Play stays up',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'One Global DNS Router, Open Connect CDN, Zuul Gateways, Playback APIs, studio transcoders, and a single shared backend serving all regions.',
@@ -844,6 +927,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Cached fallback catalogs silently go stale unless teams inject faults and test degraded UI regularly.',
       },
     ],
+    capacityMath: [
+      '**Open Connect Egress:** **42M** peak concurrent streams (**15%** of **280M** users) × **5 Mbps** = **210 Tbps**, served **~100%** from ISP flash appliances.',
+      '**Evacuation Headroom:** Across **3** active-active AWS regions (**33%** each), losing one pushes survivors to **50%** (**1.5× surge**), demanding **2×** standing capacity.',
+      '**Off-Peak Fill:** **1,000** hot titles (**50 GB** each) fit in **50 TB** per OCA box; filling **500 GB** over **4 hrs** needs just **280 Mbps**.',
+    ],
     rulesOfThumb: [
       '**Park bytes inside the ISP:** Moving petabytes off AWS into **Open Connect** appliances slashes transit costs and rebuffering.',
       '**Never let ML kill Play:** Wrap personalization in **circuit breakers + bulkheads** with pre-warmed **Top-10 fallback rows**.',
@@ -921,6 +1009,8 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Separate the **active-active AWS Control Plane** from **ISP-embedded Open Connect boxes** pre-filled at 2–6 AM. Keep **billing strictly ACID** and **watch history AP Cassandra**, wrap ML in **120ms fallback circuit breakers**, and rehearse full evacuations with **Chaos Kong**.',
   },
 
   // =========================================================================
@@ -943,6 +1033,16 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
       '[OLAP]   App/DB ──> Kafka / CDC ──> Workers & Iceberg Lakehouse',
       '         (Profile CPU/IOPS/NIC/Queue -> fix FIRST bottleneck only)',
     ].join('\n'),
+    realWorldSnippet: {
+      title: 'Whiteboard Back-of-the-Envelope Capacity Sheet',
+      code: [
+        '# Whiteboard Capacity Sheet (1M DAU, 20 req/d, 90:10 R/W, 10 KB)',
+        'QPS    : 1M * 20 / 86400 = 232 avg | x5 peak = 1,160 (1,044R / 116W)',
+        'Mbps   : 1,160 QPS * 10 KB * 8 bits = 92.8 Mbps  (<1% of 10 Gbps NIC)',
+        '5yr TB : 1M * 2w/d * 1 KB * 365 * 5yr * 3 rep = 10.95 TB (1 NVMe box)',
+        'L = λW : 1,160 QPS * 0.05s = 58 slots  (2s DB stall -> 2,320 = crash!)',
+      ].join('\n'),
+    },
     simulatorVsProd: {
       boardShows:
         'A free-build canvas with traffic sliders, CDN, WAF, LBs, stateless apps, Redis, sharded DBs, queues, and live latency/error gauges.',
@@ -1028,6 +1128,11 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         watchOut: 'Higher idle cloud spend; pair 2× baseline headroom with fast autoscaling and load shedding.',
       },
     ],
+    capacityMath: [
+      '**Single-Box Ceilings:** **5k–10k** SQL reads/s, **1k–3k** ACID writes/s, **100k** Redis ops/s, and **10 Gbps** NIC—never shard until numbers exceed these limits.',
+      '**Little’s Law (`L = λW`):** **2,000 QPS** at **50ms** needs **100** slots; a **1s** DB stall multiplies concurrency **20×** to **2,000**, crashing pools.',
+      '**Headroom & RAM:** Losing **1 of 2 AZs** doubles survivor load (**2×**); cache the **20%** hot working set in RAM (**2.2 TB** of **11 TB**).',
+    ],
     rulesOfThumb: [
       '**Round `86,400` to `100,000` mentally:** Fast interview math stays error-free; always multiply avg QPS by **3×–5× for peak**.',
       '**Live by Little’s Law (`L = λW`):** A 10× DB slowdown multiplies in-flight connections **10×** without adding one new user.',
@@ -1106,5 +1211,7 @@ export const PLAYBOOKS_PART_3: Record<string, LessonPlaybook> = {
         ],
       },
     ],
+    interviewSoundbite:
+      'Do the **4-line capacity math** first—**Peak QPS, Mbps egress, 5-year TB, and `L = λW`**—and prove what saturates before adding boxes. Fix only the **FIRST real bottleneck**, offload OLAP via **CDC**, and verify **2× AZ-loss headroom**.',
   },
 };
