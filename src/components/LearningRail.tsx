@@ -463,7 +463,7 @@ export function LearningRail(props: LearningRailProps) {
             setRailWidth(null);
             saveRailWidthCookie(null);
           }}
-          className={`group hidden lg:flex absolute top-0 -right-1.5 bottom-0 z-30 w-3 cursor-col-resize items-center justify-center touch-none focus-visible:outline-none ${
+          className={`group hidden lg:flex absolute top-0 -right-1.5 bottom-0 z-40 w-3 cursor-col-resize items-center justify-center touch-none focus-visible:outline-none ${
             resizingRail ? 'bg-volt/15' : ''
           }`}
         >

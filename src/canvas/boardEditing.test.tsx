@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { BuildDock, computeHorizontalWheelDelta } from '../components/BuildDock';
+import {
+  BuildDock,
+  computeHorizontalWheelDelta,
+  getDockColumnCount,
+  orderServicesForBuildFlow,
+} from '../components/BuildDock';
 import { CampaignModal } from '../components/CampaignModal';
 import { clampRailWidth, LearningRail, MIN_RAIL_WIDTH } from '../components/LearningRail';
 import { computeComposerHeight, LessonTutorChat } from '../components/LessonTutorChat';
@@ -427,5 +432,86 @@ describe('Board editing', () => {
     // Native horizontal swipe or Shift+wheel still respected
     expect(computeHorizontalWheelDelta(64, 4, 0, 500)).toBe(64);
     expect(computeHorizontalWheelDelta(0, 0, 0, 500)).toBe(0);
+  });
+
+  it('renders vertical left-attached BuildDock in logical build order with 2 columns for small lessons and 3 columns for larger lessons like L9', () => {
+    const l1 = getMissionById('L1');
+    const l5 = getMissionById('L5');
+    const l9 = getMissionById('L9');
+
+    expect(getDockColumnCount(orderServicesForBuildFlow(l1.unlockedKinds).length)).toBe(2);
+    expect(getDockColumnCount(orderServicesForBuildFlow(l5.unlockedKinds).length)).toBe(2);
+    expect(getDockColumnCount(orderServicesForBuildFlow(l9.unlockedKinds).length)).toBe(3);
+
+    expect(orderServicesForBuildFlow(l9.unlockedKinds)).toEqual([
+      'dns',
+      'cdn',
+      'gateway',
+      'load_balancer',
+      'app_server',
+      'chunker',
+      'queue',
+      'transcoder',
+      'cache',
+      'sql_db',
+      'read_replica',
+      'shard_router',
+      'sharded_db',
+      'object_storage',
+      'monitor',
+    ]);
+
+    const l1Html = renderToStaticMarkup(
+      <BuildDock
+        mission={l1}
+        cloudProvider="generic"
+        tool={{ mode: 'select' }}
+        chaosOpen={false}
+        activeChaosCount={0}
+        nodes={createInitialSimulationState(l1, 'generic').nodes}
+        onSetTool={vi.fn()}
+        onToggleChaos={vi.fn()}
+      />
+    );
+    expect(l1Html).toContain('data-dock-columns="2"');
+    expect(l1Html).toContain('md:grid-cols-2');
+    expect(l1Html).toContain('md:border-r');
+
+    const l9Html = renderToStaticMarkup(
+      <BuildDock
+        mission={l9}
+        cloudProvider="generic"
+        tool={{ mode: 'select' }}
+        chaosOpen={false}
+        activeChaosCount={0}
+        nodes={createInitialSimulationState(l9, 'generic').nodes}
+        onSetTool={vi.fn()}
+        onToggleChaos={vi.fn()}
+      />
+    );
+    expect(l9Html).toContain('data-dock-columns="3"');
+    expect(l9Html).toContain('md:grid-cols-3');
+    // Confirm left-to-right build order inside rendered markup
+    const dnsIdx = l9Html.indexOf('data-service-kind="dns"');
+    const lbIdx = l9Html.indexOf('data-service-kind="load_balancer"');
+    const appIdx = l9Html.indexOf('data-service-kind="app_server"');
+    const queueIdx = l9Html.indexOf('data-service-kind="queue"');
+    const cacheIdx = l9Html.indexOf('data-service-kind="cache"');
+    const routerIdx = l9Html.indexOf('data-service-kind="shard_router"');
+    const shardIdx = l9Html.indexOf('data-service-kind="sharded_db"');
+    const monitorIdx = l9Html.indexOf('data-service-kind="monitor"');
+    expect(dnsIdx).toBeGreaterThan(-1);
+    expect(dnsIdx).toBeLessThan(lbIdx);
+    expect(lbIdx).toBeLessThan(appIdx);
+    expect(appIdx).toBeLessThan(queueIdx);
+    expect(queueIdx).toBeLessThan(cacheIdx);
+    expect(cacheIdx).toBeLessThan(routerIdx);
+    expect(routerIdx).toBeLessThan(shardIdx);
+    expect(shardIdx).toBeLessThan(monitorIdx);
+
+    // Touch drag intent in vertical sidebar mode: vertical swipe scrolls, rightward swipe drags onto canvas
+    expect(classifyDockDragIntent('touch', 2, 18, 220, 60, 'vertical', 200, 280)).toBe('scroll');
+    expect(classifyDockDragIntent('touch', 16, 2, 220, 60, 'vertical', 240, 280)).toBe('drag');
+    expect(classifyDockDragIntent('touch', 6, 4, 220, 60, 'vertical', 290, 280)).toBe('drag');
   });
 });

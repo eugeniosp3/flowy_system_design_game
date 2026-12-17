@@ -49,7 +49,6 @@ import type {
   DockDragState,
   EditorTool,
   MissionDefinition,
-  NodeCategory,
   NodeKind,
 } from '../types/game';
 
@@ -71,15 +70,57 @@ export interface BuildDockProps {
   onCapBlocked?: (kind: NodeKind) => void;
 }
 
-type DockCategory = Exclude<NodeCategory, 'source'>;
-
-const CATEGORY_ORDER: readonly DockCategory[] = [
-  'edge',
-  'compute',
-  'async',
-  'data',
-  'reliability',
+/**
+ * Natural left-to-right architectural build order (Edge -> Compute -> Async -> Cache/DB -> Sharding -> Storage -> Reliability).
+ * Reading left-to-right, top-to-bottom in the vertical sidebar mirrors the exact order you wire a system.
+ */
+export const BUILD_FLOW_ORDER: readonly NodeKind[] = [
+  'dns',
+  'cdn',
+  'gateway',
+  'load_balancer',
+  'app_server',
+  'ws_gateway',
+  'chunker',
+  'queue',
+  'transcoder',
+  'fanout_worker',
+  'cache',
+  'sql_db',
+  'read_replica',
+  'shard_router',
+  'sharded_db',
+  'object_storage',
+  'monitor',
 ];
+
+const BUILD_FLOW_INDEX: ReadonlyMap<NodeKind, number> = new Map(
+  BUILD_FLOW_ORDER.map((kind, idx) => [kind, idx])
+);
+
+export function orderServicesForBuildFlow(
+  unlockedKinds: readonly NodeKind[]
+): NodeKind[] {
+  const unique = Array.from(new Set(unlockedKinds)).filter((kind) => {
+    const entry = NODE_CATALOG[kind];
+    return Boolean(entry) && !entry.isSource && entry.category !== 'source';
+  });
+
+  return unique.sort((a, b) => {
+    const ia = BUILD_FLOW_INDEX.get(a) ?? 999;
+    const ib = BUILD_FLOW_INDEX.get(b) ?? 999;
+    return ia - ib;
+  });
+}
+
+/**
+ * Use 2 columns for focused lessons (<= 10 services) and automatically expand
+ * to 3 columns for larger lessons (L6-L9, Big Tech Bosses, Sandbox) so every
+ * service stays visible at a glance without cramped scrolling.
+ */
+export function getDockColumnCount(serviceCount: number): 2 | 3 {
+  return serviceCount > 10 ? 3 : 2;
+}
 
 const NODE_ICONS: Record<NodeKind, LucideIcon> = {
   internet: Globe,
@@ -104,11 +145,12 @@ const NODE_ICONS: Record<NodeKind, LucideIcon> = {
 };
 
 const HOVER_CARD_WIDTH = 276;
+const HOVER_CARD_ESTIMATED_HEIGHT = 210;
 
 interface AnchoredCardState {
   kind: NodeKind;
   anchorX: number;
-  rawCenterX: number;
+  anchorY: number;
 }
 
 interface InlineCountSpec {
@@ -150,40 +192,30 @@ function formatHourlyCost(cost: number): string {
   return Number.isInteger(cost) ? `$${cost}` : `$${cost.toFixed(1)}`;
 }
 
-function clampAnchorX(
-  dockEl: HTMLDivElement | null,
-  rawCenterX: number,
-  cardWidth: number
-): number {
-  if (!dockEl) {
-    return cardWidth / 2;
-  }
-  const dockRect = dockEl.getBoundingClientRect();
-  const halfCardWidth = cardWidth / 2;
-  if (dockRect.width <= cardWidth) {
-    return dockRect.width / 2;
-  }
-  return Math.max(
-    halfCardWidth,
-    Math.min(dockRect.width - halfCardWidth, rawCenterX)
-  );
-}
-
 function measureTileAnchor(
   dockEl: HTMLDivElement | null,
-  itemEl: HTMLElement,
-  cardWidth: number
-): { anchorX: number; rawCenterX: number } {
+  itemEl: HTMLElement
+): { anchorX: number; anchorY: number } {
   if (!dockEl) {
-    return { anchorX: cardWidth / 2, rawCenterX: cardWidth / 2 };
+    return { anchorX: HOVER_CARD_WIDTH / 2, anchorY: 12 };
   }
   const dockRect = dockEl.getBoundingClientRect();
   const itemRect = itemEl.getBoundingClientRect();
+
+  // Horizontal clamp for narrow mobile bottom-dock fallback
   const rawCenterX = itemRect.left - dockRect.left + itemRect.width / 2;
-  return {
-    anchorX: clampAnchorX(dockEl, rawCenterX, cardWidth),
-    rawCenterX,
-  };
+  const halfCardW = HOVER_CARD_WIDTH / 2;
+  const anchorX =
+    dockRect.width <= HOVER_CARD_WIDTH
+      ? dockRect.width / 2
+      : Math.max(halfCardW, Math.min(dockRect.width - halfCardW, rawCenterX));
+
+  // Vertical clamp for md+ left-attached vertical sidebar
+  const rawTopY = itemRect.top - dockRect.top;
+  const maxTopY = Math.max(8, dockRect.height - HOVER_CARD_ESTIMATED_HEIGHT - 12);
+  const anchorY = Math.max(8, Math.min(maxTopY, rawTopY));
+
+  return { anchorX, anchorY };
 }
 
 function isOptionalInMission(missionId: string, kind: NodeKind): boolean {
@@ -207,7 +239,7 @@ function buildInlineCount(
       text: `×${currentCount}`,
       className: isPlacing
         ? 'font-semibold text-volt-on/85'
-        : 'font-medium text-ink-secondary',
+        : 'font-semibold text-ink',
     };
   }
 
@@ -251,9 +283,25 @@ export function BuildDock({
   const suppressNextClickRef = useRef<boolean>(false);
   const [hovered, setHovered] = useState<AnchoredCardState | null>(null);
   const [pinnedKind, setPinnedKind] = useState<NodeKind | null>(null);
+  const [isVerticalDock, setIsVerticalDock] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : true
+  );
   const providerProfile = CLOUD_PROVIDERS[cloudProvider];
 
   const safeNodes = useMemo(() => nodes ?? [], [nodes]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(min-width: 768px)');
+    const sync = () => setIsVerticalDock(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const cancelHoverClose = useCallback(() => {
     if (hoverCloseTimerRef.current !== null) {
@@ -270,7 +318,9 @@ export function BuildDock({
     }, 130);
   }, [cancelHoverClose]);
 
+  // Only convert vertical mouse-wheel into horizontal scroll on narrow mobile bottom strip
   useEffect(() => {
+    if (isVerticalDock) return;
     const strip = paletteStripRef.current;
     if (!strip) return;
 
@@ -296,7 +346,7 @@ export function BuildDock({
     return () => {
       strip.removeEventListener('wheel', handleWheel);
     };
-  }, []);
+  }, [isVerticalDock]);
 
   useEffect(() => {
     return () => {
@@ -306,26 +356,13 @@ export function BuildDock({
     };
   }, [cancelHoverClose]);
 
-  // Deduplicate and filter out source kinds
-  const uniqueUnlocked = useMemo(
-    () =>
-      Array.from(new Set(mission.unlockedKinds)).filter((kind) => {
-        const entry = NODE_CATALOG[kind];
-        return Boolean(entry) && !entry.isSource && entry.category !== 'source';
-      }),
+  // Order unlocked services strictly in logical build order (Edge -> Compute -> Async -> Cache/DB -> Sharding -> Storage -> Health)
+  const orderedServices = useMemo(
+    () => orderServicesForBuildFlow(mission.unlockedKinds),
     [mission.unlockedKinds]
   );
 
-  const groupedCategories = useMemo(
-    () =>
-      CATEGORY_ORDER.map((category) => ({
-        category,
-        kinds: uniqueUnlocked.filter(
-          (kind) => NODE_CATALOG[kind].category === category
-        ),
-      })).filter((group) => group.kinds.length > 0),
-    [uniqueUnlocked]
-  );
+  const columnCount = getDockColumnCount(orderedServices.length);
 
   // Reset hover, pinned quick-reference, and active drag when switching missions
   useEffect(() => {
@@ -371,12 +408,8 @@ export function BuildDock({
       return;
     }
     cancelHoverClose();
-    const { anchorX, rawCenterX } = measureTileAnchor(
-      dockRef.current,
-      el,
-      HOVER_CARD_WIDTH
-    );
-    setHovered({ kind, anchorX, rawCenterX });
+    const { anchorX, anchorY } = measureTileAnchor(dockRef.current, el);
+    setHovered({ kind, anchorX, anchorY });
   };
 
   const handleToggleQuickRef = (kind: NodeKind) => {
@@ -428,6 +461,7 @@ export function BuildDock({
     const pointerType = event.pointerType;
     const startX = event.clientX;
     const startY = event.clientY;
+    const orientation = isVerticalDock ? 'vertical' : 'horizontal';
     let active = false;
     let prevUserSelect = '';
     let prevCursor = '';
@@ -450,13 +484,18 @@ export function BuildDock({
       if (!active) {
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
-        const dockTop = dockRef.current?.getBoundingClientRect().top ?? startY;
+        const rect = dockRef.current?.getBoundingClientRect();
+        const dockTop = rect?.top ?? startY;
+        const dockRight = rect?.right ?? startX;
         const intent = classifyDockDragIntent(
           pointerType,
           dx,
           dy,
           moveEvent.clientY,
-          dockTop
+          dockTop,
+          orientation,
+          moveEvent.clientX,
+          dockRight
         );
         if (intent === 'scroll') {
           teardown();
@@ -559,11 +598,6 @@ export function BuildDock({
     tool.mode === 'place' ? getNodeDisplayMeta(tool.kind, cloudProvider) : null;
 
   const isCustomCloud = cloudProvider !== 'generic';
-  const showToolbarLabelsOnSm = uniqueUnlocked.length <= 4;
-  const toolbarLabelClass = showToolbarLabelsOnSm
-    ? 'inline text-[10.5px] sm:text-[11px] leading-none'
-    : 'inline sm:hidden md:inline text-[10.5px] md:text-[11px] leading-none';
-
   const providerBadgeAccent = getAccentDisplay(providerProfile.badgeColor);
   const hoveredAccent = hoveredEntry
     ? getAccentDisplay(hoveredEntry.accentColor)
@@ -577,14 +611,23 @@ export function BuildDock({
       ? pinnedMeta.effectiveLatency - pinnedEntry.baseLatencyMs
       : 0;
 
+  const sidebarWidthClass =
+    columnCount === 3
+      ? 'md:w-[270px] lg:w-[282px] xl:w-[300px]'
+      : 'md:w-[216px] xl:w-[232px]';
+
+  const serviceGridColsClass =
+    columnCount === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2';
+
   return (
     <div
       ref={dockRef}
-      className={`pointer-events-auto absolute inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:left-1/2 sm:w-auto sm:max-w-[calc(100%-1.5rem)] sm:-translate-x-1/2 ${
+      data-dock-columns={columnCount}
+      className={`pointer-events-auto relative order-2 shrink-0 w-full border-t border-line bg-panel px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom,0px))] md:order-1 md:flex md:h-full md:flex-col md:border-t-0 md:border-r md:px-0 md:pt-0 md:pb-0 ${sidebarWidthClass} ${
         pinnedKind ? 'z-50' : 'z-30'
       }`}
     >
-      {/* Lightweight Calm Hover Card */}
+      {/* Lightweight Calm Hover Card (right of vertical sidebar on md+, above strip on < md) */}
       {showHoverCard &&
         hovered &&
         hoveredKind &&
@@ -597,12 +640,20 @@ export function BuildDock({
           <div
             role="region"
             aria-label={`${hoveredPlainLabel} preview`}
-            style={{ left: `${hovered.anchorX}px` }}
+            style={
+              isVerticalDock
+                ? { top: `${hovered.anchorY}px` }
+                : { left: `${hovered.anchorX}px` }
+            }
             onMouseEnter={cancelHoverClose}
             onMouseLeave={scheduleHoverClose}
             onFocus={cancelHoverClose}
             onBlur={scheduleHoverClose}
-            className="pointer-events-auto absolute bottom-full -translate-x-1/2 pb-2"
+            className={
+              isVerticalDock
+                ? 'pointer-events-auto absolute left-full z-50 pl-2'
+                : 'pointer-events-auto absolute bottom-full z-50 -translate-x-1/2 pb-2'
+            }
           >
             <div className="w-[276px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)]">
               <div
@@ -619,7 +670,6 @@ export function BuildDock({
               />
 
               <div className="space-y-2 p-3">
-                {/* Plain Label + Cloud Service Badge */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate font-display text-[13.5px] font-semibold tracking-[0.01em] text-ink">
@@ -642,12 +692,10 @@ export function BuildDock({
                   </span>
                 </div>
 
-                {/* Plain-English 1-2 line description */}
                 <p className="line-clamp-2 text-[11px] leading-[1.45] text-ink-secondary">
                   {hoveredGuide.whatIsIt}
                 </p>
 
-                {/* Hairline Spec Strip (Simulation Model Values) */}
                 <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-line pt-2 font-mono-tech text-[10px] leading-none tabular-nums text-ink-secondary">
                   {hoveredKind === 'monitor' ? (
                     <>
@@ -681,7 +729,6 @@ export function BuildDock({
                   </span>
                 </div>
 
-                {/* Selectable Variants / Modes preview */}
                 {hoveredGuide.variants && hoveredGuide.variants.length > 0 && (
                   <div className="text-[10.5px] leading-snug text-cyan">
                     Modes:{' '}
@@ -690,7 +737,6 @@ export function BuildDock({
                   </div>
                 )}
 
-                {/* Subtle Quick Guide Trigger */}
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                   <span
                     className={`font-mono-tech text-[9.5px] uppercase tracking-[0.06em] ${
@@ -700,7 +746,7 @@ export function BuildDock({
                     {hoveredCap.allowed
                       ? isOptionalInMission(mission.id, hoveredKind)
                         ? 'Optional in Lesson 1'
-                        : 'Choose an empty square'
+                        : 'Drag or click to place'
                       : 'Limit reached'}
                   </span>
                   <button
@@ -717,7 +763,7 @@ export function BuildDock({
           </div>
         )}
 
-      {/* Pinned Full Quick Reference Popover (Guide button, Right-Click tile, or Hover Card Guide button) */}
+      {/* Pinned Full Quick Reference Popover (right of vertical sidebar on md+, sheet on < md) */}
       {pinnedKind &&
         pinnedEntry &&
         pinnedAccent &&
@@ -729,9 +775,8 @@ export function BuildDock({
           <div
             role="dialog"
             aria-label={`${isCustomCloud ? pinnedMeta.serviceName : pinnedPlainLabel} Guide`}
-            className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto translate-x-0 flex-col overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:max-h-[min(62dvh,calc(100dvh-10rem),520px)] sm:w-[400px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 2xl:w-[436px]"
+            className="pointer-events-auto fixed inset-x-2 bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex max-h-[72dvh] w-auto flex-col overflow-hidden rounded-[2px] border border-line-strong bg-panel shadow-[var(--t-shadow-panel)] md:absolute md:inset-x-auto md:bottom-2 md:left-full md:ml-2 md:max-h-[min(78dvh,calc(100%-1rem),560px)] md:w-[400px] md:max-w-[calc(100vw-2rem)] 2xl:w-[436px]"
           >
-            {/* Top 2px solid color bar */}
             <div
               className={`h-[2px] w-full shrink-0 ${
                 pinnedCap.allowed
@@ -745,7 +790,6 @@ export function BuildDock({
               }
             />
 
-            {/* Popover Header */}
             <div className="flex shrink-0 items-start justify-between gap-2 border-b border-line bg-card px-3 py-2.5">
               <div className="flex min-w-0 items-start gap-2.5">
                 <span
@@ -801,9 +845,7 @@ export function BuildDock({
               </button>
             </div>
 
-            {/* Scrollable Body */}
             <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3">
-              {/* Headline & Plain-English What is it? */}
               <div>
                 <div className="font-mono-tech text-[10px] font-semibold uppercase tracking-[0.1em] text-volt-ink">
                   {pinnedGuide.headline}
@@ -813,7 +855,6 @@ export function BuildDock({
                 </p>
               </div>
 
-              {/* When to Use */}
               <div className="rounded-[2px] border border-line bg-card px-2.5 py-2">
                 <div className="font-mono-tech text-[9px] font-semibold uppercase tracking-[0.12em] text-ok">
                   When to Use
@@ -823,7 +864,6 @@ export function BuildDock({
                 </p>
               </div>
 
-              {/* Placed Count & Engineering Limit Note */}
               <div className="space-y-2 rounded-[2px] border border-line bg-card p-2.5">
                 <div className="grid grid-cols-2 divide-x divide-line rounded-[2px] border border-line bg-panel font-mono-tech tabular-nums">
                   <div className="px-2 py-1.5">
@@ -855,7 +895,6 @@ export function BuildDock({
                   {pinnedGuide.scalingRule}
                 </div>
 
-                {/* Map Cap Explanation (Model vs Reality) */}
                 <div
                   className={`rounded-[2px] border px-2.5 py-2 ${
                     !pinnedCap.allowed
@@ -887,7 +926,6 @@ export function BuildDock({
                 </div>
               </div>
 
-              {/* Selectable Modes / Variants Comparison */}
               {pinnedGuide.variants && pinnedGuide.variants.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -985,7 +1023,6 @@ export function BuildDock({
                 </div>
               )}
 
-              {/* Compact Model Spec Strip */}
               <div className="grid grid-cols-3 divide-x divide-line rounded-[2px] border border-line bg-card">
                 {pinnedKind === 'monitor' ? (
                   <>
@@ -1063,7 +1100,6 @@ export function BuildDock({
                 </div>
               </div>
 
-              {/* DDIA Concept & Platform Note */}
               <div className="space-y-1.5">
                 <div className="flex items-start gap-2 rounded-[2px] border border-line border-l-2 border-l-cyan bg-card px-2.5 py-1.5">
                   <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan" />
@@ -1091,7 +1127,6 @@ export function BuildDock({
               </div>
             </div>
 
-            {/* Footer Action Strip */}
             <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line bg-card px-3 py-2">
               <span className="font-mono-tech text-[9.5px] text-ink-secondary">
                 {pinnedCap.allowed
@@ -1129,206 +1164,33 @@ export function BuildDock({
           </div>
         )}
 
-      {/* 2-Row Compact Mobile (< sm) -> Single-Row Tablet/Desktop (sm+) Marathon Build Dock */}
+      {/* Main Dock Navigation: Bottom Strip on < md, Vertical Left-Attached Sidebar on md+ */}
       <nav
         aria-label="Components"
-        className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 rounded-2xl border border-line bg-panel p-1.5 sm:px-2 sm:py-1.5 shadow-lg [&_button]:rounded-lg"
+        className="flex flex-col gap-1.5 md:h-full md:min-h-0 md:gap-0"
       >
-        {/* BUILDING PALETTE: Row 1 on mobile (< sm), Center flex-1 strip on tablet/desktop (sm+) */}
-        <div
-          ref={paletteStripRef}
-          className="order-1 sm:order-3 flex w-full sm:w-auto sm:min-w-0 sm:flex-1 items-center gap-1 sm:gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          onScroll={() => {
-            cancelHoverClose();
-            setHovered(null);
-          }}
-        >
-          {groupedCategories.map((group, groupIndex) => (
-            <div
-              key={group.category}
-              className="flex shrink-0 items-center gap-1 sm:gap-1.5"
-            >
-              {groupIndex > 0 && (
-                <div
-                  className="h-5 w-px shrink-0 bg-line"
-                  aria-hidden="true"
-                />
-              )}
-
-              <div className="flex shrink-0 items-center gap-1">
-                {group.kinds.map((kind) => {
-                  const entry = NODE_CATALOG[kind];
-                  const accent = getAccentDisplay(entry.accentColor);
-                  const meta = getNodeDisplayMeta(kind, cloudProvider);
-                  const plainLabel = PLAIN_BUILDING_LABELS[kind];
-                  const cap = checkPlacementCap(kind, safeNodes);
-                  const optionalHere = isOptionalInMission(mission.id, kind);
-                  const isCapped = !cap.allowed;
-                  const isPlacing =
-                    !isCapped &&
-                    tool.mode === 'place' &&
-                    tool.kind === kind;
-                  const isGuided =
-                    !isPlacing &&
-                    !isCapped &&
-                    Boolean(highlightKinds && highlightKinds.includes(kind));
-                  const isPinned = pinnedKind === kind;
-                  const inlineCount = buildInlineCount(
-                    cap.currentCount,
-                    cap.maxCount,
-                    isPlacing
-                  );
-                  const Icon = NODE_ICONS[kind];
-
-                  const tileClass = isPlacing
-                    ? 'border-line-strong/30 bg-volt text-volt-on'
-                    : isCapped
-                      ? 'border-danger/45 bg-card text-ink-secondary hover:border-danger'
-                      : isPinned
-                        ? 'border-cyan bg-card text-ink'
-                        : isGuided
-                          ? 'border-ok bg-ok-surface text-ink hover:bg-hover'
-                          : 'border-line bg-card text-ink hover:border-line-strong hover:bg-hover';
-
-                  const cloudContext = isCustomCloud
-                    ? ` (${meta.serviceName})`
-                    : '';
-                  const isDraggingThis = dockDrag?.kind === kind;
-                  const statusContext = isCapped
-                    ? ` — limit reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
-                    : optionalHere
-                      ? ' — optional in Lesson 1. Drag onto the grid or click to place.'
-                      : '. Drag onto the grid or click to place.';
-
-                  return (
-                    <button
-                      key={kind}
-                      type="button"
-                      draggable={false}
-                      aria-pressed={isPlacing || isDraggingThis}
-                      aria-label={`Place ${plainLabel}${cloudContext}${statusContext}`}
-                      title={
-                        optionalHere
-                          ? `${plainLabel}${cloudContext} (Optional in Lesson 1) — Drag onto grid or click to place`
-                          : `${plainLabel}${cloudContext} — Drag onto grid or click to place`
-                      }
-                      onPointerDown={(e) => handleTilePointerDown(kind, e)}
-                      onDragStart={(e) => e.preventDefault()}
-                      onClick={() => handlePlaceClick(kind)}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        handleToggleQuickRef(kind);
-                      }}
-                      onMouseEnter={(e) =>
-                        handleHoverEnter(kind, e.currentTarget)
-                      }
-                      onMouseLeave={scheduleHoverClose}
-                      onFocus={(e) => {
-                        if (e.currentTarget.matches(':focus-visible')) {
-                          handleHoverEnter(kind, e.currentTarget);
-                        }
-                      }}
-                      onBlur={scheduleHoverClose}
-                      className={`group relative flex h-10 2xl:h-11 shrink-0 select-none items-center gap-1 sm:gap-1.5 overflow-hidden rounded-[2px] border px-2 sm:px-2.5 2xl:px-3 pt-[1px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
-                        isCapped
-                          ? 'cursor-pointer'
-                          : isDraggingThis
-                            ? 'cursor-grabbing opacity-60'
-                            : 'cursor-grab active:cursor-grabbing'
-                      } ${tileClass}`}
-                    >
-                      {/* Flush 2px top color bar */}
-                      <span
-                        className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
-                          isCapped ? 'bg-danger' : (accent.barClass ?? '')
-                        }`}
-                        style={
-                          !isCapped && accent.styleColor
-                            ? { backgroundColor: accent.styleColor }
-                            : undefined
-                        }
-                        aria-hidden="true"
-                      />
-
-                      {isCapped ? (
-                        <Lock className="h-3.5 w-3.5 shrink-0 text-danger" />
-                      ) : isPlacing ? (
-                        <Icon className="h-3.5 w-3.5 shrink-0 text-volt-on" />
-                      ) : (
-                        <Icon
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            accent.textClass ?? ''
-                          }`}
-                          style={
-                            accent.styleColor
-                              ? { color: accent.styleColor }
-                              : undefined
-                          }
-                        />
-                      )}
-
-                      <span
-                        className={`text-[11px] sm:text-[11.5px] leading-none whitespace-nowrap ${
-                          isPlacing
-                            ? 'font-bold text-volt-on'
-                            : isCapped
-                              ? 'font-medium text-ink-secondary'
-                              : 'font-semibold text-ink'
-                        }`}
-                      >
-                        {plainLabel}
-                      </span>
-
-                      {isCustomCloud && (
-                        <span
-                          className={`font-mono-tech text-[9.5px] uppercase leading-none ${
-                            isPlacing
-                              ? 'font-semibold text-volt-on/75'
-                              : 'text-ink-secondary'
-                          }`}
-                        >
-                          {meta.shortLabel}
-                        </span>
-                      )}
-
-                      {inlineCount && (
-                        <span
-                          className={`font-mono-tech text-[10px] leading-none tabular-nums ${inlineCount.className}`}
-                        >
-                          {inlineCount.text}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* TOOLS + GUIDE + STRESS TEST: Row 2 on mobile (< sm), split Left (Tools+Guide) and Right (Stress Test) on sm+ */}
-        <div className="order-2 flex w-full items-center gap-1 sm:contents">
-          {/* LEFT TOOL SWITCHES: Select, Wire, Delete, plus inline Guide when placing */}
-          <div className="contents sm:order-1 sm:flex sm:shrink-0 sm:items-center sm:gap-1">
+        {/* ZONE 1: TOOLS (Row 2 on < md, Pinned Top Bar on md+) */}
+        <div className="order-2 flex w-full items-center gap-1 md:order-1 md:flex-col md:items-stretch md:gap-1.5 md:shrink-0 md:border-b md:border-line md:p-2">
+          <div className="flex flex-1 items-center gap-1 md:grid md:grid-cols-3 md:gap-1">
             <button
               type="button"
               onClick={() => onSetTool({ mode: 'select' })}
               title="Tap to inspect · Drag to move · Right-click for actions"
               aria-label="Select and Inspect Components"
               aria-pressed={tool.mode === 'select'}
-              className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+              className={`flex h-9 flex-auto items-center justify-center gap-1 rounded-md border px-1.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink md:h-8 md:flex-none md:px-1 ${
                 tool.mode === 'select'
                   ? 'border-line-strong/30 bg-volt font-bold text-volt-on'
                   : 'border-line bg-card font-medium text-ink-secondary hover:border-line-strong hover:bg-hover hover:text-ink'
               }`}
             >
               <MousePointer2 className="h-3.5 w-3.5 shrink-0" />
-              <span className={toolbarLabelClass}>Select</span>
+              <span className="text-[10.5px] leading-none">Select</span>
               <span
                 aria-hidden="true"
-                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                className={`hidden xl:inline font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'select'
-                    ? 'text-volt-on/60'
+                    ? 'text-volt-on/65'
                     : 'text-ink-muted'
                 }`}
               >
@@ -1342,7 +1204,7 @@ export function BuildDock({
               title="Wire Components Together"
               aria-label="Wire Components Together"
               aria-pressed={tool.mode === 'connect'}
-              className={`relative flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+              className={`relative flex h-9 flex-auto items-center justify-center gap-1 rounded-md border px-1.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink md:h-8 md:flex-none md:px-1 ${
                 tool.mode === 'connect'
                   ? 'border-line-strong/30 bg-volt font-bold text-volt-on'
                   : highlightWire
@@ -1357,12 +1219,12 @@ export function BuildDock({
                 />
               )}
               <Cable className="h-3.5 w-3.5 shrink-0" />
-              <span className={toolbarLabelClass}>Wire</span>
+              <span className="text-[10.5px] leading-none">Wire</span>
               <span
                 aria-hidden="true"
-                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                className={`hidden xl:inline font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'connect'
-                    ? 'text-volt-on/60'
+                    ? 'text-volt-on/65'
                     : highlightWire
                       ? 'text-ok'
                       : 'text-ink-muted'
@@ -1378,17 +1240,17 @@ export function BuildDock({
               title="Delete Component or Wire"
               aria-label="Delete Component or Wire"
               aria-pressed={tool.mode === 'delete'}
-              className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+              className={`flex h-9 flex-auto items-center justify-center gap-1 rounded-md border px-1.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink md:h-8 md:flex-none md:px-1 ${
                 tool.mode === 'delete'
                   ? 'border-danger bg-danger font-bold text-white'
                   : 'border-line bg-card font-medium text-ink-secondary hover:border-danger hover:bg-hover hover:text-ink'
               }`}
             >
               <Trash2 className="h-3.5 w-3.5 shrink-0" />
-              <span className={toolbarLabelClass}>Delete</span>
+              <span className="text-[10.5px] leading-none">Delete</span>
               <span
                 aria-hidden="true"
-                className={`hidden xl:inline font-mono-tech text-[10px] leading-none ${
+                className={`hidden xl:inline font-mono-tech text-[9px] leading-none ${
                   tool.mode === 'delete'
                     ? 'text-white/75'
                     : 'text-ink-muted'
@@ -1397,79 +1259,323 @@ export function BuildDock({
                 X
               </span>
             </button>
-
-            {tool.mode === 'place' && placingMeta && placingPlainLabel && (
-              <button
-                type="button"
-                onClick={() => handleToggleQuickRef(tool.kind)}
-                title={`Component Guide: ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
-                aria-label={`Component Guide for ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
-                aria-expanded={pinnedKind === tool.kind}
-                className={`flex h-10 2xl:h-11 flex-auto sm:flex-none sm:min-w-[40px] items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
-                  pinnedKind === tool.kind
-                    ? 'border-cyan bg-cyan font-bold text-panel'
-                    : 'border-cyan/55 bg-card font-medium text-cyan hover:border-cyan hover:bg-hover hover:text-ink'
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5 shrink-0" />
-                <span className={toolbarLabelClass}>Guide</span>
-              </button>
-            )}
           </div>
 
-          {/* Left Hairline Divider (sm+ only) */}
-          <div
-            className="hidden sm:block sm:order-2 h-5 w-px shrink-0 bg-line"
-            aria-hidden="true"
-          />
-
-          {/* Right Hairline Divider & CHAOS SWITCH (progressive disclosure) */}
-          {(showChaos || activeChaosCount > 0) && (
-            <>
-              <div
-                className="hidden sm:block sm:order-4 h-5 w-px shrink-0 bg-line"
-                aria-hidden="true"
-              />
-
-              <button
-                type="button"
-                onClick={() => {
-                  cancelHoverClose();
-                  setHovered(null);
-                  setPinnedKind(null);
-                  onToggleChaos();
-                }}
-                aria-expanded={chaosOpen}
-                aria-label={
-                  activeChaosCount > 0
-                    ? `Open Stress Tests & Traffic Controls (${activeChaosCount} active)`
-                    : 'Open Stress Tests & Traffic Controls'
-                }
-                title="Open Stress Tests & Traffic Controls"
-                className={`flex h-10 2xl:h-11 flex-auto sm:order-5 sm:flex-none sm:min-w-[40px] shrink-0 items-center justify-center gap-1 min-[380px]:gap-1.5 rounded-[2px] border px-1.5 min-[380px]:px-2 sm:px-2.5 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
-                  activeChaosCount > 0
-                    ? 'border-danger bg-danger font-bold text-white hover:bg-danger/90'
-                    : chaosOpen
-                      ? 'border-orange bg-card font-medium text-ink'
-                      : 'border-line bg-card font-medium text-ink-secondary hover:border-orange hover:bg-hover hover:text-ink'
-                }`}
-              >
-                <Flame
-                  className={`h-3.5 w-3.5 shrink-0 ${
-                    activeChaosCount > 0 ? 'text-white' : 'text-orange'
+          {/* Active Placement Banner + Guide trigger */}
+          {tool.mode === 'place' && placingMeta && placingPlainLabel && (
+            <div className="flex shrink-0 items-center gap-1 md:justify-between md:rounded-md md:border md:border-cyan/45 md:bg-card md:px-2 md:py-1">
+              <span className="hidden md:inline truncate font-mono-tech text-[10px] font-semibold text-ink">
+                Place: {placingPlainLabel}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleToggleQuickRef(tool.kind)}
+                  title={`Component Guide: ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
+                  aria-label={`Component Guide for ${isCustomCloud ? placingMeta.serviceName : placingPlainLabel}`}
+                  aria-expanded={pinnedKind === tool.kind}
+                  className={`flex h-9 items-center justify-center gap-1 rounded-md border px-2 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink md:h-6 md:px-1.5 ${
+                    pinnedKind === tool.kind
+                      ? 'border-cyan bg-cyan font-bold text-panel'
+                      : 'border-cyan/55 bg-panel font-medium text-cyan hover:border-cyan hover:bg-hover hover:text-ink'
                   }`}
-                />
-                <span className={`${toolbarLabelClass} whitespace-nowrap`}>
-                  Stress Test
+                >
+                  <BookOpen className="h-3 w-3 shrink-0" />
+                  <span className="text-[10px] leading-none">Guide</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetTool({ mode: 'select' })}
+                  aria-label="Cancel placement"
+                  title="Cancel placement (Esc)"
+                  className="hidden md:flex h-6 w-6 items-center justify-center rounded-md border border-line bg-panel text-ink-secondary hover:border-line-strong hover:text-ink cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile-only inline Stress Test toggle */}
+          {(showChaos || activeChaosCount > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                cancelHoverClose();
+                setHovered(null);
+                setPinnedKind(null);
+                onToggleChaos();
+              }}
+              aria-expanded={chaosOpen}
+              aria-label={
+                activeChaosCount > 0
+                  ? `Open Stress Tests & Traffic Controls (${activeChaosCount} active)`
+                  : 'Open Stress Tests & Traffic Controls'
+              }
+              title="Open Stress Tests & Traffic Controls"
+              className={`flex md:hidden h-9 shrink-0 items-center justify-center gap-1 rounded-md border px-2 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+                activeChaosCount > 0
+                  ? 'border-danger bg-danger font-bold text-white hover:bg-danger/90'
+                  : chaosOpen
+                    ? 'border-orange bg-card font-medium text-ink'
+                    : 'border-line bg-card font-medium text-ink-secondary hover:border-orange hover:bg-hover hover:text-ink'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeChaosCount > 0 ? 'text-white' : 'text-orange'
+                }`}
+              />
+              <span className="text-[10.5px] leading-none whitespace-nowrap">
+                Stress
+              </span>
+              {activeChaosCount > 0 && (
+                <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-white">
+                  {activeChaosCount}
                 </span>
-                {activeChaosCount > 0 && (
-                  <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-white">
-                    {activeChaosCount}
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* ZONE 2: ORDERED SERVICES HEADER (md+ only) */}
+        <div className="hidden md:order-2 md:flex md:shrink-0 md:items-center md:justify-between md:px-2.5 md:pt-2 md:pb-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-tech text-[9.5px] font-bold uppercase tracking-[0.12em] text-ink-muted">
+              Services
+            </span>
+            <span className="rounded-[2px] border border-line bg-card px-1 py-[1px] font-mono-tech text-[9px] font-semibold tabular-nums text-ink-secondary">
+              {orderedServices.length}
+            </span>
+          </div>
+          <span className="font-mono-tech text-[9px] tracking-[0.04em] text-ink-muted">
+            Edge → Data
+          </span>
+        </div>
+
+        {/* ZONE 2B: SERVICES PALETTE (Horizontal scroll strip on < md; Vertical 2/3-col build-order grid on md+) */}
+        <div
+          ref={paletteStripRef}
+          className={`order-1 flex w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:order-3 md:grid md:flex-1 md:min-h-0 md:content-start md:items-stretch md:gap-1.5 md:overflow-x-visible md:overflow-y-auto md:overscroll-contain md:touch-pan-y md:px-2 md:pb-2 ${serviceGridColsClass}`}
+          onScroll={() => {
+            cancelHoverClose();
+            setHovered(null);
+          }}
+        >
+          {orderedServices.map((kind) => {
+            const entry = NODE_CATALOG[kind];
+            const accent = getAccentDisplay(entry.accentColor);
+            const meta = getNodeDisplayMeta(kind, cloudProvider);
+            const plainLabel = PLAIN_BUILDING_LABELS[kind];
+            const cap = checkPlacementCap(kind, safeNodes);
+            const optionalHere = isOptionalInMission(mission.id, kind);
+            const isCapped = !cap.allowed;
+            const isPlacing =
+              !isCapped && tool.mode === 'place' && tool.kind === kind;
+            const isGuided =
+              !isPlacing &&
+              !isCapped &&
+              Boolean(highlightKinds && highlightKinds.includes(kind));
+            const isPinned = pinnedKind === kind;
+            const inlineCount = buildInlineCount(
+              cap.currentCount,
+              cap.maxCount,
+              isPlacing
+            );
+            const Icon = NODE_ICONS[kind];
+
+            const tileClass = isPlacing
+              ? 'border-line-strong/30 bg-volt text-volt-on'
+              : isCapped
+                ? 'border-danger/45 bg-card text-ink-secondary hover:border-danger'
+                : isPinned
+                  ? 'border-cyan bg-card text-ink'
+                  : isGuided
+                    ? 'border-ok bg-ok-surface text-ink hover:bg-hover'
+                    : 'border-line bg-card text-ink hover:border-line-strong hover:bg-hover';
+
+            const cloudContext = isCustomCloud ? ` (${meta.serviceName})` : '';
+            const isDraggingThis = dockDrag?.kind === kind;
+            const statusContext = isCapped
+              ? ` — limit reached (${cap.currentCount} of ${cap.maxCount}). Select for tips.`
+              : optionalHere
+                ? ' — optional in Lesson 1. Drag onto the grid or click to place.'
+                : '. Drag onto the grid or click to place.';
+
+            return (
+              <button
+                key={kind}
+                type="button"
+                draggable={false}
+                data-service-kind={kind}
+                aria-pressed={isPlacing || isDraggingThis}
+                aria-label={`Place ${plainLabel}${cloudContext}${statusContext}`}
+                title={
+                  optionalHere
+                    ? `${plainLabel}${cloudContext} (Optional in Lesson 1) — Drag onto grid or click to place`
+                    : `${plainLabel}${cloudContext} — Drag onto grid or click to place`
+                }
+                onPointerDown={(e) => handleTilePointerDown(kind, e)}
+                onDragStart={(e) => e.preventDefault()}
+                onClick={() => handlePlaceClick(kind)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  handleToggleQuickRef(kind);
+                }}
+                onMouseEnter={(e) => handleHoverEnter(kind, e.currentTarget)}
+                onMouseLeave={scheduleHoverClose}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(':focus-visible')) {
+                    handleHoverEnter(kind, e.currentTarget);
+                  }
+                }}
+                onBlur={scheduleHoverClose}
+                className={`group relative flex h-10 shrink-0 select-none items-center gap-1.5 overflow-hidden rounded-lg border px-2.5 pt-[2px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink md:h-auto md:min-h-[58px] md:w-full md:flex-col md:items-start md:justify-between md:gap-1 md:px-2 md:py-1.5 md:pt-2 md:text-left ${
+                  isCapped
+                    ? 'cursor-pointer'
+                    : isDraggingThis
+                      ? 'cursor-grabbing opacity-60'
+                      : 'cursor-grab active:cursor-grabbing'
+                } ${tileClass}`}
+              >
+                {/* Flush 2px top accent bar */}
+                <span
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
+                    isCapped ? 'bg-danger' : (accent.barClass ?? '')
+                  }`}
+                  style={
+                    !isCapped && accent.styleColor
+                      ? { backgroundColor: accent.styleColor }
+                      : undefined
+                  }
+                  aria-hidden="true"
+                />
+
+                {/* Top row (icon + count or cost tag on md+) */}
+                <div className="flex items-center gap-1 md:w-full md:justify-between">
+                  {isCapped ? (
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-danger" />
+                  ) : isPlacing ? (
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-volt-on" />
+                  ) : (
+                    <Icon
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        accent.textClass ?? ''
+                      }`}
+                      style={
+                        accent.styleColor
+                          ? { color: accent.styleColor }
+                          : undefined
+                      }
+                    />
+                  )}
+
+                  {/* Desktop/tablet top-right badge: placed count / MAX or subtle hourly cost */}
+                  {inlineCount ? (
+                    <span
+                      className={`hidden md:inline font-mono-tech text-[9.5px] leading-none tabular-nums ${inlineCount.className}`}
+                    >
+                      {inlineCount.text}
+                    </span>
+                  ) : (
+                    <span
+                      className={`hidden md:inline font-mono-tech text-[9px] leading-none tabular-nums ${
+                        isPlacing ? 'text-volt-on/75' : 'text-ink-muted'
+                      }`}
+                    >
+                      {formatHourlyCost(meta.effectiveCost)}
+                    </span>
+                  )}
+                </div>
+
+                {/* Label + optional cloud service short tag */}
+                <div className="flex items-center gap-1 md:w-full md:flex-col md:items-start md:gap-0.5">
+                  <span
+                    className={`leading-[1.16] whitespace-nowrap md:whitespace-normal ${
+                      columnCount === 3
+                        ? 'text-[11px] md:text-[10.5px] xl:text-[11px]'
+                        : 'text-[11px] md:text-[11.5px]'
+                    } ${
+                      isPlacing
+                        ? 'font-bold text-volt-on'
+                        : isCapped
+                          ? 'font-medium text-ink-secondary'
+                          : 'font-semibold text-ink'
+                    }`}
+                  >
+                    {plainLabel}
+                  </span>
+
+                  {isCustomCloud && (
+                    <span
+                      className={`font-mono-tech text-[9px] uppercase leading-none ${
+                        isPlacing
+                          ? 'font-semibold text-volt-on/75'
+                          : 'text-ink-secondary'
+                      }`}
+                    >
+                      {meta.shortLabel}
+                    </span>
+                  )}
+                </div>
+
+                {/* Mobile inline count badge */}
+                {inlineCount && (
+                  <span
+                    className={`md:hidden font-mono-tech text-[10px] leading-none tabular-nums ${inlineCount.className}`}
+                  >
+                    {inlineCount.text}
                   </span>
                 )}
               </button>
-            </>
+            );
+          })}
+        </div>
+
+        {/* ZONE 3: PINNED BOTTOM FOOTER ON md+ (Stress Test button + subtle tip) */}
+        <div className="hidden md:order-4 md:flex md:shrink-0 md:flex-col md:gap-1.5 md:border-t md:border-line md:p-2">
+          {(showChaos || activeChaosCount > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                cancelHoverClose();
+                setHovered(null);
+                setPinnedKind(null);
+                onToggleChaos();
+              }}
+              aria-expanded={chaosOpen}
+              aria-label={
+                activeChaosCount > 0
+                  ? `Open Stress Tests & Traffic Controls (${activeChaosCount} active)`
+                  : 'Open Stress Tests & Traffic Controls'
+              }
+              title="Open Stress Tests & Traffic Controls"
+              className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-md border px-2 transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-ink ${
+                activeChaosCount > 0
+                  ? 'border-danger bg-danger font-bold text-white hover:bg-danger/90'
+                  : chaosOpen
+                    ? 'border-orange bg-card font-semibold text-ink'
+                    : 'border-line bg-card font-medium text-ink-secondary hover:border-orange hover:bg-hover hover:text-ink'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeChaosCount > 0 ? 'text-white' : 'text-orange'
+                }`}
+              />
+              <span className="text-[11px] leading-none whitespace-nowrap">
+                Stress Test
+              </span>
+              {activeChaosCount > 0 && (
+                <span className="font-mono-tech text-[10px] font-bold leading-none tabular-nums text-white">
+                  {activeChaosCount}
+                </span>
+              )}
+            </button>
           )}
+          <div className="text-center font-mono-tech text-[9px] text-ink-muted">
+            Drag to board · Right-click for Guide
+          </div>
         </div>
       </nav>
 

@@ -538,7 +538,7 @@ export function NodeInspector({
   return (
     <aside
       aria-label={`Inspecting ${meta.serviceName}`}
-      className="pointer-events-auto flex shrink-0 w-full h-[44%] md:h-full md:w-[292px] xl:w-[320px] 2xl:w-[344px] flex-col overflow-y-auto overscroll-contain border-t md:border-t-0 md:border-l border-line-strong bg-panel"
+      className="order-3 pointer-events-auto flex shrink-0 w-full h-[44%] md:h-full md:w-[292px] xl:w-[320px] 2xl:w-[344px] flex-col overflow-y-auto overscroll-contain border-t md:border-t-0 md:border-l border-line-strong bg-panel"
     >
       {/* Top 2px painted accent bar */}
       <div

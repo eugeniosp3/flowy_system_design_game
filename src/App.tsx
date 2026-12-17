@@ -1633,9 +1633,27 @@ export function App() {
           onOpenDebrief={() => setDebriefOpen(true)}
         />
 
-        {/* Primary 2D Orthogonal Canvas & Floating HUD Layer */}
-        <main inert={!isDesktopDock && !railCollapsed} className="flex-1 flex flex-col md:flex-row relative overflow-hidden min-w-0">
-          <section aria-label="Design board" className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
+        {/* Primary Workspace: Left-Attached Vertical BuildDock (md+) + 2D Orthogonal Canvas + NodeInspector */}
+        <main inert={!isDesktopDock && !railCollapsed} className="flex-1 flex flex-col md:flex-row relative overflow-hidden min-w-0 min-h-0">
+          {/* Left-Attached Vertical Services Sidebar (md+) / Bottom Strip (< md) */}
+          <BuildDock
+            key={resetEpoch}
+            mission={currentMission}
+            nodes={simState.nodes}
+            cloudProvider={simState.cloudProvider}
+            tool={tool}
+            chaosOpen={chaosOpen}
+            showChaos={showChaosInDock}
+            activeChaosCount={simState.activeChaos.length}
+            dockDrag={dockDrag}
+            onDockDragChange={setDockDrag}
+            onDockDrop={handleDockDrop}
+            onSetTool={setTool}
+            onToggleChaos={handleToggleChaos}
+            onCapBlocked={(kind) => triggerCapAlert(kind)}
+          />
+
+          <section aria-label="Design board" className="order-1 md:order-2 relative flex-1 min-w-0 min-h-0 overflow-hidden">
           <IsoCityCanvas
             key={`${currentMission.id}-${inSolution}-${resetEpoch}`}
             state={simState}
@@ -1718,9 +1736,9 @@ export function App() {
             </div>
           )}
 
-          {/* Non-blocking Floating Completion Payoff Bar (above BuildDock + safe area) */}
+          {/* Non-blocking Floating Completion Payoff Bar */}
           {!inSolution && railCollapsed && simState.missionComplete && !capAlert && (
-            <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-30 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(560px,calc(100%-1rem))] -translate-x-1/2 justify-center">
+            <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(560px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
                 aria-live="polite"
@@ -1760,9 +1778,9 @@ export function App() {
             </div>
           )}
 
-          {/* Calm Transient Toast (above BuildDock + safe area, hidden when completion bar is up) */}
+          {/* Calm Transient Toast (hidden when completion bar is up) */}
           {toast && !capAlert && (inSolution || !simState.missionComplete) && (
-            <div className="pointer-events-none absolute bottom-[calc(112px+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(70px+env(safe-area-inset-bottom,0px))] left-1/2 z-40 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(540px,calc(100%-1rem))] -translate-x-1/2 justify-center">
+            <div className="pointer-events-none absolute bottom-3 left-1/2 z-40 flex w-[calc(100%-1rem)] sm:w-auto max-w-[min(540px,calc(100%-1rem))] -translate-x-1/2 justify-center">
               <div
                 role="status"
                 aria-live="polite"
@@ -1823,24 +1841,6 @@ export function App() {
               />
             </div>
           )}
-
-          {/* Floating Bottom Build Dock */}
-          <BuildDock
-            key={resetEpoch}
-            mission={currentMission}
-            nodes={simState.nodes}
-            cloudProvider={simState.cloudProvider}
-            tool={tool}
-            chaosOpen={chaosOpen}
-            showChaos={showChaosInDock}
-            activeChaosCount={simState.activeChaos.length}
-            dockDrag={dockDrag}
-            onDockDragChange={setDockDrag}
-            onDockDrop={handleDockDrop}
-            onSetTool={setTool}
-            onToggleChaos={handleToggleChaos}
-            onCapBlocked={(kind) => triggerCapAlert(kind)}
-          />
           </section>
           {selectedNode && (
             <NodeInspector

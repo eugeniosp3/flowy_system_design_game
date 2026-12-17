@@ -49,6 +49,7 @@ export function resolveCanvasDropTile(
 }
 
 export type DockDragIntent = 'pending' | 'drag' | 'scroll';
+export type DockOrientation = 'horizontal' | 'vertical';
 
 export function classifyDockDragIntent(
   pointerType: string,
@@ -56,8 +57,23 @@ export function classifyDockDragIntent(
   dy: number,
   clientY: number,
   dockTop: number,
+  orientation: DockOrientation = 'horizontal',
+  clientX = 0,
+  dockRight = 0,
 ): DockDragIntent {
   if (pointerType === 'touch') {
+    if (orientation === 'vertical') {
+      if (
+        (dockRight > 0 && clientX > dockRight + 4) ||
+        (dx >= 10 && Math.abs(dx) >= Math.abs(dy) * 0.85)
+      ) {
+        return 'drag';
+      }
+      if (Math.abs(dy) >= 10 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+        return 'scroll';
+      }
+      return 'pending';
+    }
     if (clientY < dockTop - 4 || (dy <= -10 && Math.abs(dy) >= Math.abs(dx) * 0.85)) {
       return 'drag';
     }
